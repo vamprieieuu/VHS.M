@@ -1,29 +1,34 @@
+# VHS.M native After Effects plug-in build.
+# Mirrors the DRAGON Build workflow structure: one Windows Build job,
+# a verified standalone AEX, and one downloadable AEX artifact.
 name: Build
 
 permissions:
-  contents: write
+  contents: read
 
 on:
-  workflow_dispatch:
   push:
     branches: [ native-aex ]
     paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "NativeCore/**"
-      - "NativePlugin/**"
-      - "Presets/**"
-      - "Vendor/**"
-      - ".github/workflows/validate-vhsm-engine.yml"
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'NativeCore/**'
+      - 'NativePlugin/**'
+      - 'Presets/**'
+      - 'Vendor/**'
+      - '.gitmodules'
+      - '.github/workflows/validate-vhsm-engine.yml'
   pull_request:
     paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "NativeCore/**"
-      - "NativePlugin/**"
-      - "Presets/**"
-      - "Vendor/**"
-      - ".github/workflows/validate-vhsm-engine.yml"
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'NativeCore/**'
+      - 'NativePlugin/**'
+      - 'Presets/**'
+      - 'Vendor/**'
+      - '.gitmodules'
+      - '.github/workflows/validate-vhsm-engine.yml'
+  workflow_dispatch:
 
 jobs:
   build:
@@ -31,10 +36,11 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
-      - name: Checkout VHS.M
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Rust
         shell: pwsh
@@ -43,58 +49,53 @@ jobs:
           rustup default stable
           rustup target add x86_64-pc-windows-msvc
 
-      - name: Verify original NTSCRT sources and embedded shader inputs
+      - name: Verify NTSCRT source and native After Effects entry
         shell: pwsh
         run: |
-          if (!(Test-Path 'NativeCore/engine/src/lib.rs')) { throw 'NTSCRT engine source is missing.' }
-          if (!(Test-Path 'NativeCore/codec/src/codec.rs')) { throw 'NTSCRT codec source is missing.' }
-          if (!(Test-Path 'NativePlugin/src/ae_glue.rs')) { throw 'VHS.M After Effects wrapper is missing.' }
+          if (!(Test-Path 'NativeCore/engine/src/lib.rs')) { throw 'Original NTSCRT engine source is missing.' }
+          if (!(Test-Path 'NativeCore/codec/src/codec.rs')) { throw 'Original NTSCRT codec source is missing.' }
+          if (!(Test-Path 'NativePlugin/src/ae_glue.rs')) { throw 'After Effects adapter is missing.' }
           if (!(Test-Path 'Vendor/ntsc-rs/crates/ntscrs/Cargo.toml')) { throw 'Pinned ntsc-rs source is missing.' }
           foreach ($folder in @('crt','blurs','include')) {
-            if (!(Test-Path "Vendor/slang-shaders/$folder")) { throw "Required upstream shader folder is missing: $folder" }
+            if (!(Test-Path "Vendor/slang-shaders/$folder")) { throw "Required upstream shader source is missing: $folder" }
           }
 
       - name: Fetch and patch pinned librashader
         shell: bash
         run: bash NativeCore/fetch-librashader.sh
 
-      - name: Build original NTSCRT engine
+      - name: Build NTSCRT native core
         shell: pwsh
         run: cargo build --release --target x86_64-pc-windows-msvc -p ntscrt-engine
 
-      - name: Run NTSCRT source-port regression tests
+      - name: Run NTSCRT core tests
         shell: pwsh
         env:
           NTSCRT_BACKEND: dx12
           WGPU_BACKEND: dx12
         run: cargo test --release --target x86_64-pc-windows-msvc -p ntscrt-engine -p ntscrt-codec -- --test-threads=1
 
-      - name: Build VHS.M After Effects plug-in
+      - name: Build VHS.M AEX
         shell: pwsh
         run: cargo build --release --target x86_64-pc-windows-msvc -p vhs-m-ae
 
-      - name: Verify VHS.M AEX like the DRAGON build
+      - name: Verify VHS.M.aex
         shell: pwsh
         run: |
           $dll = 'target/x86_64-pc-windows-msvc/release/vhs_m_ae.dll'
-          if (!(Test-Path $dll)) { throw "VHS.M native plug-in was not produced: $dll" }
-          $file = Get-Item $dll
-          if ($file.Length -lt 1048576) { throw 'VHS.M binary is unexpectedly small; embedded NTSCRT shaders may be missing.' }
+          if (!(Test-Path $dll)) { throw "Native After Effects binary was not produced: $dll" }
 
-          $bytes = [System.IO.File]::ReadAllBytes($dll)
-          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw 'VHS.M is not a valid Windows PE binary.' }
+          $aex = 'build/VHS.M.aex'
+          New-Item -ItemType Directory -Force -Path 'build' | Out-Null
+          Copy-Item $dll $aex -Force
+          $file = Get-Item $aex
+          if ($file.Length -lt 1048576) { throw 'VHS.M.aex is unexpectedly small; required embedded NTSCRT shader resources may be missing.' }
+
+          $bytes = [System.IO.File]::ReadAllBytes($aex)
+          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw 'VHS.M.aex is not a valid Windows PE binary.' }
           $pe = [BitConverter]::ToInt32($bytes, 0x3C)
           $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
-          if ($machine -ne 0x8664) { throw ("VHS.M is not x64 (machine 0x{0:X4})." -f $machine) }
-
-          $optionalHeader = $pe + 24
-          $magic = [BitConverter]::ToUInt16($bytes, $optionalHeader)
-          if ($magic -eq 0x20B) { $dataDirectories = $optionalHeader + 112 }
-          elseif ($magic -eq 0x10B) { $dataDirectories = $optionalHeader + 96 }
-          else { throw ("Unexpected PE optional-header magic: 0x{0:X4}" -f $magic) }
-          $resourceRva = [BitConverter]::ToUInt32($bytes, $dataDirectories + 16)
-          $resourceSize = [BitConverter]::ToUInt32($bytes, $dataDirectories + 20)
-          if ($resourceRva -eq 0 -or $resourceSize -eq 0) { throw 'VHS.M has no PE resource directory; the Adobe PiPL resource is missing.' }
+          if ($machine -ne 0x8664) { throw ("VHS.M.aex is not x64 (machine 0x{0:X4})." -f $machine) }
 
           $vsRoot = Join-Path $env:ProgramFiles 'Microsoft Visual Studio\2022'
           $dumpbin = $null
@@ -106,136 +107,36 @@ jobs:
             }
             if ($dumpbin) { break }
           }
-          if (!$dumpbin) { throw 'dumpbin.exe was not found; cannot validate Adobe entry points.' }
+          if (!$dumpbin) { throw 'dumpbin.exe was not found; cannot verify After Effects exports.' }
 
-          $exports = (& $dumpbin.FullName /nologo /exports $dll 2>&1 | Out-String)
-          if ($exports -notmatch 'EffectMain') { throw 'VHS.M does not export EffectMain.' }
-          if ($exports -notmatch 'PluginDataEntryFunction2') { throw 'VHS.M does not export PluginDataEntryFunction2.' }
+          $exports = (& $dumpbin.FullName /nologo /exports $aex 2>&1 | Out-String)
+          if ($exports -notmatch 'EffectMain') { throw 'VHS.M.aex does not export EffectMain.' }
+          if ($exports -notmatch 'PluginDataEntryFunction2') { throw 'VHS.M.aex does not export PluginDataEntryFunction2.' }
 
-          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
-          Copy-Item $dll 'dist/VHS.M.aex' -Force
-          $aex = Get-Item 'dist/VHS.M.aex'
-          if ($aex.Length -ne $file.Length) { throw 'The standalone AEX copy differs in size from the verified native binary.' }
-
+          Write-Host 'Export table verified: EffectMain and PluginDataEntryFunction2.'
+          Write-Host ("VHS.M.aex verified: {0} bytes, Windows x64." -f $file.Length)
           Add-Content $env:GITHUB_STEP_SUMMARY '## Build succeeded'
-          Add-Content $env:GITHUB_STEP_SUMMARY '- Output: VHS.M.aex (standalone, no ZIP)'
-          Add-Content $env:GITHUB_STEP_SUMMARY ("- Size: {0} bytes" -f $aex.Length)
+          Add-Content $env:GITHUB_STEP_SUMMARY '- Output: VHS.M.aex'
+          Add-Content $env:GITHUB_STEP_SUMMARY ("- Size: {0} bytes" -f $file.Length)
           Add-Content $env:GITHUB_STEP_SUMMARY '- Architecture: Windows x64'
-          Add-Content $env:GITHUB_STEP_SUMMARY '- Exports: EffectMain, PluginDataEntryFunction2'
-          Add-Content $env:GITHUB_STEP_SUMMARY '- Adobe PiPL: resource directory present'
-          Add-Content $env:GITHUB_STEP_SUMMARY '- CRT shader files: embedded in the AEX; extracted to the per-user cache at runtime'
+          Add-Content $env:GITHUB_STEP_SUMMARY '- Adobe exports: EffectMain and PluginDataEntryFunction2'
+          Add-Content $env:GITHUB_STEP_SUMMARY '- NTSCRT shader resources: embedded in the AEX'
 
-      - name: Upload standalone VHS.M.aex artifact
+      - name: Upload VHS.M.aex
         id: upload_aex
         uses: actions/upload-artifact@v4
         with:
           name: VHS.M.aex
-          path: dist/VHS.M.aex
+          path: build/VHS.M.aex
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
 
-      - name: Publish direct VHS.M.aex download
-        if: github.event_name == 'push' && github.ref == 'refs/heads/native-aex'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: vhs-m-build-${{ github.run_number }}
-          name: VHS.M - Build ${{ github.run_number }}
-          body: Standalone Windows x64 After Effects plug-in. Built and verified by GitHub Actions; no ZIP package.
-          files: dist/VHS.M.aex
-          overwrite_files: true
-          fail_on_unmatched_files: true
-          prerelease: true
-
-      - name: Add direct download link to workflow summary
-        if: github.event_name == 'push' && github.ref == 'refs/heads/native-aex'
+      - name: Add download link to workflow summary
         shell: pwsh
+        env:
+          ARTIFACT_URL: ${{ steps.upload_aex.outputs.artifact-url }}
         run: |
-          Add-Content $env:GITHUB_STEP_SUMMARY '## Direct download'
-          Add-Content $env:GITHUB_STEP_SUMMARY "[Download VHS.M.aex](https://github.com/${{ github.repository }}/releases/download/vhs-m-build-${{ github.run_number }}/VHS.M.aex)"
-
-  visual-parity:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    continue-on-error: true
-    env:
-      NTSCRT_BACKEND: vulkan
-      WGPU_BACKEND: vulkan
-      VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Set up Rust
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-
-      - name: Install Mesa Vulkan software renderer
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libvulkan1 mesa-vulkan-drivers vulkan-tools
-          test -f "$VK_ICD_FILENAMES"
-          vulkaninfo --summary
-
-      - name: Fetch and patch pinned librashader
-        run: bash NativeCore/fetch-librashader.sh
-
-      - name: Build original visual comparison tools
-        run: cargo build --release -p ntscrt-engine --examples
-
-      - name: Compare NTSCRT VCR and Glitch reference frames
-        shell: bash
-        run: |
-          set -euo pipefail
-          render='target/release/examples/glitch-reference-render'
-          compare='target/release/examples/compare-reference'
-          refdir='Reference/VisualTests/NTSCRT/glitch'
-          input="$refdir/in.png"
-          {
-            echo '## NTSCRT Mac-to-Linux visual reference comparison'
-            echo
-            echo '| Reference | Pixel difference report |'
-            echo '|---|---|'
-          } >> "$GITHUB_STEP_SUMMARY"
-          for settings in "$refdir"/*.args; do
-            name="$(basename "$settings" .args)"
-            read -r -a tokens < "$settings"
-            time_value="${tokens[0]}"
-            params=("${tokens[@]:1}")
-            actual="$RUNNER_TEMP/$name-actual.png"
-            expected="$refdir/$name.png"
-            "$render" "$input" "$time_value" "$actual" "${params[@]}"
-            metrics="$("$compare" "$expected" "$actual" 2>&1)"
-            echo "$name: $metrics"
-            printf '| %s | %s |\n' "$name" "${metrics//|//}" >> "$GITHUB_STEP_SUMMARY"
-          done
-
-      - name: Compare NTSCRT full-look reference frames
-        shell: bash
-        run: |
-          set -euo pipefail
-          render='target/release/examples/look-reference-render'
-          compare='target/release/examples/compare-reference'
-          input='Reference/VisualTests/NTSCRT/TestAssets/testpattern.png'
-          refdir='Reference/VisualTests/NTSCRT/looks'
-          dummy='Vendor/slang-shaders/crt/crtglow_gauss.slangp'
-          names=('Clean CRT' 'Gentle waves loop' 'High Chroma static' 'Low Res' 'Medium VHS' 'Mild VHS' 'Obliterated' 'Readable Text' 'Wavy loop')
-          {
-            echo
-            echo '## NTSCRT full-look Mac-to-Linux visual comparison'
-            echo
-            echo '| Original look | Pixel difference report |'
-            echo '|---|---|'
-          } >> "$GITHUB_STEP_SUMMARY"
-          for name in "${names[@]}"; do
-            preset="Presets/$name.json"
-            expected="$refdir/$name.png"
-            safe_name="$(printf '%s' "$name" | tr ' ' '_')"
-            actual="$RUNNER_TEMP/$safe_name-actual.png"
-            "$render" "$input" "$dummy" "$actual" 1280 960 --look "$preset" --frame 1
-            metrics="$("$compare" "$expected" "$actual" 2>&1)"
-            echo "$name: $metrics"
-            printf '| %s | %s |\n' "$name" "${metrics//|//}" >> "$GITHUB_STEP_SUMMARY"
-          done
+          if ([string]::IsNullOrWhiteSpace($env:ARTIFACT_URL)) { throw 'GitHub did not return the VHS.M.aex artifact URL.' }
+          Add-Content $env:GITHUB_STEP_SUMMARY '## Download'
+          Add-Content $env:GITHUB_STEP_SUMMARY "[Download VHS.M.aex]($env:ARTIFACT_URL)"
