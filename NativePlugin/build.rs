@@ -55,6 +55,9 @@ fn main() {
         return;
     }
 
+    // The after-effects entry-point macro catches Rust panics before they can unwind across the C ABI.
+    println!("cargo:rustc-cfg=catch_panics");
+
     use pipl::*;
     pipl::plugin_build(vec![
         Property::Kind(PIPLType::AEEffect),
