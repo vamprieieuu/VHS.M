@@ -103,8 +103,8 @@ jobs:
             & $render $inputImage $dummyPreset $actual 1280 960 --look $preset --frame 1
             if ($LASTEXITCODE -ne 0) { throw "NTSCRT look render failed: $name" }
             $metrics = (& $compare $expected $actual 2>&1 | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0) { throw "NTSCRT look comparison failed: $name: $metrics" }
-            Write-Host "$name: $metrics"
+            if ($LASTEXITCODE -ne 0) { throw "NTSCRT look comparison failed: ${name}: $metrics" }
+            Write-Host "${name}: $metrics"
             $summary += "| $name | $($metrics -replace '\|','/') |"
           }
           Add-Content $env:GITHUB_STEP_SUMMARY ($summary -join "`n")
