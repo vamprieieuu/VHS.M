@@ -134,12 +134,17 @@ impl AdobePluginGlobal for Plugin {
                 req.preserve_rgb_of_zero_alpha = 1;
                 req.rect.left = 0;
                 req.rect.top = 0;
-                req.rect.right = in_data.width();
-                req.rect.bottom = in_data.height();
+                req.rect.right = ceil_mul(in_data.width(), in_data.downsample_x());
+                req.rect.bottom = ceil_mul(in_data.height(), in_data.downsample_y());
                 let res = extra.callbacks().checkout_layer(
                     0, 0, &req, in_data.current_time(), in_data.time_step(), in_data.time_scale()
                 )?;
-                let rect = ae::Rect { left: 0, top: 0, right: res.ref_width, bottom: res.ref_height };
+                let rect = ae::Rect {
+                    left: 0,
+                    top: 0,
+                    right: ceil_mul(res.ref_width, in_data.downsample_x()),
+                    bottom: ceil_mul(res.ref_height, in_data.downsample_y()),
+                };
                 extra.set_result_rect(rect);
                 extra.set_max_result_rect(rect);
                 extra.set_returns_extra_pixels(true);
@@ -148,6 +153,12 @@ impl AdobePluginGlobal for Plugin {
         }
         Ok(())
     }
+}
+
+fn ceil_mul(n: i32, s: ae::RationalScale) -> i32 {
+    let v = n as i64 * s.num as i64;
+    let d = s.den as i64;
+    ((v + d - 1) / d) as i32
 }
 
 fn row_start(layer: &ae::Layer, y: usize) -> usize {
