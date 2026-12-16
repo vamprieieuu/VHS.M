@@ -57,6 +57,44 @@ jobs:
         shell: pwsh
         run: cargo build --release --target x86_64-pc-windows-msvc -p vhs-m-ae
 
+      - name: Verify VHS.M AEX binary and Adobe entry points
+        shell: pwsh
+        run: |
+          $aex = 'target/x86_64-pc-windows-msvc/release/vhs_m_ae.dll'
+          if (!(Test-Path $aex)) { throw "VHS.M AEX binary was not produced: $aex" }
+          $file = Get-Item $aex
+          $bytes = [System.IO.File]::ReadAllBytes($aex)
+          if ($bytes.Length -lt 65536) { throw 'VHS.M AEX binary is unexpectedly small.' }
+          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw 'VHS.M AEX is not a valid Windows PE binary.' }
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+          if ($machine -ne 0x8664) { throw ("VHS.M AEX is not x64 (machine 0x{0:X4})." -f $machine) }
+
+          $vsRoot = Join-Path $env:ProgramFiles 'Microsoft Visual Studio\2022'
+          $dumpbin = $null
+          foreach ($instance in (Get-ChildItem $vsRoot -Directory -ErrorAction SilentlyContinue)) {
+            $msvcRoot = Join-Path $instance.FullName 'VC\Tools\MSVC'
+            foreach ($toolset in (Get-ChildItem $msvcRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending)) {
+              $candidate = Join-Path $toolset.FullName 'bin\Hostx64\x64\dumpbin.exe'
+              if (Test-Path $candidate) { $dumpbin = Get-Item $candidate; break }
+            }
+            if ($dumpbin) { break }
+          }
+          if (!$dumpbin) { throw 'dumpbin.exe was not found; cannot validate After Effects entry points.' }
+
+          $exports = (& $dumpbin.FullName /nologo /exports $aex 2>&1 | Out-String)
+          if ($exports -notmatch 'EffectMain') { throw 'VHS.M does not export EffectMain.' }
+          if ($exports -notmatch 'PluginDataEntryFunction2') { throw 'VHS.M does not export PluginDataEntryFunction2.' }
+
+          $resources = (& $dumpbin.FullName /nologo /resources $aex 2>&1 | Out-String)
+          if ($resources -notmatch 'PiPL') { throw 'VHS.M does not contain the Adobe PiPL resource.' }
+
+          Add-Content $env:GITHUB_STEP_SUMMARY '## VHS.M AEX verification passed'
+          Add-Content $env:GITHUB_STEP_SUMMARY ("- Binary: {0} bytes" -f $file.Length)
+          Add-Content $env:GITHUB_STEP_SUMMARY '- Architecture: Windows x64'
+          Add-Content $env:GITHUB_STEP_SUMMARY '- Exports: EffectMain, PluginDataEntryFunction2'
+          Add-Content $env:GITHUB_STEP_SUMMARY '- Resource: PiPL'
+
       - name: Package AEX and required shader assets
         shell: pwsh
         run: |
