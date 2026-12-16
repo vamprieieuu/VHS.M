@@ -137,6 +137,7 @@ fn to_rgba8(input: &ae::Layer, out_w: usize, out_h: usize) -> Vec<u8> {
             rgba[o] = src[p + 1];
             rgba[o + 1] = src[p + 2];
             rgba[o + 2] = src[p + 3];
+            rgba[o + 3] = src[p];
         }
     }
     rgba
@@ -150,7 +151,7 @@ fn from_rgba8(rgba: &[u8], output: &mut ae::Layer) {
         for x in 0..w {
             let p = starts[y] + x * 4;
             let o = (y * w + x) * 4;
-            dst[p] = 255;
+            dst[p] = rgba[o + 3];
             dst[p + 1] = rgba[o];
             dst[p + 2] = rgba[o + 1];
             dst[p + 3] = rgba[o + 2];
