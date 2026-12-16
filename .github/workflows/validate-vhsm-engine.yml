@@ -1,4 +1,7 @@
-name: Build and Validate VHS.M AEX
+name: Build
+
+permissions:
+  contents: write
 
 on:
   workflow_dispatch:
@@ -12,13 +15,24 @@ on:
       - "Presets/**"
       - "Vendor/**"
       - ".github/workflows/validate-vhsm-engine.yml"
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "NativeCore/**"
+      - "NativePlugin/**"
+      - "Presets/**"
+      - "Vendor/**"
+      - ".github/workflows/validate-vhsm-engine.yml"
 
 jobs:
-  windows-x64:
+  build:
+    name: Build
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout VHS.M
+        uses: actions/checkout@v4
         with:
           submodules: recursive
 
@@ -29,46 +43,58 @@ jobs:
           rustup default stable
           rustup target add x86_64-pc-windows-msvc
 
-      - name: Verify pinned source and vendor dependencies
+      - name: Verify original NTSCRT sources and embedded shader inputs
         shell: pwsh
         run: |
-          if (-not (Test-Path "NativeCore/engine/src/lib.rs")) { throw "NTSCRT engine source is missing." }
-          if (-not (Test-Path "NativeCore/codec/src/codec.rs")) { throw "NTSCRT Digital video codec source is missing." }
-          if (-not (Test-Path "NativePlugin/src/ae_glue.rs")) { throw "VHS.M After Effects wrapper is missing." }
-          if (-not (Test-Path "Vendor/ntsc-rs/crates/ntscrs/Cargo.toml")) { throw "Pinned ntsc-rs submodule is missing." }
-          if (-not (Test-Path "Vendor/slang-shaders/crt")) { throw "Pinned CRT shader submodule is missing." }
+          if (!(Test-Path 'NativeCore/engine/src/lib.rs')) { throw 'NTSCRT engine source is missing.' }
+          if (!(Test-Path 'NativeCore/codec/src/codec.rs')) { throw 'NTSCRT codec source is missing.' }
+          if (!(Test-Path 'NativePlugin/src/ae_glue.rs')) { throw 'VHS.M After Effects wrapper is missing.' }
+          if (!(Test-Path 'Vendor/ntsc-rs/crates/ntscrs/Cargo.toml')) { throw 'Pinned ntsc-rs source is missing.' }
+          foreach ($folder in @('crt','blurs','include')) {
+            if (!(Test-Path "Vendor/slang-shaders/$folder")) { throw "Required upstream shader folder is missing: $folder" }
+          }
 
       - name: Fetch and patch pinned librashader
         shell: bash
         run: bash NativeCore/fetch-librashader.sh
 
-      - name: Build native engine
+      - name: Build original NTSCRT engine
         shell: pwsh
         run: cargo build --release --target x86_64-pc-windows-msvc -p ntscrt-engine
 
-      - name: Run source-port regression tests
+      - name: Run NTSCRT source-port regression tests
         shell: pwsh
         env:
           NTSCRT_BACKEND: dx12
           WGPU_BACKEND: dx12
         run: cargo test --release --target x86_64-pc-windows-msvc -p ntscrt-engine -p ntscrt-codec -- --test-threads=1
 
-      - name: Build VHS.M After Effects plugin
+      - name: Build VHS.M After Effects plug-in
         shell: pwsh
         run: cargo build --release --target x86_64-pc-windows-msvc -p vhs-m-ae
 
-      - name: Verify VHS.M AEX binary and Adobe entry points
+      - name: Verify VHS.M AEX like the DRAGON build
         shell: pwsh
         run: |
-          $aex = 'target/x86_64-pc-windows-msvc/release/vhs_m_ae.dll'
-          if (!(Test-Path $aex)) { throw "VHS.M AEX binary was not produced: $aex" }
-          $file = Get-Item $aex
-          $bytes = [System.IO.File]::ReadAllBytes($aex)
-          if ($bytes.Length -lt 65536) { throw 'VHS.M AEX binary is unexpectedly small.' }
-          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw 'VHS.M AEX is not a valid Windows PE binary.' }
+          $dll = 'target/x86_64-pc-windows-msvc/release/vhs_m_ae.dll'
+          if (!(Test-Path $dll)) { throw "VHS.M native plug-in was not produced: $dll" }
+          $file = Get-Item $dll
+          if ($file.Length -lt 1048576) { throw 'VHS.M binary is unexpectedly small; embedded NTSCRT shaders may be missing.' }
+
+          $bytes = [System.IO.File]::ReadAllBytes($dll)
+          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw 'VHS.M is not a valid Windows PE binary.' }
           $pe = [BitConverter]::ToInt32($bytes, 0x3C)
           $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
-          if ($machine -ne 0x8664) { throw ("VHS.M AEX is not x64 (machine 0x{0:X4})." -f $machine) }
+          if ($machine -ne 0x8664) { throw ("VHS.M is not x64 (machine 0x{0:X4})." -f $machine) }
+
+          $optionalHeader = $pe + 24
+          $magic = [BitConverter]::ToUInt16($bytes, $optionalHeader)
+          if ($magic -eq 0x20B) { $dataDirectories = $optionalHeader + 112 }
+          elseif ($magic -eq 0x10B) { $dataDirectories = $optionalHeader + 96 }
+          else { throw ("Unexpected PE optional-header magic: 0x{0:X4}" -f $magic) }
+          $resourceRva = [BitConverter]::ToUInt32($bytes, $dataDirectories + 16)
+          $resourceSize = [BitConverter]::ToUInt32($bytes, $dataDirectories + 20)
+          if ($resourceRva -eq 0 -or $resourceSize -eq 0) { throw 'VHS.M has no PE resource directory; the Adobe PiPL resource is missing.' }
 
           $vsRoot = Join-Path $env:ProgramFiles 'Microsoft Visual Studio\2022'
           $dumpbin = $null
@@ -80,46 +106,53 @@ jobs:
             }
             if ($dumpbin) { break }
           }
-          if (!$dumpbin) { throw 'dumpbin.exe was not found; cannot validate After Effects entry points.' }
+          if (!$dumpbin) { throw 'dumpbin.exe was not found; cannot validate Adobe entry points.' }
 
-          $exports = (& $dumpbin.FullName /nologo /exports $aex 2>&1 | Out-String)
+          $exports = (& $dumpbin.FullName /nologo /exports $dll 2>&1 | Out-String)
           if ($exports -notmatch 'EffectMain') { throw 'VHS.M does not export EffectMain.' }
           if ($exports -notmatch 'PluginDataEntryFunction2') { throw 'VHS.M does not export PluginDataEntryFunction2.' }
 
-          $resources = (& $dumpbin.FullName /nologo /resources $aex 2>&1 | Out-String)
-          if ($resources -notmatch 'PiPL') { throw 'VHS.M does not contain the Adobe PiPL resource.' }
+          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+          Copy-Item $dll 'dist/VHS.M.aex' -Force
+          $aex = Get-Item 'dist/VHS.M.aex'
+          if ($aex.Length -ne $file.Length) { throw 'The standalone AEX copy differs in size from the verified native binary.' }
 
-          Add-Content $env:GITHUB_STEP_SUMMARY '## VHS.M AEX verification passed'
-          Add-Content $env:GITHUB_STEP_SUMMARY ("- Binary: {0} bytes" -f $file.Length)
+          Add-Content $env:GITHUB_STEP_SUMMARY '## Build succeeded'
+          Add-Content $env:GITHUB_STEP_SUMMARY '- Output: VHS.M.aex (standalone, no ZIP)'
+          Add-Content $env:GITHUB_STEP_SUMMARY ("- Size: {0} bytes" -f $aex.Length)
           Add-Content $env:GITHUB_STEP_SUMMARY '- Architecture: Windows x64'
           Add-Content $env:GITHUB_STEP_SUMMARY '- Exports: EffectMain, PluginDataEntryFunction2'
-          Add-Content $env:GITHUB_STEP_SUMMARY '- Resource: PiPL'
+          Add-Content $env:GITHUB_STEP_SUMMARY '- Adobe PiPL: resource directory present'
+          Add-Content $env:GITHUB_STEP_SUMMARY '- CRT shader files: embedded in the AEX; extracted to the per-user cache at runtime'
 
-      - name: Package AEX and required shader assets
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "dist/shaders" | Out-Null
-          Copy-Item "target/x86_64-pc-windows-msvc/release/vhs_m_ae.dll" "dist/VHS.M.aex"
-          Copy-Item "Vendor/slang-shaders/crt" "dist/shaders/crt" -Recurse
-          Copy-Item "Vendor/slang-shaders/blurs" "dist/shaders/blurs" -Recurse
-          Copy-Item "Vendor/slang-shaders/include" "dist/shaders/include" -Recurse
-          New-Item -ItemType Directory -Force -Path "dist/ThirdParty/NTSCRT/licenses" | Out-Null
-          Copy-Item "ThirdParty/NTSCRT/LICENSE" "dist/ThirdParty/NTSCRT/LICENSE"
-          Copy-Item "ThirdParty/NTSCRT/THIRD_PARTY_NOTICES.md" "dist/ThirdParty/NTSCRT/THIRD_PARTY_NOTICES.md"
-          Copy-Item "ThirdParty/NTSCRT/licenses/*" "dist/ThirdParty/NTSCRT/licenses/" -Recurse
-          Compress-Archive -Path "dist/*" -DestinationPath "VHS.M-Windows-x64.zip" -Force
-
-      - name: Upload AEX and runtime assets
+      - name: Upload standalone VHS.M.aex artifact
+        id: upload_aex
         uses: actions/upload-artifact@v4
         with:
-          name: VHS.M-Windows-x64
-          path: |
-            dist/VHS.M.aex
-            dist/shaders/**
-            dist/ThirdParty/**
-            VHS.M-Windows-x64.zip
+          name: VHS.M.aex
+          path: dist/VHS.M.aex
           if-no-files-found: error
+          compression-level: 0
           retention-days: 30
+
+      - name: Publish direct VHS.M.aex download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/native-aex'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vhs-m-build-${{ github.run_number }}
+          name: VHS.M - Build ${{ github.run_number }}
+          body: Standalone Windows x64 After Effects plug-in. Built and verified by GitHub Actions; no ZIP package.
+          files: dist/VHS.M.aex
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          prerelease: true
+
+      - name: Add direct download link to workflow summary
+        if: github.event_name == 'push' && github.ref == 'refs/heads/native-aex'
+        shell: pwsh
+        run: |
+          Add-Content $env:GITHUB_STEP_SUMMARY '## Direct download'
+          Add-Content $env:GITHUB_STEP_SUMMARY "[Download VHS.M.aex](https://github.com/${{ github.repository }}/releases/download/vhs-m-build-${{ github.run_number }}/VHS.M.aex)"
 
   visual-parity:
     runs-on: ubuntu-22.04
