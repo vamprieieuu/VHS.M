@@ -11,6 +11,7 @@ librashader = { git = "https://github.com/SnowflakePowered/librashader", rev = "
 
 [profile.release]
 debug = false
+panic = "unwind"
 
 [patch."https://github.com/SnowflakePowered/librashader"]
 librashader = { path = "NativeCore/vendor/librashader/librashader" }
