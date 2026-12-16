@@ -7,7 +7,6 @@ license = "MIT"
 publish = false
 
 [dependencies]
-image.workspace = true
 anyhow.workspace = true
 ntsc-rs.workspace = true
 ntscrt-codec = { path = "../codec" }
@@ -25,5 +24,8 @@ wgpu = "28"
 
 # Why DirectX 12 took a device away, asked of the device itself for the
 # crash log (Engine::removed_reason).
+[dev-dependencies]
+image.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Graphics_Direct3D12"] }
