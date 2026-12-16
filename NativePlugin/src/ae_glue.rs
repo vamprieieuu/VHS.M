@@ -83,36 +83,72 @@ impl AdobePluginInstance for Sequence {
     }
 }
 
-#[cfg(windows)]
-#[inline(never)]
-fn plugin_directory() -> Result<PathBuf, String> {
-    use std::ffi::{c_void, OsString};
-    use std::os::windows::ffi::OsStringExt;
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetModuleHandleExW(flags: u32, address: *const u16, module: *mut *mut c_void) -> i32;
-        fn GetModuleFileNameW(module: *mut c_void, path: *mut u16, size: u32) -> u32;
-    }
-    unsafe {
-        let mut module: *mut c_void = std::ptr::null_mut();
-        let address = plugin_directory as *const () as *const u16;
-        if GetModuleHandleExW(0x00000004 | 0x00000002, address, &mut module) == 0 {
-            return Err("Cannot locate VHS.M.aex module".into());
-        }
-        let mut buffer = vec![0u16; 32768];
-        let len = GetModuleFileNameW(module, buffer.as_mut_ptr(), buffer.len() as u32) as usize;
-        if len == 0 || len >= buffer.len() {
-            return Err("Cannot read VHS.M.aex module path".into());
-        }
-        let path = PathBuf::from(OsString::from_wide(&buffer[..len]));
-        path.parent().map(PathBuf::from).ok_or_else(|| "VHS.M.aex has no parent directory".into())
-    }
-}
+/// Extract the upstream shader files once into the per-user cache. This keeps
+/// the distributed AEX self-contained and never writes beside the plugin DLL.
+fn shader_directory() -> Result<PathBuf, ae::Error> {
+    use std::sync::OnceLock;
+    static SHADER_DIR: OnceLock<Result<PathBuf, String>> = OnceLock::new();
 
-#[cfg(not(windows))]
-fn plugin_directory() -> Result<PathBuf, String> {
-    std::env::current_exe().map_err(|e| e.to_string())?
-        .parent().map(PathBuf::from).ok_or_else(|| "No plugin directory".into())
+    let result = SHADER_DIR.get_or_init(|| {
+        let base = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("VHS.M")
+            .join("ShaderCache");
+        let final_dir = base.join(crate::SHADER_ASSET_REVISION);
+        let marker = final_dir.join(".complete");
+        if marker.is_file() {
+            return Ok(final_dir);
+        }
+
+        std::fs::create_dir_all(&base).map_err(|e| format!("Cannot create shader cache: {e}"))?;
+        let staging = base.join(format!("{}.tmp-{}", crate::SHADER_ASSET_REVISION, std::process::id()));
+        if staging.exists() {
+            std::fs::remove_dir_all(&staging).map_err(|e| format!("Cannot clear incomplete shader cache: {e}"))?;
+        }
+        std::fs::create_dir_all(&staging).map_err(|e| format!("Cannot create shader staging directory: {e}"))?;
+
+        for (relative, bytes) in crate::SHADER_ASSETS {
+            let relative_path = std::path::Path::new(relative);
+            if relative_path.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err(format!("Unsafe embedded shader path: {relative}"));
+            }
+            let destination = staging.join(relative_path);
+            if let Some(parent) = destination.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| format!("Cannot create shader folder: {e}"))?;
+            }
+            std::fs::write(&destination, bytes).map_err(|e| format!("Cannot extract shader {relative}: {e}"))?;
+        }
+
+        std::fs::write(staging.join(".complete"), crate::SHADER_ASSET_REVISION)
+            .map_err(|e| format!("Cannot finalize shader cache: {e}"))?;
+
+        if final_dir.exists() {
+            if marker.is_file() {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Ok(final_dir);
+            }
+            std::fs::remove_dir_all(&final_dir).map_err(|e| format!("Cannot replace incomplete shader cache: {e}"))?;
+        }
+
+        match std::fs::rename(&staging, &final_dir) {
+            Ok(()) => Ok(final_dir),
+            Err(error) if marker.is_file() => {
+                let _ = std::fs::remove_dir_all(&staging);
+                Ok(final_dir)
+            }
+            Err(error) => {
+                let _ = std::fs::remove_dir_all(&staging);
+                Err(format!("Cannot publish embedded shader cache: {error}"))
+            }
+        }
+    });
+
+    result.clone().map_err(|error| {
+        eprintln!("VHS.M shader assets: {error}");
+        ae::Error::Generic
+    })
 }
 
 impl AdobePluginGlobal for Plugin {
@@ -236,7 +272,7 @@ fn render(
         (in_data.current_time() / in_data.time_step()).max(0) as i64
     } else { 0 };
     let time = in_data.current_timestamp();
-    let shaders = plugin_directory().map_err(|e| { eprintln!("VHS.M: {e}"); ae::Error::Generic })?.join("shaders");
+    let shaders = shader_directory()?;
     let mut settings = look.render_settings((input.width() as u32, input.height() as u32), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
     settings.frame = frame.max(0) as usize;
