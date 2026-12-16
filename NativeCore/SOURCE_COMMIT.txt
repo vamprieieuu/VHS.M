@@ -1,0 +1,4 @@
+NTSCRT source revision copied into VHS.M:
+https://github.com/finnmckenty/NTSCRT/commit/252d2c93c8fd9b032219638834dd107e0fa4283b
+
+NativeCore/engine and NativeCore/codec are copied byte-for-byte from port/engine and port/codec at this revision. ThirdParty/NTSCRT preserves the upstream license and third-party notices. Vendor/ntsc-rs and Vendor/slang-shaders are pinned submodules from the same source tree.
