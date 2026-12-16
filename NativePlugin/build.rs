@@ -1,6 +1,60 @@
-//! After Effects PiPL resource for the native Windows effect.
+use std::{env, fs, path::{Path, PathBuf}};
+
+const SHADER_REVISION: &str = "cb01f2f238700eed7ec1c859be1737a9fbcdcb7c";
+
+fn collect_files(dir: &Path, files: &mut Vec<PathBuf>) {
+    let entries = fs::read_dir(dir).unwrap_or_else(|e| panic!("Cannot read shader directory {}: {e}", dir.display()));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|e| panic!("Cannot read shader entry: {e}"));
+        let path = entry.path();
+        if path.is_dir() {
+            collect_files(&path, files);
+        } else if path.is_file() {
+            files.push(path);
+        }
+    }
+}
+
 fn main() {
-    if std::env::var_os("CARGO_CFG_WINDOWS").is_none() { return; }
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let shader_root = manifest.join("../Vendor/slang-shaders");
+    let mut files = Vec::new();
+
+    for folder in ["crt", "blurs", "include"] {
+        let dir = shader_root.join(folder);
+        if !dir.is_dir() {
+            panic!("Required NTSCRT shader source folder is missing: {}", dir.display());
+        }
+        println!("cargo:rerun-if-changed={}", dir.display());
+        collect_files(&dir, &mut files);
+    }
+
+    files.sort();
+    if files.is_empty() {
+        panic!("No NTSCRT CRT shader assets were found.");
+    }
+
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR is missing"));
+    let generated = out_dir.join("shader_assets.rs");
+    let mut source = format!(
+        "pub const SHADER_ASSET_REVISION: &str = {:?};\npub static SHADER_ASSETS: &[(&str, &[u8])] = &[\n",
+        SHADER_REVISION
+    );
+
+    for file in files {
+        let relative = file.strip_prefix(&shader_root).expect("shader path escaped its source root");
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        let absolute = fs::canonicalize(&file).expect("cannot canonicalize shader asset");
+        let absolute = absolute.to_string_lossy().replace('\\', "/");
+        source.push_str(&format!("    ({:?}, include_bytes!({:?})),\n", relative, absolute));
+    }
+    source.push_str("];\n");
+    fs::write(&generated, source).expect("cannot write embedded shader asset index");
+
+    if env::var_os("CARGO_CFG_WINDOWS").is_none() {
+        return;
+    }
+
     use pipl::*;
     pipl::plugin_build(vec![
         Property::Kind(PIPLType::AEEffect),
