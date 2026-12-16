@@ -58,7 +58,7 @@ jobs:
         env:
           NTSCRT_BACKEND: dx12
         run: |
-          cargo build --release --target x86_64-pc-windows-msvc -p ntscrt-engine --example glitch-reference-render --example look-reference-render --example compare-reference
+          cargo build --release --target x86_64-pc-windows-msvc -p ntscrt-engine --examples
           $render = 'target/x86_64-pc-windows-msvc/release/examples/glitch-reference-render.exe'
           $compare = 'target/x86_64-pc-windows-msvc/release/examples/compare-reference.exe'
           $referenceDir = 'Reference/VisualTests/NTSCRT/glitch'
