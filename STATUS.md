@@ -30,7 +30,15 @@ Pinned upstream revision: `252d2c93c8fd9b032219638834dd107e0fa4283b`
 - The first full Windows AEX build succeeded in run `49871696079`. Its artifact contained a Windows x64 PE AEX (17,820,672 bytes), `EffectMain`, `PluginDataEntryFunction2`, and a PiPL resource. That artifact predates the later alpha/per-instance-state hardening; do not treat it as the current test build.
 - Windows workflow verifies x64 PE format, AE entry-point exports, and PiPL; packages the AEX beside the required `shaders` folder and NTSCRT/third-party license notices. Linux visual job runs the upstream renderer/comparator against 16 glitch fixtures and 9 static full-look Mac references.
 - Windows-hosted visual rendering failed because GitHub's Microsoft Basic Render Driver lost its D3D12 device. The visual parity job has been moved to Ubuntu + Mesa lavapipe/Vulkan, separate from the Windows AEX build.
-- Latest full workflow at this checkpoint: https://github.com/vamprieieuu/VHS.M/actions/runs/49879661287 (in progress when written).
+- Latest full workflow: https://github.com/vamprieieuu/VHS.M/actions/runs/49879661287. Visual-parity job passed; Windows AEX build was still running at the latest check.
+
+## Visual comparison results (Linux Mesa lavapipe/Vulkan)
+
+Run `49879661287` visual-parity job completed successfully.
+
+- 16 original glitch/VCR fixtures rendered and compared. Mean RGB error ranged from 0.000 to 0.016; `roll` was exact. The largest isolated outliers were in `vcr-wrecked` (max 89, 0.02% of pixels above 2) and a few RF cases; mean errors remained near zero.
+- 9 original full-look references rendered and compared. Mean RGB error ranged from 0.509 to 0.656, PSNR from 40.0 to 45.0 dB, with 4.12%–9.07% of pixels above a difference of 2.
+- These are engine-vs-Mac-reference comparisons on Mesa software Vulkan, not an After Effects host test and not the user's Intel UHD 620 GPU. The CRT shader differences need a separate investigation before claiming pixel-exact parity.
 
 ## Known fidelity gaps to resolve before claiming full NTSCRT parity
 
