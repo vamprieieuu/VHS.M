@@ -49,6 +49,11 @@ jobs:
           rustup default stable
           rustup target add x86_64-pc-windows-msvc
 
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: vhs-m-windows-x64
+
       - name: Verify NTSCRT source and native After Effects entry
         shell: pwsh
         run: |
@@ -73,7 +78,7 @@ jobs:
         env:
           NTSCRT_BACKEND: dx12
           WGPU_BACKEND: dx12
-        run: cargo test --release --target x86_64-pc-windows-msvc -p ntscrt-engine -p ntscrt-codec -- --test-threads=1
+        run: cargo test --release --target x86_64-pc-windows-msvc -p ntscrt-engine -p ntscrt-codec -p vhs-m-ae -- --test-threads=1
 
       - name: Build VHS.M AEX
         shell: pwsh

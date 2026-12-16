@@ -170,14 +170,14 @@ impl AdobePluginGlobal for Plugin {
             "Color Bleed",
             ae::CheckBoxDef::setup(|d| {
                 d.set_default(false);
-                d.set_label("Enable RF chroma bleed");
+                d.set_label("Enable VHS tape color bleed");
                 d.set_value(d.default());
             }),
             |d: &mut ae::ParamDef| { d.set_id(2); -1 },
         )?;
         params.add_customized(
             ParamID::ColorBleedAmount,
-            "Chroma Smear",
+            "Bleed Amount",
             ae::FloatSliderDef::setup(|d| {
                 d.set_valid_min(0.0);
                 d.set_valid_max(1.0);
@@ -231,9 +231,8 @@ impl AdobePluginGlobal for Plugin {
 
 
 /// Apply the independent Color Bleed control through NTSCRT's existing
-/// composite receiver: chroma bandwidth limiting plus delayed chroma.
-/// This deliberately reuses the Rust signal model instead of adding an RGB
-/// channel-offset overlay.
+/// VCR color-under playback filter: narrow chroma bandwidth while keeping
+/// the luminance path unchanged. This reuses the native Rust tape model.
 fn apply_color_bleed(glitch: &mut Option<GlitchFrame>, enabled: bool, amount: f64, time: f64) {
     if !enabled {
         return;
@@ -243,8 +242,8 @@ fn apply_color_bleed(glitch: &mut Option<GlitchFrame>, enabled: bool, amount: f6
         time,
         history: None,
     });
-    frame.settings.values.insert("rf".to_string(), 1.0);
-    frame.settings.values.insert("rf_smear".to_string(), amount.clamp(0.0, 1.0));
+    frame.settings.values.insert("vcr".to_string(), 1.0);
+    frame.settings.values.insert("tape_chroma_bleed".to_string(), amount.clamp(0.0, 1.0));
 }
 
 #[cfg(test)]
@@ -259,8 +258,8 @@ mod tests {
 
         apply_color_bleed(&mut glitch, true, 0.75, 2.0);
         let frame = glitch.expect("enabled Color Bleed creates the receiver stage");
-        assert!(frame.settings.flag("rf"));
-        assert!((frame.settings.get("rf_smear") - 0.75).abs() < 1e-9);
+        assert!(frame.settings.vcr());
+        assert!((frame.settings.get("tape_chroma_bleed") - 0.75).abs() < 1e-9);
         assert_eq!(frame.time, 2.0);
     }
 
@@ -268,7 +267,7 @@ mod tests {
     fn color_bleed_amount_is_clamped_to_the_native_control_range() {
         let mut glitch = None;
         apply_color_bleed(&mut glitch, true, 5.0, 0.0);
-        assert_eq!(glitch.unwrap().settings.get("rf_smear"), 1.0);
+        assert_eq!(glitch.unwrap().settings.get("tape_chroma_bleed"), 1.0);
     }
 }
 
