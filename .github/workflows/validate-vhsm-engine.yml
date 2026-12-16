@@ -1,0 +1,50 @@
+name: Validate VHS.M Native Engine
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ native-aex ]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "NativeCore/**"
+      - "Vendor/**"
+      - ".github/workflows/validate-vhsm-engine.yml"
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc
+
+      - name: Verify pinned source and vendor dependencies
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "NativeCore/engine/src/lib.rs")) { throw "NTSCRT engine source is missing." }
+          if (-not (Test-Path "NativeCore/codec/src/codec.rs")) { throw "NTSCRT Digital video codec source is missing." }
+          if (-not (Test-Path "Vendor/ntsc-rs/crates/ntscrs/Cargo.toml")) { throw "Pinned ntsc-rs submodule is missing." }
+          if (-not (Test-Path "Vendor/slang-shaders/crt")) { throw "Pinned CRT shader submodule is missing." }
+
+      - name: Fetch and patch pinned librashader
+        shell: bash
+        run: bash NativeCore/fetch-librashader.sh
+
+      - name: Build native engine
+        shell: pwsh
+        run: cargo build --release --target x86_64-pc-windows-msvc -p ntscrt-engine
+
+      - name: Run source-port regression tests
+        shell: pwsh
+        env:
+          NTSCRT_BACKEND: dx12
+          WGPU_BACKEND: dx12
+        run: cargo test --release --target x86_64-pc-windows-msvc -p ntscrt-engine -p ntscrt-codec -- --test-threads=1
