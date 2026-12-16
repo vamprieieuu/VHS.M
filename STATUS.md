@@ -22,15 +22,15 @@ Pinned upstream revision: `252d2c93c8fd9b032219638834dd107e0fa4283b`
 - Current UI is the 46 supported non-Screen-Loop presets; default is `Medium VHS`.
 - The five Screen Loop presets are excluded because they depend on live camera/TV feedback rather than a single input-layer effect.
 - MP4/GIF import/export UI and app playback controls are not part of the AE effect.
-- The wrapper preserves input alpha, uses per-effect-instance sequence state (not one global codec stream), and calculates SmartPreRender bounds using the upstream downsample geometry.
+- The wrapper preserves input alpha and transparent-pixel RGB, uses per-effect-instance sequence state (not one global codec stream), calculates SmartPreRender bounds using the upstream downsample geometry, and checks in SmartRender layer pixels on all normal/error exits.
 - Current pixel path is 8-bpc ARGB32 only. No float-color-aware flag is advertised.
 
 ## Build and comparison
 
 - The first full Windows AEX build succeeded in run `49871696079`. Its artifact contained a Windows x64 PE AEX (17,820,672 bytes), `EffectMain`, `PluginDataEntryFunction2`, and a PiPL resource. That artifact predates the later alpha/per-instance-state hardening; do not treat it as the current test build.
-- Windows workflow verifies x64 PE format, AE entry-point exports, and PiPL; packages the AEX beside the required `shaders` folder and NTSCRT/third-party license notices.
+- Windows workflow verifies x64 PE format, AE entry-point exports, and PiPL; packages the AEX beside the required `shaders` folder and NTSCRT/third-party license notices. Linux visual job runs the upstream renderer/comparator against 16 glitch fixtures and 9 static full-look Mac references.
 - Windows-hosted visual rendering failed because GitHub's Microsoft Basic Render Driver lost its D3D12 device. The visual parity job has been moved to Ubuntu + Mesa lavapipe/Vulkan, separate from the Windows AEX build.
-- Latest full workflow at this checkpoint: https://github.com/vamprieieuu/VHS.M/actions/runs/49879224114 (in progress when written).
+- Latest full workflow at this checkpoint: https://github.com/vamprieieuu/VHS.M/actions/runs/49879661287 (in progress when written).
 
 ## Known fidelity gaps to resolve before claiming full NTSCRT parity
 
