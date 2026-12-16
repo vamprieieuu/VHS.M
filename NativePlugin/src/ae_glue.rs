@@ -2,7 +2,6 @@
 //! the original NTSCRT Windows engine; this file only maps AE pixels, time,
 //! preset selection and render callbacks.
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 
 use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look};
@@ -16,17 +15,59 @@ struct Plugin {}
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 enum ParamID { Look }
 
-ae::define_effect!(Plugin, (), ParamID);
+ae::define_effect!(Plugin, Sequence, ParamID);
 
 struct SharedEngine {
     engine: Engine,
     active_look: Option<usize>,
     last_frame: Option<i64>,
 }
-static ENGINE: OnceLock<Mutex<Option<SharedEngine>>> = OnceLock::new();
 
-fn engine_slot() -> &'static Mutex<Option<SharedEngine>> {
-    ENGINE.get_or_init(|| Mutex::new(None))
+/// Per-effect-instance state. AE owns and serializes this sequence handle,
+/// so separate layers/effect instances never share a temporal codec stream.
+#[derive(Default)]
+struct Sequence {
+    engine: Option<SharedEngine>,
+}
+
+impl AdobePluginInstance for Sequence {
+    fn flatten(&self) -> Result<(u16, Vec<u8>), ae::Error> {
+        // GPU and codec state are runtime-only; a restored project starts clean.
+        Ok((0, Vec::new()))
+    }
+
+    fn unflatten(_: u16, _: &[u8]) -> Result<Self, ae::Error> {
+        Ok(Self::default())
+    }
+
+    fn render(
+        &self,
+        _: &mut PluginState<'_, '_, '_, '_>,
+        _: &ae::Layer,
+        _: &mut ae::Layer,
+    ) -> Result<(), ae::Error> {
+        Ok(())
+    }
+
+    fn handle_command(
+        &mut self,
+        plugin: &mut PluginState<'_, '_, '_, '_>,
+        command: ae::Command,
+    ) -> Result<(), ae::Error> {
+        match command {
+            ae::Command::SmartRender { extra } => {
+                let Some(input) = extra.callbacks().checkout_layer_pixels(0)? else { return Ok(()) };
+                let Some(output) = extra.callbacks().checkout_output()? else { return Ok(()) };
+                if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
+                    eprintln!("VHS.M currently accepts the 8-bpc ARGB32 render path.");
+                    return Err(ae::Error::BadCallbackParameter);
+                }
+                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 }
 
 #[cfg(windows)]
@@ -103,15 +144,6 @@ impl AdobePluginGlobal for Plugin {
                 extra.set_max_result_rect(rect);
                 extra.set_returns_extra_pixels(true);
             }
-            ae::Command::SmartRender { extra } => {
-                let Some(input) = extra.callbacks().checkout_layer_pixels(0)? else { return Ok(()) };
-                let Some(output) = extra.callbacks().checkout_output()? else { return Ok(()) };
-                if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
-                    eprintln!("VHS.M currently accepts the 8-bpc ARGB32 render path.");
-                    return Err(ae::Error::BadCallbackParameter);
-                }
-                render(&in_data, params, &input, output)?;
-            }
             _ => {}
         }
         Ok(())
@@ -164,6 +196,7 @@ fn render(
     params: &ae::Parameters<ParamID>,
     input: &ae::Layer,
     mut output: ae::Layer,
+    engine_slot: &mut Option<SharedEngine>,
 ) -> Result<(), ae::Error> {
     let selected = (params.get(ParamID::Look)?.as_popup()?.value() - 1)
         .clamp(0, PRESETS.len() as i32 - 1) as usize;
@@ -187,12 +220,11 @@ fn render(
     if let Some(glitch) = settings.glitch.as_mut() { glitch.time = time; }
 
     let source = Image::new(w as u32, h as u32, to_rgba8(input, w, h));
-    let mut slot = engine_slot().lock().unwrap_or_else(|p| p.into_inner());
-    if slot.is_none() {
+    if engine_slot.is_none() {
         let engine = Engine::new().map_err(|e| { eprintln!("VHS.M GPU init: {e:#}"); ae::Error::Generic })?;
-        *slot = Some(SharedEngine { engine, active_look: None, last_frame: None });
+        *engine_slot = Some(SharedEngine { engine, active_look: None, last_frame: None });
     }
-    let shared = slot.as_mut().expect("engine initialized");
+    let shared = engine_slot.as_mut().expect("engine initialized");
     if shared.active_look != Some(selected) || shared.last_frame.is_some_and(|last| frame <= last) {
         shared.engine.restart_glitch();
         shared.engine.put_digital(ntscrt_engine::codec::DigitalVideoRenderer::new());
