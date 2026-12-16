@@ -14,3 +14,12 @@ debug = false
 
 [patch."https://github.com/SnowflakePowered/librashader"]
 librashader = { path = "NativeCore/vendor/librashader/librashader" }
+
+[workspace.lints.clippy]
+too_many_arguments = "allow"
+identity_op = "allow"
+new_without_default = "allow"
+module_inception = "allow"
+needless_range_loop = "allow"
+type_complexity = "allow"
+dbg_macro = "warn"
