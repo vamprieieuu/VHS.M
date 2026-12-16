@@ -71,7 +71,7 @@ fn main() {
         Property::AE_Effect_Global_OutFlags(OutFlags::NonParamVary | OutFlags::WideTimeInput),
         Property::AE_Effect_Global_OutFlags_2(OutFlags2::SupportsSmartRender | OutFlags2::AutomaticWideTimeInput),
         Property::AE_Effect_Match_Name("VHS.M"),
-        Property::AE_Reserved_Info(8),
+        Property::AE_Reserved_Info(0),
         Property::AE_Effect_Support_URL("https://github.com/vamprieieuu/VHS.M"),
     ]);
 }
