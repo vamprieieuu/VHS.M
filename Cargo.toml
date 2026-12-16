@@ -1,5 +1,5 @@
 [workspace]
-members = ["NativeCore/engine", "NativeCore/codec"]
+members = ["NativeCore/engine", "NativeCore/codec", "NativePlugin"]
 exclude = ["NativeCore/vendor"]
 resolver = "2"
 

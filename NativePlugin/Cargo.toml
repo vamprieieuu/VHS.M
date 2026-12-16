@@ -1,0 +1,17 @@
+[package]
+name = "vhs-m-ae"
+version = "0.1.0"
+edition = "2021"
+description = "VHS.M native After Effects effect backed by the NTSCRT engine"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+after-effects = { git = "https://github.com/virtualritz/after-effects", rev = "0e0b197" }
+ntscrt-engine = { path = "../NativeCore/engine" }
+
+[build-dependencies]
+pipl = { git = "https://github.com/virtualritz/after-effects", rev = "0e0b197" }

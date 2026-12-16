@@ -1,0 +1,206 @@
+//! After Effects boundary adapter. All image processing is delegated to
+//! the original NTSCRT Windows engine; this file only maps AE pixels, time,
+//! preset selection and render callbacks.
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+
+use after_effects as ae;
+use ntscrt_engine::{Engine, Image, Look};
+
+use crate::presets::{default_index, PRESETS, PRESET_NAMES};
+
+#[derive(Default)]
+struct Plugin {}
+
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+enum ParamID { Look }
+
+ae::define_effect!(Plugin, (), ParamID);
+
+struct SharedEngine {
+    engine: Engine,
+    active_look: Option<usize>,
+    last_frame: Option<i64>,
+}
+static ENGINE: OnceLock<Mutex<Option<SharedEngine>>> = OnceLock::new();
+
+fn engine_slot() -> &'static Mutex<Option<SharedEngine>> {
+    ENGINE.get_or_init(|| Mutex::new(None))
+}
+
+#[cfg(windows)]
+#[inline(never)]
+fn plugin_directory() -> Result<PathBuf, String> {
+    use std::ffi::{c_void, OsString};
+    use std::os::windows::ffi::OsStringExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetModuleHandleExW(flags: u32, address: *const u16, module: *mut *mut c_void) -> i32;
+        fn GetModuleFileNameW(module: *mut c_void, path: *mut u16, size: u32) -> u32;
+    }
+    unsafe {
+        let mut module: *mut c_void = std::ptr::null_mut();
+        let address = plugin_directory as *const () as *const u16;
+        if GetModuleHandleExW(0x00000004 | 0x00000002, address, &mut module) == 0 {
+            return Err("Cannot locate VHS.M.aex module".into());
+        }
+        let mut buffer = vec![0u16; 32768];
+        let len = GetModuleFileNameW(module, buffer.as_mut_ptr(), buffer.len() as u32) as usize;
+        if len == 0 || len >= buffer.len() {
+            return Err("Cannot read VHS.M.aex module path".into());
+        }
+        let path = PathBuf::from(OsString::from_wide(&buffer[..len]));
+        path.parent().map(PathBuf::from).ok_or_else(|| "VHS.M.aex has no parent directory".into())
+    }
+}
+
+#[cfg(not(windows))]
+fn plugin_directory() -> Result<PathBuf, String> {
+    std::env::current_exe().map_err(|e| e.to_string())?
+        .parent().map(PathBuf::from).ok_or_else(|| "No plugin directory".into())
+}
+
+impl AdobePluginGlobal for Plugin {
+    fn params_setup(&self, params: &mut ae::Parameters<ParamID>, _: ae::InData, _: ae::OutData) -> Result<(), ae::Error> {
+        let default = default_index() as i32 + 1;
+        params.add_customized(
+            ParamID::Look,
+            "NTSCRT Look",
+            ae::PopupDef::setup(|d| {
+                d.set_options(PRESET_NAMES);
+                d.set_default(default);
+                d.set_value(default);
+            }),
+            |d: &mut ae::ParamDef| { d.set_id(1); -1 },
+        )?;
+        Ok(())
+    }
+
+    fn handle_command(
+        &mut self,
+        command: ae::Command,
+        in_data: ae::InData,
+        mut out_data: ae::OutData,
+        params: &mut ae::Parameters<ParamID>,
+    ) -> Result<(), ae::Error> {
+        match command {
+            ae::Command::About => {
+                out_data.set_return_msg("VHS.M — NTSCRT native processing engine");
+            }
+            ae::Command::SmartPreRender { mut extra } => {
+                let mut req = extra.output_request();
+                req.preserve_rgb_of_zero_alpha = 1;
+                req.rect.left = 0;
+                req.rect.top = 0;
+                req.rect.right = in_data.width();
+                req.rect.bottom = in_data.height();
+                let res = extra.callbacks().checkout_layer(
+                    0, 0, &req, in_data.current_time(), in_data.time_step(), in_data.time_scale()
+                )?;
+                let rect = ae::Rect { left: 0, top: 0, right: res.ref_width, bottom: res.ref_height };
+                extra.set_result_rect(rect);
+                extra.set_max_result_rect(rect);
+                extra.set_returns_extra_pixels(true);
+            }
+            ae::Command::SmartRender { extra } => {
+                let Some(input) = extra.callbacks().checkout_layer_pixels(0)? else { return Ok(()) };
+                let Some(output) = extra.callbacks().checkout_output()? else { return Ok(()) };
+                if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
+                    eprintln!("VHS.M currently accepts the 8-bpc ARGB32 render path.");
+                    return Err(ae::Error::BadCallbackParameter);
+                }
+                render(&in_data, params, &input, output)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+fn row_start(layer: &ae::Layer, y: usize) -> usize {
+    let stride = layer.buffer_stride();
+    if layer.row_bytes() < 0 { (layer.height() - 1 - y) * stride } else { y * stride }
+}
+
+fn to_rgba8(input: &ae::Layer, out_w: usize, out_h: usize) -> Vec<u8> {
+    let mut rgba = vec![0u8; out_w * out_h * 4];
+    for px in rgba.chunks_mut(4) { px[3] = 255; }
+    let origin = input.origin();
+    let (ox, oy) = (origin.h.max(0) as usize, origin.v.max(0) as usize);
+    let src = input.buffer();
+    for y in 0..input.height().min(out_h.saturating_sub(oy)) {
+        let row = row_start(input, y);
+        for x in 0..input.width().min(out_w.saturating_sub(ox)) {
+            let p = row + x * 4;
+            let o = ((y + oy) * out_w + x + ox) * 4;
+            rgba[o] = src[p + 1];
+            rgba[o + 1] = src[p + 2];
+            rgba[o + 2] = src[p + 3];
+        }
+    }
+    rgba
+}
+
+fn from_rgba8(rgba: &[u8], output: &mut ae::Layer) {
+    let (w, h) = (output.width(), output.height());
+    let starts: Vec<usize> = (0..h).map(|y| row_start(output, y)).collect();
+    let dst = output.buffer_mut();
+    for y in 0..h {
+        for x in 0..w {
+            let p = starts[y] + x * 4;
+            let o = (y * w + x) * 4;
+            dst[p] = 255;
+            dst[p + 1] = rgba[o];
+            dst[p + 2] = rgba[o + 1];
+            dst[p + 3] = rgba[o + 2];
+        }
+    }
+}
+
+fn render(
+    in_data: &ae::InData,
+    params: &ae::Parameters<ParamID>,
+    input: &ae::Layer,
+    mut output: ae::Layer,
+) -> Result<(), ae::Error> {
+    let selected = (params.get(ParamID::Look)?.as_popup()?.value() - 1)
+        .clamp(0, PRESETS.len() as i32 - 1) as usize;
+    let (preset_name, preset_json) = PRESETS[selected];
+    let (w, h) = (output.width(), output.height());
+    if w == 0 || h == 0 { return Ok(()); }
+
+    let mut look = Look::parse(preset_json).map_err(|e| {
+        eprintln!("VHS.M preset {preset_name}: {e:#}");
+        ae::Error::Generic
+    })?;
+    let frame = if in_data.time_step() > 0 {
+        (in_data.current_time() / in_data.time_step()).max(0) as i64
+    } else { 0 };
+    let time = in_data.current_timestamp();
+    let shaders = plugin_directory().map_err(|e| { eprintln!("VHS.M: {e}"); ae::Error::Generic })?.join("shaders");
+    let mut settings = look.render_settings((input.width() as u32, input.height() as u32), &shaders, frame.max(0) as usize)
+        .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
+    settings.frame = frame.max(0) as usize;
+    if let Some(digital) = settings.digital.as_mut() { digital.frame = frame; }
+    if let Some(glitch) = settings.glitch.as_mut() { glitch.time = time; }
+
+    let source = Image::new(w as u32, h as u32, to_rgba8(input, w, h));
+    let mut slot = engine_slot().lock().unwrap_or_else(|p| p.into_inner());
+    if slot.is_none() {
+        let engine = Engine::new().map_err(|e| { eprintln!("VHS.M GPU init: {e:#}"); ae::Error::Generic })?;
+        *slot = Some(SharedEngine { engine, active_look: None, last_frame: None });
+    }
+    let shared = slot.as_mut().expect("engine initialized");
+    if shared.active_look != Some(selected) || shared.last_frame.is_some_and(|last| frame <= last) {
+        shared.engine.restart_glitch();
+        shared.engine.put_digital(ntscrt_engine::codec::DigitalVideoRenderer::new());
+    }
+    shared.engine.set_source(source);
+    let result = shared.engine.render(&settings, (w as u32, h as u32))
+        .map_err(|e| { eprintln!("VHS.M render: {e:#}"); ae::Error::Generic })?;
+    shared.active_look = Some(selected);
+    shared.last_frame = Some(frame);
+    from_rgba8(&result.rgba, &mut output);
+    Ok(())
+}
