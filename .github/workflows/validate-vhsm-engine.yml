@@ -53,6 +53,35 @@ jobs:
           WGPU_BACKEND: dx12
         run: cargo test --release --target x86_64-pc-windows-msvc -p ntscrt-engine -p ntscrt-codec -- --test-threads=1
 
+      - name: Render and compare original NTSCRT visual reference frames
+        shell: pwsh
+        env:
+          NTSCRT_BACKEND: dx12
+        run: |
+          cargo build --release --target x86_64-pc-windows-msvc -p ntscrt-engine --example glitch-reference-render --example compare-reference
+          $render = 'target/x86_64-pc-windows-msvc/release/examples/glitch-reference-render.exe'
+          $compare = 'target/x86_64-pc-windows-msvc/release/examples/compare-reference.exe'
+          $referenceDir = 'Reference/VisualTests/NTSCRT/glitch'
+          $inputImage = Join-Path $referenceDir 'in.png'
+          $summary = @('## NTSCRT Mac-to-Windows visual reference comparison', '', '| Reference | Pixel difference report |', '|---|---|')
+          foreach ($settingsFile in (Get-ChildItem $referenceDir -Filter '*.args' | Sort-Object Name)) {
+            $tokens = (Get-Content $settingsFile.FullName -Raw).Trim() -split '\s+'
+            if ($tokens.Count -lt 1 -or [string]::IsNullOrWhiteSpace($tokens[0])) { throw "Invalid visual fixture: $($settingsFile.Name)" }
+            $time = $tokens[0]
+            $parameters = @()
+            if ($tokens.Count -gt 1) { $parameters = $tokens[1..($tokens.Count - 1)] }
+            $actual = Join-Path $env:RUNNER_TEMP ($settingsFile.BaseName + '-actual.png')
+            & $render $inputImage $time $actual @parameters
+            if ($LASTEXITCODE -ne 0) { throw "NTSCRT reference render failed: $($settingsFile.BaseName)" }
+            $expected = Join-Path $referenceDir ($settingsFile.BaseName + '.png')
+            if (!(Test-Path $expected)) { throw "Missing original Mac reference: $expected" }
+            $metrics = (& $compare $expected $actual 2>&1 | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) { throw "NTSCRT reference comparison failed: $($settingsFile.BaseName): $metrics" }
+            Write-Host "$($settingsFile.BaseName): $metrics"
+            $summary += "| $($settingsFile.BaseName) | $($metrics -replace '\|','/') |"
+          }
+          Add-Content $env:GITHUB_STEP_SUMMARY ($summary -join "`n")
+
       - name: Build VHS.M After Effects plugin
         shell: pwsh
         run: cargo build --release --target x86_64-pc-windows-msvc -p vhs-m-ae
