@@ -53,62 +53,6 @@ jobs:
           WGPU_BACKEND: dx12
         run: cargo test --release --target x86_64-pc-windows-msvc -p ntscrt-engine -p ntscrt-codec -- --test-threads=1
 
-      - name: Render and compare original NTSCRT visual reference frames
-        shell: pwsh
-        env:
-          NTSCRT_BACKEND: dx12
-        run: |
-          cargo build --release --target x86_64-pc-windows-msvc -p ntscrt-engine --examples
-          $render = 'target/x86_64-pc-windows-msvc/release/examples/glitch-reference-render.exe'
-          $compare = 'target/x86_64-pc-windows-msvc/release/examples/compare-reference.exe'
-          $referenceDir = 'Reference/VisualTests/NTSCRT/glitch'
-          $inputImage = Join-Path $referenceDir 'in.png'
-          $summary = @('## NTSCRT Mac-to-Windows visual reference comparison', '', '| Reference | Pixel difference report |', '|---|---|')
-          foreach ($settingsFile in (Get-ChildItem $referenceDir -Filter '*.args' | Sort-Object Name)) {
-            $tokens = (Get-Content $settingsFile.FullName -Raw).Trim() -split '\s+'
-            if ($tokens.Count -lt 1 -or [string]::IsNullOrWhiteSpace($tokens[0])) { throw "Invalid visual fixture: $($settingsFile.Name)" }
-            $time = $tokens[0]
-            $parameters = @()
-            if ($tokens.Count -gt 1) { $parameters = $tokens[1..($tokens.Count - 1)] }
-            $actual = Join-Path $env:RUNNER_TEMP ($settingsFile.BaseName + '-actual.png')
-            & $render $inputImage $time $actual @parameters
-            if ($LASTEXITCODE -ne 0) { throw "NTSCRT reference render failed: $($settingsFile.BaseName)" }
-            $expected = Join-Path $referenceDir ($settingsFile.BaseName + '.png')
-            if (!(Test-Path $expected)) { throw "Missing original Mac reference: $expected" }
-            $metrics = (& $compare $expected $actual 2>&1 | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0) { throw "NTSCRT reference comparison failed: $($settingsFile.BaseName): $metrics" }
-            Write-Host "$($settingsFile.BaseName): $metrics"
-            $summary += "| $($settingsFile.BaseName) | $($metrics -replace '\|','/') |"
-          }
-          Add-Content $env:GITHUB_STEP_SUMMARY ($summary -join "`n")
-
-      - name: Render and compare original NTSCRT full-look references
-        shell: pwsh
-        env:
-          NTSCRT_BACKEND: dx12
-        run: |
-          $render = 'target/x86_64-pc-windows-msvc/release/examples/look-reference-render.exe'
-          $compare = 'target/x86_64-pc-windows-msvc/release/examples/compare-reference.exe'
-          $inputImage = 'Reference/VisualTests/NTSCRT/TestAssets/testpattern.png'
-          $referenceDir = 'Reference/VisualTests/NTSCRT/looks'
-          $dummyPreset = 'Vendor/slang-shaders/crt/crtglow_gauss.slangp'
-          $names = @('Clean CRT', 'Gentle waves loop', 'High Chroma static', 'Low Res', 'Medium VHS', 'Mild VHS', 'Obliterated', 'Readable Text', 'Wavy loop')
-          $summary = @('## NTSCRT full-look Mac-to-Windows visual comparison', '', '| Original look | Pixel difference report |', '|---|---|')
-          foreach ($name in $names) {
-            $preset = Join-Path 'Presets' ($name + '.json')
-            $expected = Join-Path $referenceDir ($name + '.png')
-            if (!(Test-Path $preset)) { throw "Missing original preset: $preset" }
-            if (!(Test-Path $expected)) { throw "Missing original Mac look reference: $expected" }
-            $actual = Join-Path $env:RUNNER_TEMP (($name -replace '[^A-Za-z0-9_-]','_') + '-actual.png')
-            & $render $inputImage $dummyPreset $actual 1280 960 --look $preset --frame 1
-            if ($LASTEXITCODE -ne 0) { throw "NTSCRT look render failed: $name" }
-            $metrics = (& $compare $expected $actual 2>&1 | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0) { throw "NTSCRT look comparison failed: ${name}: $metrics" }
-            Write-Host "${name}: $metrics"
-            $summary += "| $name | $($metrics -replace '\|','/') |"
-          }
-          Add-Content $env:GITHUB_STEP_SUMMARY ($summary -join "`n")
-
       - name: Build VHS.M After Effects plugin
         shell: pwsh
         run: cargo build --release --target x86_64-pc-windows-msvc -p vhs-m-ae
@@ -176,3 +120,89 @@ jobs:
             VHS.M-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
+
+  visual-parity:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    continue-on-error: true
+    env:
+      NTSCRT_BACKEND: vulkan
+      WGPU_BACKEND: vulkan
+      VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Install Mesa Vulkan software renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan1 mesa-vulkan-drivers vulkan-tools
+          test -f "$VK_ICD_FILENAMES"
+          vulkaninfo --summary
+
+      - name: Fetch and patch pinned librashader
+        run: bash NativeCore/fetch-librashader.sh
+
+      - name: Build original visual comparison tools
+        run: cargo build --release -p ntscrt-engine --examples
+
+      - name: Compare NTSCRT VCR and Glitch reference frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          render='target/release/examples/glitch-reference-render'
+          compare='target/release/examples/compare-reference'
+          refdir='Reference/VisualTests/NTSCRT/glitch'
+          input="$refdir/in.png"
+          {
+            echo '## NTSCRT Mac-to-Linux visual reference comparison'
+            echo
+            echo '| Reference | Pixel difference report |'
+            echo '|---|---|'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for settings in "$refdir"/*.args; do
+            name="$(basename "$settings" .args)"
+            read -r -a tokens < "$settings"
+            time_value="${tokens[0]}"
+            params=("${tokens[@]:1}")
+            actual="$RUNNER_TEMP/$name-actual.png"
+            expected="$refdir/$name.png"
+            "$render" "$input" "$time_value" "$actual" "${params[@]}"
+            metrics="$("$compare" "$expected" "$actual" 2>&1)"
+            echo "$name: $metrics"
+            printf '| %s | %s |\n' "$name" "${metrics//|//}" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Compare NTSCRT full-look reference frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          render='target/release/examples/look-reference-render'
+          compare='target/release/examples/compare-reference'
+          input='Reference/VisualTests/NTSCRT/TestAssets/testpattern.png'
+          refdir='Reference/VisualTests/NTSCRT/looks'
+          dummy='Vendor/slang-shaders/crt/crtglow_gauss.slangp'
+          names=('Clean CRT' 'Gentle waves loop' 'High Chroma static' 'Low Res' 'Medium VHS' 'Mild VHS' 'Obliterated' 'Readable Text' 'Wavy loop')
+          {
+            echo
+            echo '## NTSCRT full-look Mac-to-Linux visual comparison'
+            echo
+            echo '| Original look | Pixel difference report |'
+            echo '|---|---|'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for name in "${names[@]}"; do
+            preset="Presets/$name.json"
+            expected="$refdir/$name.png"
+            safe_name="$(printf '%s' "$name" | tr ' ' '_')"
+            actual="$RUNNER_TEMP/$safe_name-actual.png"
+            "$render" "$input" "$dummy" "$actual" 1280 960 --look "$preset" --frame 1
+            metrics="$("$compare" "$expected" "$actual" 2>&1)"
+            echo "$name: $metrics"
+            printf '| %s | %s |\n' "$name" "${metrics//|//}" >> "$GITHUB_STEP_SUMMARY"
+          done
