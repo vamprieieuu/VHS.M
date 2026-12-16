@@ -32,6 +32,13 @@ Pinned upstream revision: `252d2c93c8fd9b032219638834dd107e0fa4283b`
 - Windows-hosted visual rendering failed because GitHub's Microsoft Basic Render Driver lost its D3D12 device. The visual parity job has been moved to Ubuntu + Mesa lavapipe/Vulkan, separate from the Windows AEX build.
 - Latest full workflow: https://github.com/vamprieieuu/VHS.M/actions/runs/49879661287. Visual-parity job passed; Windows AEX build was still running at the latest check.
 
+## DRAGON build comparison
+
+- DRAGON's known-good native AEX uses its CMake/MSVC + bundled Adobe SDK/PiPLtool route.
+- VHS.M uses the upstream-compatible Rust `after-effects` binding and `pipl` build helper because the NTSCRT engine is Rust. This avoids rewriting the engine into C++.
+- The first VHS.M AEX was independently inspected as x64 PE32+, with `EffectMain`, `PluginDataEntryFunction2`, and PiPL. DRAGON's successful artifact has the same essential PE/entrypoint/PiPL contract.
+- First VHS.M AEX size was about 17.8 MB versus DRAGON about 7.3 MB; VHS.M also requires its sibling `shaders` directory at runtime. The current Windows workflow repeats the PE, export, and PiPL checks.
+
 ## Visual comparison results (Linux Mesa lavapipe/Vulkan)
 
 Run `49879661287` visual-parity job completed successfully.
