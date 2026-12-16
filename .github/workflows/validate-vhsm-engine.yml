@@ -1,4 +1,4 @@
-name: Validate VHS.M Native Engine
+name: Build and Validate VHS.M AEX
 
 on:
   workflow_dispatch:
@@ -8,12 +8,15 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "NativeCore/**"
+      - "NativePlugin/**"
+      - "Presets/**"
       - "Vendor/**"
       - ".github/workflows/validate-vhsm-engine.yml"
 
 jobs:
   windows-x64:
     runs-on: windows-2022
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +34,7 @@ jobs:
         run: |
           if (-not (Test-Path "NativeCore/engine/src/lib.rs")) { throw "NTSCRT engine source is missing." }
           if (-not (Test-Path "NativeCore/codec/src/codec.rs")) { throw "NTSCRT Digital video codec source is missing." }
+          if (-not (Test-Path "NativePlugin/src/ae_glue.rs")) { throw "VHS.M After Effects wrapper is missing." }
           if (-not (Test-Path "Vendor/ntsc-rs/crates/ntscrs/Cargo.toml")) { throw "Pinned ntsc-rs submodule is missing." }
           if (-not (Test-Path "Vendor/slang-shaders/crt")) { throw "Pinned CRT shader submodule is missing." }
 
@@ -48,3 +52,28 @@ jobs:
           NTSCRT_BACKEND: dx12
           WGPU_BACKEND: dx12
         run: cargo test --release --target x86_64-pc-windows-msvc -p ntscrt-engine -p ntscrt-codec -- --test-threads=1
+
+      - name: Build VHS.M After Effects plugin
+        shell: pwsh
+        run: cargo build --release --target x86_64-pc-windows-msvc -p vhs-m-ae
+
+      - name: Package AEX and required shader assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist/shaders" | Out-Null
+          Copy-Item "target/x86_64-pc-windows-msvc/release/vhs_m_ae.dll" "dist/VHS.M.aex"
+          Copy-Item "Vendor/slang-shaders/crt" "dist/shaders/crt" -Recurse
+          Copy-Item "Vendor/slang-shaders/blurs" "dist/shaders/blurs" -Recurse
+          Copy-Item "Vendor/slang-shaders/include" "dist/shaders/include" -Recurse
+          Compress-Archive -Path "dist/*" -DestinationPath "VHS.M-Windows-x64.zip" -Force
+
+      - name: Upload AEX and runtime assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: VHS.M-Windows-x64
+          path: |
+            dist/VHS.M.aex
+            dist/shaders/**
+            VHS.M-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
