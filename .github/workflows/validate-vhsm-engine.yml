@@ -159,6 +159,10 @@ jobs:
           Copy-Item "Vendor/slang-shaders/crt" "dist/shaders/crt" -Recurse
           Copy-Item "Vendor/slang-shaders/blurs" "dist/shaders/blurs" -Recurse
           Copy-Item "Vendor/slang-shaders/include" "dist/shaders/include" -Recurse
+          New-Item -ItemType Directory -Force -Path "dist/ThirdParty/NTSCRT/licenses" | Out-Null
+          Copy-Item "ThirdParty/NTSCRT/LICENSE" "dist/ThirdParty/NTSCRT/LICENSE"
+          Copy-Item "ThirdParty/NTSCRT/THIRD_PARTY_NOTICES.md" "dist/ThirdParty/NTSCRT/THIRD_PARTY_NOTICES.md"
+          Copy-Item "ThirdParty/NTSCRT/licenses/*" "dist/ThirdParty/NTSCRT/licenses/" -Recurse
           Compress-Archive -Path "dist/*" -DestinationPath "VHS.M-Windows-x64.zip" -Force
 
       - name: Upload AEX and runtime assets
@@ -168,6 +172,7 @@ jobs:
           path: |
             dist/VHS.M.aex
             dist/shaders/**
+            dist/ThirdParty/**
             VHS.M-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
