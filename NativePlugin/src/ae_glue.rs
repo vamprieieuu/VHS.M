@@ -56,13 +56,24 @@ impl AdobePluginInstance for Sequence {
     ) -> Result<(), ae::Error> {
         match command {
             ae::Command::SmartRender { extra } => {
-                let Some(input) = extra.callbacks().checkout_layer_pixels(0)? else { return Ok(()) };
-                let Some(output) = extra.callbacks().checkout_output()? else { return Ok(()) };
-                if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
-                    eprintln!("VHS.M currently accepts the 8-bpc ARGB32 render path.");
-                    return Err(ae::Error::BadCallbackParameter);
-                }
-                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine)?;
+                let callbacks = extra.callbacks();
+                let input = callbacks.checkout_layer_pixels(0)?;
+                let output = callbacks.checkout_output();
+                let result = match (input, output) {
+                    (Some(input), Ok(Some(output))) => {
+                        if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
+                            eprintln!("VHS.M currently accepts the 8-bpc ARGB32 render path.");
+                            Err(ae::Error::BadCallbackParameter)
+                        } else {
+                            render(&plugin.in_data, plugin.params, &input, output, &mut self.engine)
+                        }
+                    }
+                    (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
+                    (_, Err(error)) => Err(error),
+                };
+                let checkin = callbacks.checkin_layer_pixels(0);
+                result?;
+                checkin?;
             }
             _ => {}
         }
