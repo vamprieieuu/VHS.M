@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look};
+use ntscrt_engine::glitch::{GlitchFrame, GlitchSettings};
 
 use crate::presets::{default_index, PRESETS, PRESET_NAMES};
 
@@ -13,7 +14,7 @@ struct Plugin {}
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-enum ParamID { Look }
+enum ParamID { Look, ColorBleed, ColorBleedAmount }
 
 ae::define_effect!(Plugin, Sequence, ParamID);
 
@@ -164,6 +165,30 @@ impl AdobePluginGlobal for Plugin {
             }),
             |d: &mut ae::ParamDef| { d.set_id(1); -1 },
         )?;
+        params.add_customized(
+            ParamID::ColorBleed,
+            "Color Bleed",
+            ae::CheckBoxDef::setup(|d| {
+                d.set_default(false);
+                d.set_label("Enable RF chroma bleed");
+                d.set_value(d.default());
+            }),
+            |d: &mut ae::ParamDef| { d.set_id(2); -1 },
+        )?;
+        params.add_customized(
+            ParamID::ColorBleedAmount,
+            "Chroma Smear",
+            ae::FloatSliderDef::setup(|d| {
+                d.set_valid_min(0.0);
+                d.set_valid_max(1.0);
+                d.set_slider_min(0.0);
+                d.set_slider_max(1.0);
+                d.set_default(0.5);
+                d.set_precision(ae::Precision::Hundredths);
+                d.set_value(d.default());
+            }),
+            |d: &mut ae::ParamDef| { d.set_id(3); -1 },
+        )?;
         Ok(())
     }
 
@@ -203,6 +228,50 @@ impl AdobePluginGlobal for Plugin {
         Ok(())
     }
 }
+
+
+/// Apply the independent Color Bleed control through NTSCRT's existing
+/// composite receiver: chroma bandwidth limiting plus delayed chroma.
+/// This deliberately reuses the Rust signal model instead of adding an RGB
+/// channel-offset overlay.
+fn apply_color_bleed(glitch: &mut Option<GlitchFrame>, enabled: bool, amount: f64, time: f64) {
+    if !enabled {
+        return;
+    }
+    let frame = glitch.get_or_insert_with(|| GlitchFrame {
+        settings: GlitchSettings::default(),
+        time,
+        history: None,
+    });
+    frame.settings.values.insert("rf".to_string(), 1.0);
+    frame.settings.values.insert("rf_smear".to_string(), amount.clamp(0.0, 1.0));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn color_bleed_is_off_by_default_and_uses_the_native_chroma_path() {
+        let mut glitch = None;
+        apply_color_bleed(&mut glitch, false, 0.75, 2.0);
+        assert!(glitch.is_none());
+
+        apply_color_bleed(&mut glitch, true, 0.75, 2.0);
+        let frame = glitch.expect("enabled Color Bleed creates the receiver stage");
+        assert!(frame.settings.flag("rf"));
+        assert!((frame.settings.get("rf_smear") - 0.75).abs() < 1e-9);
+        assert_eq!(frame.time, 2.0);
+    }
+
+    #[test]
+    fn color_bleed_amount_is_clamped_to_the_native_control_range() {
+        let mut glitch = None;
+        apply_color_bleed(&mut glitch, true, 5.0, 0.0);
+        assert_eq!(glitch.unwrap().settings.get("rf_smear"), 1.0);
+    }
+}
+
 
 fn ceil_mul(n: i32, s: ae::RationalScale) -> i32 {
     let v = n as i64 * s.num as i64;
@@ -258,6 +327,8 @@ fn render(
     mut output: ae::Layer,
     engine_slot: &mut Option<SharedEngine>,
 ) -> Result<(), ae::Error> {
+    let color_bleed_enabled = params.get(ParamID::ColorBleed)?.as_checkbox()?.value();
+    let color_bleed_amount = params.get(ParamID::ColorBleedAmount)?.as_float_slider()?.value().clamp(0.0, 1.0);
     let selected = (params.get(ParamID::Look)?.as_popup()?.value() - 1)
         .clamp(0, PRESETS.len() as i32 - 1) as usize;
     let (preset_name, preset_json) = PRESETS[selected];
@@ -276,6 +347,7 @@ fn render(
     let mut settings = look.render_settings((input.width() as u32, input.height() as u32), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
     settings.frame = frame.max(0) as usize;
+    apply_color_bleed(&mut settings.glitch, color_bleed_enabled, color_bleed_amount, time);
     if let Some(digital) = settings.digital.as_mut() { digital.frame = frame; }
     if let Some(glitch) = settings.glitch.as_mut() { glitch.time = time; }
 
