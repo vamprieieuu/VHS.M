@@ -1,0 +1,48 @@
+# VHS.M / NTSCRT port status
+
+Last checkpoint: 2026-12-16 (UTC)
+Target branch: `native-aex`
+Upstream source: https://github.com/finnmckenty/NTSCRT
+Pinned upstream revision: `252d2c93c8fd9b032219638834dd107e0fa4283b`
+
+## Source preservation
+
+- `NativeCore/engine` was copied from upstream `port/engine`.
+- `NativeCore/codec` was copied from upstream `port/codec`.
+- `Presets` contains the original preset JSON files byte-for-byte.
+- The engine/codec algorithm source files have not been rewritten. The only engine manifest adjustment is a dev-dependency on `image` for upstream visual-reference examples.
+- The original Swift effect sources are retained under `Reference/OriginalSwift`; 14 media import/export/playback utilities (including MP4/GIF export and video playback helpers) are intentionally excluded from that reference copy.
+- The AE integration examples and visual comparison tools are copied from upstream, not replacement effect algorithms.
+- `Reference/VisualTests/NTSCRT/glitch` contains the original input, 16 argument fixtures, and 16 Mac reference outputs.
+- `Reference/VisualTests/NTSCRT/looks` contains 9 original Mac full-look references and the original `TestAssets/testpattern.png`.
+
+## After Effects wrapper
+
+- Plugin crate: `NativePlugin`; output filename: `VHS.M.aex`.
+- Current UI is the 46 supported non-Screen-Loop presets; default is `Medium VHS`.
+- The five Screen Loop presets are excluded because they depend on live camera/TV feedback rather than a single input-layer effect.
+- MP4/GIF import/export UI and app playback controls are not part of the AE effect.
+- The wrapper preserves input alpha, uses per-effect-instance sequence state (not one global codec stream), and calculates SmartPreRender bounds using the upstream downsample geometry.
+- Current pixel path is 8-bpc ARGB32 only. No float-color-aware flag is advertised.
+
+## Build and comparison
+
+- The first full Windows AEX build succeeded in run `49871696079`. Its artifact contained a Windows x64 PE AEX (17,820,672 bytes), `EffectMain`, `PluginDataEntryFunction2`, and a PiPL resource. That artifact predates the later alpha/per-instance-state hardening; do not treat it as the current test build.
+- Windows workflow verifies x64 PE format, AE entry-point exports, and PiPL; packages the AEX beside the required `shaders` folder and NTSCRT/third-party license notices.
+- Windows-hosted visual rendering failed because GitHub's Microsoft Basic Render Driver lost its D3D12 device. The visual parity job has been moved to Ubuntu + Mesa lavapipe/Vulkan, separate from the Windows AEX build.
+- Latest full workflow at this checkpoint: https://github.com/vamprieieuu/VHS.M/actions/runs/49879224114 (in progress when written).
+
+## Known fidelity gaps to resolve before claiming full NTSCRT parity
+
+1. `Look::render_settings` currently supplies the first keyframe. The existing upstream `timeline::Evaluator` should be wired to AE time so animated presets follow their original timeline.
+2. `Engine::render` calls the digital codec with `earlier=None`, which is correct for a still image (the same picture stands in for prior frames) but does not reproduce a changing video's earlier-frame history after random seeks. AE SmartPreRender checkouts need to be wired to the engine's `FrameVisitor` for full digital-video parity.
+3. The Rust codec port itself documents a small capture-resampling difference from the Mac implementation. Preserve that upstream behavior; do not invent a replacement algorithm. Report measured image differences.
+4. The nine full-look visual references cover static supported looks; animated, Digital, Crop, and Screen Loop cases need separate coverage/implementation.
+
+## Next steps
+
+1. Finish run `49879224114`; inspect both the Windows AEX job and the Linux pixel-comparison metrics.
+2. Download and inspect the newest artifact; verify AEX exports/PiPL and required runtime files.
+3. Resolve timeline evaluation and Digital previous-frame checkouts using the existing upstream evaluator/codec APIs, without changing their algorithms.
+4. Have the user install the packaged folder in After Effects 23 on the target Intel UHD 620 machine and report load/render behavior.
+5. Only after visual and AE host checks pass, mark stage one complete.
