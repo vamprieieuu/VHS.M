@@ -1,0 +1,343 @@
+{
+  "source_repository": "https://github.com/finnmckenty/NTSCRT",
+  "source_commit": "252d2c93c8fd9b032219638834dd107e0fa4283b",
+  "description": "Manifest of the upstream Mac visual reference outputs and argument files under port/spike/ref-mac. The eight marked files are copied byte-for-byte into this repository; remaining reference outputs stay available at the exact upstream commit.",
+  "files": [
+    {
+      "upstream_path": "port/spike/ref-mac/crt-aperture-ntsc.png",
+      "size_bytes": 1821846,
+      "git_blob_sha": "ec61cc6514a370803e19d4c5eafb0d64875743ee",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crt-aperture-plain.png",
+      "size_bytes": 235316,
+      "git_blob_sha": "2e5792e738f818bdaa2d4b98f3b13cc73d317374",
+      "copied_to_vhsm": true
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crt-easymode-ntsc.png",
+      "size_bytes": 1713966,
+      "git_blob_sha": "9885a6305b1de1ea831ae4779b77e7049ea8a793",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crt-easymode-plain.png",
+      "size_bytes": 183313,
+      "git_blob_sha": "b05f68d8072073416139c2ab01f31141ce4d8d85",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crt-hyllian-ntsc.png",
+      "size_bytes": 1955324,
+      "git_blob_sha": "24fb556a7a029b71526a4f29dbe3af9d14b5062d",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crt-hyllian-plain.png",
+      "size_bytes": 496217,
+      "git_blob_sha": "2789e98c4cdc9029386b3fbeaf1233c5661df9dd",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crt-royale-ntsc.png",
+      "size_bytes": 2500166,
+      "git_blob_sha": "fe1689bb19ad49f9255281c37de1961dde20abda",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crt-royale-plain.png",
+      "size_bytes": 1757231,
+      "git_blob_sha": "93ebd7d333e3e5d44e323c367941e74d33ef218c",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crtglow_gauss-ntsc.png",
+      "size_bytes": 1168724,
+      "git_blob_sha": "0c20d7e8d3f10d0491d181758143a66bc96ebdeb",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crtglow_gauss-plain.png",
+      "size_bytes": 198064,
+      "git_blob_sha": "2bb7175e379a74a0e9e345c5a9e77c9c58b66b6c",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crtglow_lanczos-ntsc.png",
+      "size_bytes": 1172160,
+      "git_blob_sha": "f072ad9092467de73f3c3bb98777dfdc8d4101cc",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crtglow_lanczos-plain.png",
+      "size_bytes": 180824,
+      "git_blob_sha": "bf078918fd065b184f64f93b3a7d4226f6364df6",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crtsim-ntsc.png",
+      "size_bytes": 1116783,
+      "git_blob_sha": "c862876ad0b62c4b46d84a03910b5e5ec4528601",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/crtsim-plain.png",
+      "size_bytes": 703898,
+      "git_blob_sha": "15bcde3e6f3e663bdf95045f714c5044d3fb51ec",
+      "copied_to_vhsm": true
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/ghost.args",
+      "size_bytes": 55,
+      "git_blob_sha": "c3397e9ac7c0a586a916275170bc6dcbbc4c3d6c",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/ghost.png",
+      "size_bytes": 201184,
+      "git_blob_sha": "4d10d361e85a49a3b121f2b89af83f65e6fd692f",
+      "copied_to_vhsm": true
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/in.png",
+      "size_bytes": 1202,
+      "git_blob_sha": "11901af185e7c2c44dc455842f9904387647294c",
+      "copied_to_vhsm": true
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-knobs.args",
+      "size_bytes": 70,
+      "git_blob_sha": "36173c525e8caafed0bfbca38f69cd7f8ea108cb",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-knobs.png",
+      "size_bytes": 213309,
+      "git_blob_sha": "ffe6a6d781d97a08617fdfb46df285c1d34c40a8",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-plain.args",
+      "size_bytes": 9,
+      "git_blob_sha": "09c37bbd596d249321145899baa94c51d665143d",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-plain.png",
+      "size_bytes": 176997,
+      "git_blob_sha": "deb5ad4263ebb4626c704b9a2569f66ee5eed17e",
+      "copied_to_vhsm": true
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-rough.args",
+      "size_bytes": 140,
+      "git_blob_sha": "e056604217d0746b585878a0e135815c6a1a2f6c",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-rough.png",
+      "size_bytes": 173251,
+      "git_blob_sha": "5ba817a369b72bb211b5bc22b804d6de35f55e2b",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-typical.args",
+      "size_bytes": 125,
+      "git_blob_sha": "d364e32492867f97c91cc38a76154e8c3c7efa8d",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-typical.png",
+      "size_bytes": 165167,
+      "git_blob_sha": "b437df2794af15158bd30707c189e6450258ce86",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-vcr.args",
+      "size_bytes": 86,
+      "git_blob_sha": "f1ce088b3192f1253ebf224f745428ce532fe99d",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/rf-vcr.png",
+      "size_bytes": 199207,
+      "git_blob_sha": "d721bb622520fa912cae971818e404b566de8597",
+      "copied_to_vhsm": true
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/roll.args",
+      "size_bytes": 37,
+      "git_blob_sha": "cced12354195851f61baba4adc2e76d843715495",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/roll.png",
+      "size_bytes": 2903,
+      "git_blob_sha": "2151668f6dd02dafb3e25ce3de2d534d25780a0b",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/tape.args",
+      "size_bytes": 97,
+      "git_blob_sha": "1ea80e8ffd0701a8b657f6e7bbd20d1def82790b",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/tape.png",
+      "size_bytes": 179615,
+      "git_blob_sha": "c3ec6e04f6e9bf32d87c40622b132c09158814e9",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-clean.args",
+      "size_bytes": 10,
+      "git_blob_sha": "1c0d040b3763874101084bbefed96c359cda2f10",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-clean.png",
+      "size_bytes": 153211,
+      "git_blob_sha": "ceeb6ff19e48c870addfb57c3a13fa2c3b83f03c",
+      "copied_to_vhsm": true
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-dub.args",
+      "size_bytes": 75,
+      "git_blob_sha": "31920312a7a8167c823dbf7fadac579b6919ff1d",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-dub.png",
+      "size_bytes": 185508,
+      "git_blob_sha": "edcc0a9e43aabd9915471e58158c107e69a08368",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-ep.args",
+      "size_bytes": 109,
+      "git_blob_sha": "883f2433390f01384301322bbb5a2741b0409575",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-ep.png",
+      "size_bytes": 169305,
+      "git_blob_sha": "ec6c571cc6107920dbfba0c4cf67d82ca36024fc",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-heads.args",
+      "size_bytes": 75,
+      "git_blob_sha": "9040ec798b21578ae2627555501d88df79ab06fc",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-heads.png",
+      "size_bytes": 163910,
+      "git_blob_sha": "5697b18d3ac10a576efac73154ac9ab505188501",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-search.args",
+      "size_bytes": 47,
+      "git_blob_sha": "acc61b88f1a48d5c691842f59431d453eb9da039",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-search.png",
+      "size_bytes": 182227,
+      "git_blob_sha": "289145dc61987609d18206da58278848406f1977",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-sticky.args",
+      "size_bytes": 116,
+      "git_blob_sha": "047597e0e3b6c11a640c925b484df99d6406f179",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-sticky.png",
+      "size_bytes": 133644,
+      "git_blob_sha": "6564cea43cf91375a4436532c91d8f462db17aa2",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-used.args",
+      "size_bytes": 62,
+      "git_blob_sha": "d485e4f776ee0cef3815763879babc733084b1dc",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-used.png",
+      "size_bytes": 180734,
+      "git_blob_sha": "3c662e46bcd2b618de9a5a2c95f91af743f9e389",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-wrecked.args",
+      "size_bytes": 149,
+      "git_blob_sha": "98301a631e5d6255b84f8b1842058a1c321c03df",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/glitch/vcr-wrecked.png",
+      "size_bytes": 152847,
+      "git_blob_sha": "ce53e4455593829ee41955ada6382c36542e0391",
+      "copied_to_vhsm": true
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/looks/Clean CRT.png",
+      "size_bytes": 378823,
+      "git_blob_sha": "76895f702173688730999a365b8c70c327c714fb",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/looks/Gentle waves loop.png",
+      "size_bytes": 1645706,
+      "git_blob_sha": "80299188dd3853ad5578b4a06708eb4ade4b81fd",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/looks/High Chroma static.png",
+      "size_bytes": 2082781,
+      "git_blob_sha": "6b396e6dd0a9e24c74576a42d32bf6f7aa62f9fd",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/looks/Low Res.png",
+      "size_bytes": 1732391,
+      "git_blob_sha": "a67adb1e583e011621b11ed4ab263e4dbd2837b7",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/looks/Medium VHS.png",
+      "size_bytes": 2079926,
+      "git_blob_sha": "c31566eb2f9fe791422e5cd49901cd4eca1a8136",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/looks/Mild VHS.png",
+      "size_bytes": 543787,
+      "git_blob_sha": "b6e56868543bab2173f1ad935e50a2e8de73f54b",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/looks/Obliterated.png",
+      "size_bytes": 1632189,
+      "git_blob_sha": "c301ec2663c2b26377e7a7d837225b8c018b133b",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/looks/Readable Text.png",
+      "size_bytes": 1745703,
+      "git_blob_sha": "b55eb92d148293636c747141d803c337166e68c8",
+      "copied_to_vhsm": false
+    },
+    {
+      "upstream_path": "port/spike/ref-mac/looks/Wavy loop.png",
+      "size_bytes": 1447185,
+      "git_blob_sha": "2ad77925179c09397640b721cfe5031086771a00",
+      "copied_to_vhsm": false
+    }
+  ]
+}
