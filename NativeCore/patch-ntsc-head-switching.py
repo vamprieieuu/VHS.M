@@ -786,5 +786,62 @@ ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.
             plane_noise(''', '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
             plane_noise(''', "Color Noise full-frame maximum")
 
+
+# Preserve the original ntsc-rs Snow texture at ordinary values, but make its
+# maximum a true full-frame static field (matching the Noise 1000 endpoint).
+ntsc = replace_once(ntsc, """fn row_speckles(
+    row: &mut [f32],
+    rng: &mut Xoshiro256PlusPlus,
+    intensity: f32,
+    anisotropy: f32,
+    horizontal_scale: f32,
+) {""", """fn row_speckles(
+    row: &mut [f32],
+    rng: &mut Xoshiro256PlusPlus,
+    intensity: f32,
+    anisotropy: f32,
+    horizontal_scale: f32,
+    full_coverage: bool,
+) {""", "Snow full-coverage argument")
+
+ntsc = replace_once(ntsc, """    let intensity = intensity as f64;
+    let anisotropy = anisotropy as f64;
+    const TRANSIENT_LEN_RANGE: RangeInclusive<f32> = 8.0..=64.0;""", """    let intensity = intensity as f64;
+    let anisotropy = anisotropy as f64;
+    const TRANSIENT_LEN_RANGE: RangeInclusive<f32> = 8.0..=64.0;
+    if full_coverage && intensity >= 0.999 {
+        for sample in row.iter_mut() {
+            *sample = rng.random::<f32>();
+        }
+        return;
+    }""", "Snow maximum full-frame static")
+
+ntsc = replace_once(ntsc, """            snow_intensity * intensity_scale.powi(2),
+            snow_anisotropy,
+            info.horizontal_scale,
+        );""", """            snow_intensity * intensity_scale.powi(2),
+            snow_anisotropy,
+            info.horizontal_scale,
+            false,
+        );""", "Tracking Error keeps its original snow texture")
+
+ntsc = replace_once(ntsc, """            intensity,
+            anisotropy,
+            info.horizontal_scale,
+        );
+    });
+}""", """            intensity,
+            anisotropy,
+            info.horizontal_scale,
+            true,
+        );
+    });
+    if intensity >= 0.999 {
+        // Snow is monochrome static at its maximum, so remove the source chroma.
+        yiq.i.fill(0.0);
+        yiq.q.fill(0.0);
+    }
+}""", "Global Snow full-frame monochrome")
+
 ntsc_path.write_text(ntsc, encoding="utf-8", newline="\n")
 print("Patched Head Switching, Tracking Error, global snow and separate Chroma color static.")
