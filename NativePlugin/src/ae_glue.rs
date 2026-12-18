@@ -680,15 +680,36 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     if let Some(glitch) = glitch {
         // The Glitch selector contributes only the VCR/TV glitch stage.
         // Tape, NTSC, Digital and CRT settings remain owned by VHS Tape.
-        look.glitch_enabled = glitch.glitch_enabled;
-        look.glitch_values = glitch.glitch_values;
+        look.glitch_enabled = look.glitch_enabled || glitch.glitch_enabled;
+        // Combine, rather than replace, the two stages: non-default values
+        // from the selected Glitch preset override matching Tape values;
+        // parameters it leaves at their engine defaults keep the Tape value.
+        for (key, value) in &glitch.glitch_values.values {
+            let default = ntscrt_engine::glitch::params::param(key)
+                .map(|param| param.default).unwrap_or(0.0);
+            if (value - default).abs() > 1e-7 {
+                look.glitch_values.values.insert(key.clone(), *value);
+            }
+        }
         if !glitch.keys.is_empty() {
-            // Keep the selected glitch preset's timing so loop presets still
-            // animate their VCR errors; the tape's other stage values remain.
-            look.keys = glitch.keys;
-            look.timeline_enabled = glitch.timeline_enabled;
-            look.timeline_duration = glitch.timeline_duration;
-            look.timeline_fps = glitch.timeline_fps;
+            // Merge only the animated Glitch channel. Tape shader/NTSC/Digital
+            // keyframes survive, while the selected loop animates VCR errors.
+            for glitch_key in &glitch.keys {
+                if let Some(existing) = look.keys.iter_mut()
+                    .find(|key| (key.t - glitch_key.t).abs() < 1e-7) {
+                    existing.glitch = glitch_key.glitch.clone();
+                } else {
+                    let mut key = glitch_key.clone();
+                    key.shader.clear();
+                    key.ntsc.clear();
+                    key.digital.clear();
+                    look.keys.push(key);
+                }
+            }
+            look.keys.sort_by(|a, b| a.t.total_cmp(&b.t));
+            look.timeline_enabled = Some(glitch.timeline_enabled.unwrap_or(true));
+            look.timeline_duration = glitch.timeline_duration.or(look.timeline_duration);
+            look.timeline_fps = glitch.timeline_fps.or(look.timeline_fps);
         }
         if let Some(section) = glitch.raw.get("glitch") {
             look.raw.insert("glitch".into(), section.clone());
