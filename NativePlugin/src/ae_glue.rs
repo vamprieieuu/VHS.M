@@ -297,7 +297,7 @@ fn build_controls() -> Result<ControlSet, String> {
       .fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100_000.0;
     let noise_master_default = noise_master_default.round();
     let snow_default = noise_values.get("snow_intensity")
-        .and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0) * 100_000.0;
+        .and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0) * 1_000.0;
     push_control(&mut groups, &mut all, &mut id, 0, "Enable Noise", Binding::NoiseEnabled,
         ControlKind::Toggle { default: noise_enabled_default as u8 as f64 });
     push_control(&mut groups, &mut all, &mut id, 4, "Snow intensity",
@@ -374,7 +374,7 @@ fn build_controls() -> Result<ControlSet, String> {
         let kind = match &setting.kind {
             NtscKind::Boolean | NtscKind::Group { .. } => ControlKind::Toggle { default },
             NtscKind::Percentage { .. } if matches!(setting.name.as_str(), "composite_noise_intensity" | "luma_noise_intensity" | "chroma_noise_intensity" | "chroma_snow_intensity") =>
-                ControlKind::Float { min: 0.0, max: 100_000.0, default: default * 100_000.0, step: 1.0 },
+                ControlKind::Float { min: 0.0, max: 100_000.0, default: default * 1_000.0, step: 1.0 },
             NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 100.0, default: default * 100.0, step: 1.0 },
             NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
             NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => ControlKind::Float {
@@ -976,7 +976,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .map(|v| v * 100.0).unwrap_or_else(|| control_default(c)),
         Binding::NtscWidePercent(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_f64)
             .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_f64))
-            .map(|v| v * 100_000.0).unwrap_or_else(|| control_default(c)),
+            .map(|v| v * 1_000.0).unwrap_or_else(|| control_default(c)),
         Binding::GlitchEnabled => look.glitch_enabled as u8 as f64,
         Binding::Glitch(key) => {
             let value = look.glitch_values.get(key);
@@ -1229,7 +1229,7 @@ fn apply_controls(
             }
             Binding::NoiseMasterIntensity => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                let stored = Value::from((value / 100_000.0).clamp(0.0, 1.0));
+                let stored = Value::from((value / 1_000.0).clamp(0.0, 1.0));
                 for key in ["composite_noise_intensity", "luma_noise_intensity",
                     "chroma_noise_intensity"] {
                     map.insert(key.to_string(), stored.clone());
