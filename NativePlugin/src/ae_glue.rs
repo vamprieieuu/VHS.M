@@ -464,6 +464,12 @@ fn set_control_value(
     c: &Control,
     value: f64,
 ) -> Result<(), ae::Error> {
+    // Preset changes can touch hundreds of controls. Avoid notifying AE for
+    // controls whose value is already correct; this keeps preset switching
+    // responsive instead of forcing a full parameter-UI refresh per control.
+    if (read_control(params, c)? - value).abs() <= 1e-7 {
+        return Ok(());
+    }
     let mut p = params.get_mut(ParamID(c.id))?;
     match &c.kind {
         ControlKind::Toggle { .. } => {
@@ -485,8 +491,10 @@ fn set_control_value(
             d.set_value(i);
         }
     }
+    // The value and changed flag are sufficient for AE to refresh the
+    // parameter after this command returns. Calling update_param_ui for
+    // every one of the hundreds of controls makes preset selection stall.
     p.set_change_flag(ae::ChangeFlag::CHANGED_VALUE, true);
-    p.update_param_ui()?;
     Ok(())
 }
 
@@ -735,7 +743,11 @@ fn render(
         shared.engine.put_digital(ntscrt_engine::codec::DigitalVideoRenderer::new());
     }
     shared.engine.set_source(source);
-    let result = shared.engine.render(&settings, (w as u32, h as u32))
+    // render() deliberately returns the downscaled chain input when the
+    // CRT shader is disabled. An AE effect must always return the requested
+    // output dimensions, so use the export path's shader-bypass enlargement
+    // (nearest integer upscale followed by the final area fit) as well.
+    let result = shared.engine.render_export(&settings, (w as u32, h as u32), None)
         .map_err(|e| { eprintln!("VHS.M render: {e:#}"); ae::Error::Generic })?;
     shared.active_look = Some(selected);
     shared.last_frame = Some(frame);
