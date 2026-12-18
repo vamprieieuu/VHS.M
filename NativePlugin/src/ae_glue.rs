@@ -706,13 +706,13 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|m| m.get(key)).and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
         Binding::NoiseMasterIntensity => {
             let defaults = ntscrt_engine::ntsc_default_values();
-            [
+            ([
                 "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
                 "chroma_snow_intensity",
             ].iter().filter_map(|key| {
                 look.ntsc_settings.as_ref().and_then(|m| m.get(*key))
                     .or_else(|| defaults.get(*key)).and_then(Value::as_f64)
-            }).fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100.0
+            }).fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100.0).round()
         }
         Binding::NoiseSnowIntensity => {
             let defaults = ntscrt_engine::ntsc_default_values();
