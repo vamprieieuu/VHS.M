@@ -115,7 +115,7 @@ fn house_layout(settings: Vec<NtscSetting>) -> Vec<NtscSetting> {
 }
 
 /// Hide only the implementation seed and the upstream Snow amplitude, which
-/// VHS.M exposes through its own fine-grained 0..100000 slider. Each noise
+/// VHS.M exposes through its own fine-grained 0..1000 slider. Each noise
 /// family's independent intensity remains visible in its matching group.
 pub const HIDDEN_FROM_PANEL: [&str; 2] = [
     "random_seed",
