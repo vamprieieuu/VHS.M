@@ -942,7 +942,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             let defaults = ntscrt_engine::ntsc_default_values();
             look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
                 .or_else(|| defaults.get("snow_intensity")).and_then(Value::as_f64)
-                .unwrap_or(0.0) * 100_000.0
+                .unwrap_or(0.0) * 1_000.0
         }
         Binding::DownscaleEnabled => look.downscale_enabled.unwrap_or(true) as u8 as f64,
         Binding::DownscaleWidth => look.downscale_width.unwrap_or(320) as f64,
@@ -967,7 +967,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NtscToggle(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_bool)
             .or_else(|| match key.as_str() {
                 "luma_noise" => Some(false),
-                "chroma_snow" => Some(true),
+                "chroma_snow" => Some(false),
                 _ => ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_bool),
             })
             .map(|v| if v { 1.0 } else { 0.0 }).unwrap_or_else(|| control_default(c)),
@@ -1217,6 +1217,7 @@ fn apply_controls(
                 look.raw.insert("noise_enabled".into(), Value::Bool(enabled));
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 map.entry("luma_noise").or_insert(Value::Bool(false));
+                map.entry("chroma_noise").or_insert(Value::Bool(false));
                 map.entry("chroma_snow").or_insert(Value::Bool(false));
                 map.entry("snow_intensity").or_insert(Value::from(0.0));
                 look.ntsc_enabled = Some(true);
@@ -1261,7 +1262,7 @@ fn apply_controls(
             }
             Binding::NoiseSnowIntensity => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                let stored = Value::from((value / 100_000.0).clamp(0.0, 1.0));
+                let stored = Value::from((value / 1_000.0).clamp(0.0, 1.0));
                 map.insert("snow_intensity".into(), stored.clone());
                 for keyframe in &mut look.keys { keyframe.ntsc.insert("snow_intensity".into(), stored.clone()); }
                 look.ntsc_enabled = Some(true);
