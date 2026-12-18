@@ -338,12 +338,18 @@ ntsc = replace_once(ntsc, '''fn head_switching(
         // frame-randomized sine wave to the tape edge. The phase and frequency
         // are re-seeded per frame so the head band wanders instead of wiping
         // the image along a fixed straight line.
-        let wave_phase = seeder.clone().mix(0x57415645u64).finalize::<f32>()
+        let wave_seed = Seeder::new(info.seed)
+            .mix(noise_seeds::HEAD_SWITCHING)
+            .mix(0x57415645u64);
+        let wave_phase = wave_seed.clone().mix(0).finalize::<f32>()
             * std::f32::consts::TAU;
         let wave_rate = 0.75
-            + seeder.clone().mix(0x57415646u64).finalize::<f32>() * 2.25;
+            + wave_seed.clone().mix(1).finalize::<f32>() * 2.25;
+        let wave_speed = 0.65
+            + wave_seed.clone().mix(2).finalize::<f32>() * 1.55;
+        let wave_time = info.frame_num as f32 * wave_speed * 0.08;
         let wave = ((index as f32 / num_rows.max(1) as f32)
-            * std::f32::consts::TAU * wave_rate + wave_phase).sin()
+            * std::f32::consts::TAU * wave_rate + wave_phase + wave_time).sin()
             * shift.abs() * 0.22;
         let noisy_shift = (row_shift + wave
             + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
