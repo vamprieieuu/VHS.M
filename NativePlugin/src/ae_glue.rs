@@ -582,6 +582,7 @@ fn ntsc_parent_toggles(name: &str) -> &'static [&'static str] {
         "tracking_noise_height" | "tracking_noise_wave_intensity" | "tracking_noise_snow_intensity"
         | "tracking_noise_noise_intensity" | "tracking_noise_snow_anisotropy" => &["tracking_noise"],
         "ringing_frequency" | "ringing_power" | "ringing_scale" => &["ringing"],
+        "bandwidth_scale" | "vertical_scale" | "scale_with_video_size" => &["scale_settings"],
         "vhs_tape_speed" | "vhs_chroma_loss" => &["vhs_settings"],
         "vhs_sharpen" | "vhs_sharpen_frequency" => &["vhs_settings", "vhs_sharpen_enabled"],
         "vhs_sharpen_enabled" => &["vhs_settings"],
