@@ -394,8 +394,8 @@ fn build_controls() -> Result<ControlSet, String> {
         let target_group = match setting.name.as_str() {
             "head_switching" | "head_switching_height" | "head_switching_offset"
             | "head_switching_horizontal_shift" | "head_switching_position_y"
-            | "head_switching_start_mid_line" | "head_switching_mid_line_position"
-            | "head_switching_mid_line_jitter" => 5,
+            | "head_switching_direction" | "head_switching_start_mid_line"
+            | "head_switching_mid_line_position" | "head_switching_mid_line_jitter" => 5,
             "tracking_noise" | "tracking_noise_height" | "tracking_noise_wave_intensity"
             | "tracking_noise_snow_intensity" | "tracking_noise_snow_anisotropy"
             | "tracking_noise_noise_intensity" => 6,
@@ -848,7 +848,6 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
         enable_original_head_switching(&mut look);
     }
     if look.ntsc_enabled.unwrap_or(true) {
-        let defaults = ntscrt_engine::ntsc_default_values();
         let had_ntsc_settings = look.ntsc_settings.is_some();
         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
         settings.entry("luma_noise").or_insert(Value::Bool(false));
@@ -867,18 +866,6 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
                 settings.entry(key).or_insert(Value::from(0.20));
             }
             settings.entry("chroma_snow_intensity").or_insert(Value::from(0.0));
-        }
-        // The shared Noise Intensity controls monochrome/composite and chroma noise.
-        // Chroma Color Static has its own independent intensity slider.
-        let shared = [
-            "composite_noise_intensity", "luma_noise_intensity",
-            "chroma_noise_intensity",
-        ].iter().filter_map(|key| settings.get(*key).or_else(|| defaults.get(*key))
-            .and_then(Value::as_f64)).fold(0.0_f64, f64::max);
-        let shared = (shared.clamp(0.0, 1.0) * 100_000.0).round() / 100_000.0;
-        for key in ["composite_noise_intensity", "luma_noise_intensity",
-            "chroma_noise_intensity"] {
-            settings.insert(key.into(), Value::from(shared));
         }
     }
     Ok(look)
