@@ -366,6 +366,10 @@ fn build_controls() -> Result<ControlSet, String> {
             ntsc_values.insert(key.clone(), value.clone());
         }
     }
+    ntsc_values.insert("composite_noise".into(), Value::Bool(true));
+    ntsc_values.insert("luma_noise".into(), Value::Bool(false));
+    ntsc_values.insert("chroma_noise".into(), Value::Bool(false));
+    ntsc_values.insert("chroma_snow".into(), Value::Bool(false));
     let mut flat = Vec::new();
     flatten_ntsc(&ntscrt_engine::ntsc_settings(), &mut flat);
     for setting in flat {
