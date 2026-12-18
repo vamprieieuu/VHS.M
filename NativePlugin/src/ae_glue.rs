@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 
 use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
+use ntscrt_engine::crop::{Crop, Ratio};
 use ntscrt_engine::glitch::{GlitchSettings, Group as GlitchGroup, Kind as GlitchKind, PARAMS as GLITCH_PARAMS};
 use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalGroup, DigitalFormat};
 use ntscrt_engine::{NtscKind, NtscSetting, HIDDEN_FROM_PANEL};
@@ -26,6 +27,11 @@ ae::define_effect!(Plugin, Sequence, ParamID);
 
 #[derive(Clone)]
 enum Binding {
+    CropEnabled,
+    CropRatio,
+    CropX,
+    CropY,
+    CropScale,
     DownscaleEnabled,
     DownscaleWidth,
     DownscaleMethod,
@@ -209,6 +215,18 @@ fn build_controls() -> anyhow::Result<ControlSet> {
     ];
     let mut all = Vec::new();
     let mut id = 2u16;
+
+    let crop_default = base.crop.unwrap_or_else(|| Crop::new(Ratio::new(16, 9)));
+    let ratios = vec![Ratio::SQUARE].into_iter().chain(Ratio::PORTRAIT).chain(Ratio::LANDSCAPE).collect::<Vec<_>>();
+    let ratio_options = ratios.iter().map(|r| r.label()).collect::<Vec<_>>();
+    let ratio_default = ratios.iter().position(|r| *r == crop_default.ratio).unwrap_or(6) as f64;
+    push_control(&mut groups, &mut all, &mut id, 0, "Enable crop", Binding::CropEnabled, ControlKind::Toggle { default: base.crop.is_some() as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 0, "Crop aspect ratio", Binding::CropRatio, ControlKind::Popup {
+        options: ratio_options, values: (0..ratios.len()).map(|i| i as f64).collect(), default: ratio_default
+    });
+    push_control(&mut groups, &mut all, &mut id, 0, "Crop horizontal position", Binding::CropX, ControlKind::Float { min: 0.0, max: 1.0, default: crop_default.x, step: 0.01 });
+    push_control(&mut groups, &mut all, &mut id, 0, "Crop vertical position", Binding::CropY, ControlKind::Float { min: 0.0, max: 1.0, default: crop_default.y, step: 0.01 });
+    push_control(&mut groups, &mut all, &mut id, 0, "Crop zoom", Binding::CropScale, ControlKind::Float { min: 1.0, max: Crop::MAX_SCALE, default: crop_default.scale, step: 0.01 });
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
     push_control(&mut groups, &mut all, &mut id, 0, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
@@ -437,6 +455,9 @@ fn apply_controls(
     set: &ControlSet,
     params: &ae::Parameters<ParamID>,
 ) -> Result<(), ae::Error> {
+    let ratios = vec![Ratio::SQUARE].into_iter().chain(Ratio::PORTRAIT).chain(Ratio::LANDSCAPE).collect::<Vec<_>>();
+    let mut crop = look.crop.unwrap_or_else(|| Crop::new(Ratio::new(16, 9)));
+    let mut crop_enabled = look.crop.is_some();
     for c in &set.controls {
         let value = read_control(params, c)?;
         let default = match &c.kind {
@@ -444,6 +465,14 @@ fn apply_controls(
         };
         if (value - default).abs() < 1e-7 { continue; }
         match &c.binding {
+            Binding::CropEnabled => crop_enabled = value >= 0.5,
+            Binding::CropRatio => {
+                let i = value.round().clamp(0.0, (ratios.len() - 1) as f64) as usize;
+                crop.ratio = ratios[i];
+            }
+            Binding::CropX => crop.x = value.clamp(0.0, 1.0),
+            Binding::CropY => crop.y = value.clamp(0.0, 1.0),
+            Binding::CropScale => crop.scale = value.clamp(1.0, Crop::MAX_SCALE),
             Binding::DownscaleEnabled => look.downscale_enabled = Some(value >= 0.5),
             Binding::DownscaleWidth => look.downscale_width = Some(DownscaleSpec::clamped_width(value.round().max(0.0) as u32)),
             Binding::DownscaleMethod => {
@@ -487,6 +516,7 @@ fn apply_controls(
             }
         }
     }
+    look.crop = if crop_enabled { Some(crop) } else { None };
     Ok(())
 }
 
@@ -561,14 +591,14 @@ fn render(
         (in_data.current_time() / in_data.time_step()).max(0) as i64
     } else { 0 };
     let time = in_data.current_timestamp();
+    let source = Image::new(w as u32, h as u32, to_rgba8(input, w, h));
+    let source = look.crop.map(|crop| crop.apply(&source)).unwrap_or(source);
     let shaders = shader_directory()?;
-    let mut settings = look.render_settings((input.width() as u32, input.height() as u32), &shaders, frame.max(0) as usize)
+    let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
     settings.frame = frame.max(0) as usize;
     if let Some(digital) = settings.digital.as_mut() { digital.frame = frame; }
     if let Some(glitch) = settings.glitch.as_mut() { glitch.time = time; }
-
-    let source = Image::new(w as u32, h as u32, to_rgba8(input, w, h));
     if engine_slot.is_none() {
         let engine = Engine::new().map_err(|e| { eprintln!("VHS.M GPU init: {e:#}"); ae::Error::Generic })?;
         *engine_slot = Some(SharedEngine { engine, active_look: None, last_frame: None });
