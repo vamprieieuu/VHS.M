@@ -217,6 +217,97 @@ easy = replace_once(easy,
 easy_path.write_text(easy, encoding="utf-8", newline="\n")
 
 ntsc = ntsc_path.read_text(encoding="utf-8")
+
+# A maximum Noise intensity must be capable of replacing the image with static,
+# rather than merely applying a weak additive overlay.
+ntsc = replace_once(ntsc, '''/// Add gradient noise to an NTSC-encoded (composite) signal.
+fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {''', '''/// Replace a complete signal plane with frame-varying static at full intensity.
+fn full_frame_static(
+    plane: &mut [f32],
+    width: usize,
+    info: &CommonInfo,
+    noise_seed: u64,
+    luma_plane: bool,
+) {
+    let seeder = Seeder::new(info.seed).mix(noise_seed).mix(info.frame_num);
+    ZipChunks::new([plane], width).par_for_each(|index, [row]| {
+        let mut rng = Xoshiro256PlusPlus::seed_from_u64(seeder.clone().mix(index).finalize());
+        for sample in row.iter_mut() {
+            *sample = if luma_plane {
+                rng.random::<f32>()
+            } else {
+                rng.random_range(-0.5..0.5)
+            };
+        }
+    });
+}
+
+/// Add gradient noise to an NTSC-encoded (composite) signal.
+fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {''', "full-frame static helper")
+
+ntsc = replace_once(ntsc, '''fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {
+    let width = yiq.dimensions.0;
+    let seeder = Seeder::new(info.seed)''', '''fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {
+    let width = yiq.dimensions.0;
+    if noise_settings.intensity >= 0.999 {
+        full_frame_static(yiq.y, width, info, noise_seeds::VIDEO_COMPOSITE, true);
+        return;
+    }
+    let seeder = Seeder::new(info.seed)''', "composite noise maximum")
+
+ntsc = replace_once(ntsc, '''fn plane_noise(
+    plane: &mut [f32],
+    width: usize,
+    info: &CommonInfo,
+    settings: &FbmNoiseSettings,
+    noise_seed: u64,
+) {
+    let seeder = Seeder::new(info.seed).mix(noise_seed).mix(info.frame_num);''', '''fn plane_noise(
+    plane: &mut [f32],
+    width: usize,
+    info: &CommonInfo,
+    settings: &FbmNoiseSettings,
+    noise_seed: u64,
+) {
+    if settings.intensity >= 0.999 {
+        full_frame_static(
+            plane,
+            width,
+            info,
+            noise_seed,
+            noise_seed == noise_seeds::VIDEO_LUMA,
+        );
+        return;
+    }
+    let seeder = Seeder::new(info.seed).mix(noise_seed).mix(info.frame_num);''', "plane noise maximum")
+
+ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
+            plane_noise(
+                yiq.i,
+                yiq.dimensions.0,
+                &info,
+                chroma_noise_settings,
+                noise_seeds::VIDEO_CHROMA_I,
+            );''', '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
+            if chroma_noise_settings.intensity >= 0.999 {
+                // At full Chroma Noise, remove the luminance image too so the
+                // result becomes full-frame colored static, not just color specks.
+                full_frame_static(
+                    yiq.y,
+                    yiq.dimensions.0,
+                    &info,
+                    noise_seeds::VIDEO_LUMA,
+                    true,
+                );
+            }
+            plane_noise(
+                yiq.i,
+                yiq.dimensions.0,
+                &info,
+                chroma_noise_settings,
+                noise_seeds::VIDEO_CHROMA_I,
+            );''', "full-frame chroma noise")
+
 ntsc = replace_once(ntsc, '''    pub const VIDEO_CHROMA_I: u64 = 1;
     pub const VIDEO_CHROMA_Q: u64 = 9;
     pub const VIDEO_LUMA: u64 = 10;''', '''    pub const VIDEO_CHROMA_I: u64 = 1;
