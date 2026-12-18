@@ -120,9 +120,15 @@ impl AdobePluginInstance for Sequence {
     ) -> Result<(), ae::Error> {
         match command {
             ae::Command::UserChangedParam { param_index } => {
-                if let Some(id) = plugin.params.map.iter().find(|(_, info)| info.index == param_index).map(|(id, _)| id.0) {
-                    if id < 60_000 { self.touched.insert(id); }
+                let mut changed = if plugin.params.index(ParamID(1)) == Some(param_index) { Some(1) } else { None };
+                if changed.is_none() {
+                    if let Ok(set) = controls() {
+                        changed = set.controls.iter()
+                            .find(|c| plugin.params.index(ParamID(c.id)) == Some(param_index))
+                            .map(|c| c.id);
+                    }
                 }
+                if let Some(id) = changed { self.touched.insert(id); }
             }
             ae::Command::SmartRender { extra } => {
                 let callbacks = extra.callbacks();
