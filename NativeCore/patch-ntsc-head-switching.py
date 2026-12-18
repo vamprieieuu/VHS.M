@@ -243,9 +243,9 @@ ntsc = replace_once(ntsc, '''    shift: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
 ) {
     let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;''', "head-switching amount argument")
-ntsc = replace_once(ntsc, '''        let row_shift = shift * ((index + offset) as f32 / num_rows as f32).powf(1.5);''', '''        let row_shift = shift
-            * amount.clamp(0.0, 1.0)
-            * ((index + offset) as f32 / num_rows.max(1) as f32).powf(1.5);''', "head-switching displacement amount")
+ntsc = replace_once(ntsc, '''        let row_shift = shift * ((index + offset) as f32 / num_rows as f32).powf(1.5);''', '''        let switch_factor = (num_affected_rows.saturating_sub(index) as f32
+            / num_affected_rows.max(1) as f32).clamp(0.0, 1.0);
+        let row_shift = shift * amount.clamp(0.0, 1.0) * switch_factor.powf(2.0);''', "head-switching displacement amount")
 ntsc = replace_once(ntsc, '''        } else {
             shift_row(
                 row,
@@ -268,8 +268,6 @@ ntsc = replace_once(ntsc, '''        } else {
 
         // VHS6RIFT-style head-switch static: monochrome speckles rise toward
         // the bottom of the affected band instead of rendering as a bare line.
-        let switch_factor =
-            (1.0 - (index + offset) as f32 / num_rows.max(1) as f32).clamp(0.0, 1.0);
         if amount > 0.0 && switch_factor > 0.0 {
             let threshold = 1.0 - switch_factor * amount.clamp(0.0, 1.0) * 0.7;
             let mut static_rng = Xoshiro256PlusPlus::seed_from_u64(
