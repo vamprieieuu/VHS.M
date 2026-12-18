@@ -1270,7 +1270,7 @@ fn apply_controls(
             Binding::NtscWidePercent(key) => {
                 look.ntsc_enabled = Some(true);
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                let stored = Value::from((value / 100_000.0).clamp(0.0, 1.0));
+                let stored = Value::from((value / 1_000.0).clamp(0.0, 1.0));
                 map.insert(key.clone(), stored.clone());
                 for parent in ntsc_parent_toggles(key) {
                     map.insert((*parent).to_string(), Value::Bool(true));
