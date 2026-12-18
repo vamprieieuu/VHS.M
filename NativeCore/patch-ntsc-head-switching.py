@@ -442,6 +442,24 @@ ntsc = replace_once(ntsc, '''            intensity,
             intensity >= 0.999,
         );''', "Global Snow full coverage")
 
+ntsc = replace_once(ntsc, '''            intensity >= 0.999,
+        );
+    });
+}
+
+/// Offset the chrominance (I and Q) planes horizontally and/or vertically.''', '''            intensity >= 0.999,
+        );
+    });
+    // A full-screen Snow field is monochrome: clear both chroma planes after
+    // generating the random luma field so the source image's colors cannot leak through.
+    if intensity >= 0.999 {
+        yiq.i.fill(0.0);
+        yiq.q.fill(0.0);
+    }
+}
+
+/// Offset the chrominance (I and Q) planes horizontally and/or vertically.''', "Snow 100 percent monochrome output")
+
 
 ntsc = replace_once(ntsc, '''fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {
     let width = yiq.dimensions.0;
