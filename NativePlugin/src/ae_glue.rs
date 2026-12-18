@@ -437,7 +437,7 @@ fn ntsc_setting_label(name: &str, original: &str) -> String {
         "chroma_snow_intensity" => "Intensity".into(),
         "head_switching_height" => "Height / Coverage (lines)".into(),
         "head_switching_offset" => "Offset from bottom (lines)".into(),
-        "head_switching_horizontal_shift" => "Shift strength".into(),
+        "head_switching_horizontal_shift" => "Wave / shift strength".into(),
         "head_switching_mid_line_position" => "Position X".into(),
         "head_switching_position_y" => "Position Y".into(),
         "tracking_noise" => "Tracking Error".into(),
