@@ -697,7 +697,9 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             for glitch_key in &glitch.keys {
                 if let Some(existing) = look.keys.iter_mut()
                     .find(|key| (key.t - glitch_key.t).abs() < 1e-7) {
-                    existing.glitch = glitch_key.glitch.clone();
+                    for (key, value) in &glitch_key.glitch {
+                        existing.glitch.insert(key.clone(), value.clone());
+                    }
                 } else {
                     let mut key = glitch_key.clone();
                     key.shader.clear();
