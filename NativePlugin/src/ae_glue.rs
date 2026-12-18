@@ -754,7 +754,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
     match &c.binding {
         Binding::NoiseEnabled => {
             let defaults = ntscrt_engine::ntsc_default_values();
-            let enabled = look.noise_enabled.unwrap_or_else(|| {
+            let enabled = if look.ntsc_enabled == Some(false) {
+                false
+            } else { look.noise_enabled.unwrap_or_else(|| {
                 ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"].iter().any(|key| {
                     look.ntsc_settings.as_ref().and_then(|m| m.get(*key)).and_then(Value::as_bool)
                         .or_else(|| match *key {
@@ -763,7 +765,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
                             _ => defaults.get(*key).and_then(Value::as_bool),
                         }).unwrap_or(false)
                 })
-            });
+            }) };
             if enabled { 1.0 } else { 0.0 }
         }
         Binding::NoiseBlendIn(key) => look.raw.get("noise_blend_in").and_then(Value::as_object)
@@ -1048,6 +1050,10 @@ fn apply_controls(
                 let enabled = value >= 0.5;
                 look.noise_enabled = Some(enabled);
                 look.raw.insert("noise_enabled".into(), Value::Bool(enabled));
+                let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+                map.entry("luma_noise").or_insert(Value::Bool(false));
+                map.entry("chroma_snow").or_insert(Value::Bool(true));
+                map.entry("snow_intensity").or_insert(Value::from(0.0));
                 look.ntsc_enabled = Some(true);
             }
             Binding::NoiseBlendIn(key) => {
