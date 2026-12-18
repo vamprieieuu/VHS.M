@@ -40,6 +40,7 @@ enum Binding {
     Digital(String),
     NtscEnabled,
     Ntsc(String),
+    NtscToggle(String),
     NtscPercent(String),
     GlitchEnabled,
     Glitch(String),
@@ -297,12 +298,11 @@ fn build_controls() -> Result<ControlSet, String> {
         } else {
             2
         };
-        let percent_control = matches!(&setting.kind, NtscKind::Percentage { .. })
-            || matches!(&setting.kind, NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0);
-        let binding = if percent_control {
-            Binding::NtscPercent(setting.name)
-        } else {
-            Binding::Ntsc(setting.name)
+        let binding = match &setting.kind {
+            NtscKind::Boolean | NtscKind::Group { .. } => Binding::NtscToggle(setting.name),
+            NtscKind::Percentage { .. } => Binding::NtscPercent(setting.name),
+            NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => Binding::NtscPercent(setting.name),
+            _ => Binding::Ntsc(setting.name),
         };
         push_control(&mut groups, &mut all, &mut id, target_group, setting.label, binding, kind);
     }
@@ -505,6 +505,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 })))
             .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 }))))
             .unwrap_or_else(|| control_default(c)),
+        Binding::NtscToggle(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_bool)
+            .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_bool))
+            .map(|v| if v { 1.0 } else { 0.0 }).unwrap_or_else(|| control_default(c)),
         Binding::NtscPercent(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_f64)
             .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_f64))
             .map(|v| v * 100.0).unwrap_or_else(|| control_default(c)),
@@ -688,6 +691,10 @@ fn apply_controls(
             Binding::Ntsc(key) => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 map.insert(key.clone(), Value::from(value));
+            }
+            Binding::NtscToggle(key) => {
+                let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+                map.insert(key.clone(), Value::from(value >= 0.5));
             }
             Binding::NtscPercent(key) => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
