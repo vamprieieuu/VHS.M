@@ -114,8 +114,8 @@ fn house_layout(settings: Vec<NtscSetting>) -> Vec<NtscSetting> {
     out
 }
 
-/// Only implementation-only noise seeds and per-type amplitudes are hidden:
-/// VHS.M exposes one shared Noise intensity and a separate Snow intensity.
+/// Only implementation-only noise seeds and shared per-type amplitudes are hidden:
+/// VHS.M exposes independent Chroma Static and Snow intensity controls.
 /// Signal filters, chroma demodulation, scanline phase and head-switch jitter
 /// remain visible because each changes the rendered picture.
 pub const HIDDEN_FROM_PANEL: [&str; 5] = [
