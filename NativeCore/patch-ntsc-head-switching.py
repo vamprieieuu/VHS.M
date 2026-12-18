@@ -274,6 +274,24 @@ ntsc = replace_once(ntsc, '''fn snow(yiq: &mut YiqView, info: &CommonInfo, inten
     let seeder = Seeder::new(info.seed)
         .mix(noise_seeds::SNOW)
         .mix(info.frame_num);''', "full-frame snow at maximum")
+
+# Clamp Tracking Error's effective line count to the actual frame height, so
+# full-frame coverage also reaches full wave/noise/snow intensity.
+ntsc = replace_once(ntsc, '''    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
+    let width = yiq.dimensions.0;
+    let height = yiq.num_rows();
+
+    let mut seeder = Seeder::new(info.seed)''', '''    let requested_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
+    let width = yiq.dimensions.0;
+    let height = yiq.num_rows();
+    let num_rows = requested_rows.min(height);
+
+    let mut seeder = Seeder::new(info.seed)''', "tracking error requested height")
+ntsc = replace_once(ntsc, '''    let start_row = height.max(num_rows) - num_rows;
+    let cut_off_rows = num_rows.saturating_sub(height);
+    let affected_rows = &mut yiq.y[start_row * width..];''', '''    let start_row = height - num_rows;
+    let cut_off_rows = 0;
+    let affected_rows = &mut yiq.y[start_row * width..];''', "tracking error full-frame row range")
 ntsc = replace_once(ntsc, '''    shift: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
 ) {
