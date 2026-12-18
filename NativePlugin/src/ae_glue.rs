@@ -558,14 +558,15 @@ fn apply_controls(
     set: &ControlSet,
     params: &ae::Parameters<ParamID>,
 ) -> Result<(), ae::Error> {
+    let preset_baseline = look.clone();
     let ratios = vec![Ratio::SQUARE].into_iter().chain(Ratio::PORTRAIT).chain(Ratio::LANDSCAPE).collect::<Vec<_>>();
     let mut crop = look.crop.unwrap_or_else(|| Crop::new(Ratio::new(16, 9)));
     let mut crop_enabled = look.crop.is_some();
     for c in &set.controls {
         // AE can deliver parameter edits without a reliable sequence-level
-        // UserChangedParam callback. Compare against this preset's baseline:
-        // only values actually changed by the user override the preset.
-        let baseline = preset_control_value(look, c);
+        // UserChangedParam callback. Compare against the immutable preset
+        // baseline; only values actually changed by the user override it.
+        let baseline = preset_control_value(&preset_baseline, c);
         let value = read_control(params, c)?;
         if (value - baseline).abs() <= 1e-7 { continue; }
         match &c.binding {
