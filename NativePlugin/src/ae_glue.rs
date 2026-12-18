@@ -291,11 +291,6 @@ fn build_controls() -> Result<ControlSet, String> {
     noise_values.insert("chroma_snow".into(), Value::Bool(false));
     let noise_enabled_default = ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"]
         .iter().any(|key| noise_values.get(*key).and_then(Value::as_bool).unwrap_or(false));
-    let noise_master_default = [
-        "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
-    ].iter().filter_map(|key| noise_values.get(*key).and_then(Value::as_f64))
-      .fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100_000.0;
-    let noise_master_default = noise_master_default.round();
     let snow_default = noise_values.get("snow_intensity")
         .and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0) * 1_000.0;
     push_control(&mut groups, &mut all, &mut id, 0, "Enable Noise", Binding::NoiseEnabled,
