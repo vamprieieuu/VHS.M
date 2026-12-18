@@ -1023,7 +1023,7 @@ impl AdobePluginGlobal for Plugin {
         let tape_indices = tape_preset_indices();
         let mut tape_options = vec!["None".to_string()];
         tape_options.extend(tape_preset_display_names());
-        tape_options.push("RV Dark Capture".to_string())
+        tape_options.push("RV Dark Capture".to_string());
         let mut glitch_options = vec!["None".to_string()];
         glitch_options.extend(glitch_preset_display_names());
         let tape_refs = tape_options.iter().map(String::as_str).collect::<Vec<_>>();
