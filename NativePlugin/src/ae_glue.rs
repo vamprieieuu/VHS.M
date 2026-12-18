@@ -344,7 +344,11 @@ fn build_controls() -> Result<ControlSet, String> {
     for (shader_id, shader_label, relative) in ntscrt_engine::CRT_SHADERS {
         let preset_path = shaders.join(relative);
         for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
-            let default = p.initial as f64;
+            let default = if base.shader_preset.as_deref().unwrap_or("glow_gauss") == shader_id {
+                base.shader_params.get(&p.name).copied()
+                    .or_else(|| ntscrt_engine::app_shader_defaults(shader_id).iter().find(|(name, _)| name == &p.name).map(|(_, v)| *v))
+                    .unwrap_or(p.initial) as f64
+            } else { p.initial as f64 };
             let kind = ControlKind::Float {
                 min: p.minimum as f64, max: p.maximum as f64,
                 default, step: if p.step > 0.0 { p.step as f64 } else { 0.01 },
@@ -465,7 +469,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::ShaderPreset => ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == look.shader_preset.as_deref()).unwrap_or(0) as f64,
         Binding::Shader(shader, key) => {
             if look.shader_preset.as_deref().unwrap_or("glow_gauss") == shader {
-                look.shader_params.get(key).copied().map(|v| v as f64).unwrap_or_else(|| control_default(c))
+                look.shader_params.get(key).copied().map(|v| v as f64)
+                    .or_else(|| ntscrt_engine::app_shader_defaults(shader).iter().find(|(name, _)| name == key).map(|(_, v)| *v as f64))
+                    .unwrap_or_else(|| control_default(c))
             } else {
                 control_default(c)
             }
