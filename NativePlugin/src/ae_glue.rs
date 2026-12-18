@@ -1627,3 +1627,60 @@ fn render(
     from_rgba8(&result.rgba, &mut output);
     Ok(())
 }
+
+
+#[cfg(all(test, windows))]
+mod native_dsp_tests {
+    use super::*;
+
+    fn test_frame(width: usize, height: usize) -> Vec<u8> {
+        let mut pixels = vec![0u8; width * height * 4];
+        for y in 0..height {
+            for x in 0..width {
+                let i = (y * width + x) * 4;
+                pixels[i] = (x * 255 / (width - 1)) as u8;
+                pixels[i + 1] = (y * 255 / (height - 1)) as u8;
+                pixels[i + 2] = ((x * 3 + y * 5) & 255) as u8;
+                pixels[i + 3] = 255;
+            }
+        }
+        pixels
+    }
+
+    #[test]
+    fn rv_dark_capture_runs_the_supplied_native_hpp_engine() {
+        let width = 128usize;
+        let height = 96usize;
+        let mut pixels = test_frame(width, height);
+        let original = pixels.clone();
+        let state = unsafe { vhs_native_create() };
+        assert!(!state.is_null(), "native VHS engine state should initialize");
+        let defaults: [f32; 22] = [
+            0.018, 0.93, 0.55, 1.50, -0.012, 0.010, 0.70, 0.60, 1.60, 3.50, 1.50,
+            0.50, 0.012, 0.010, 1.50, 0.030, 0.60, 0.00, 0.0, 1.0, 0.10, 1.0,
+        ];
+        unsafe {
+            vhs_native_engine(state, pixels.as_mut_ptr(), width as i32, height as i32, 0, defaults.as_ptr());
+            vhs_native_destroy(state);
+        }
+        assert_ne!(pixels, original, "RV Dark Capture must visibly process the frame through vhs_engine.hpp");
+    }
+
+    #[test]
+    fn tracking_noise_profiles_and_stretch_run_through_the_supplied_dsp() {
+        let width = 128usize;
+        let height = 96usize;
+        for mode in 1..=4 {
+            let mut pixels = test_frame(width, height);
+            let original = pixels.clone();
+            let state = unsafe { vhs_native_create() };
+            assert!(!state.is_null(), "native tracking state should initialize");
+            unsafe {
+                vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
+                    12, 0.48, 0.82, 0.22, 2.0, mode, 0);
+                vhs_native_destroy(state);
+            }
+            assert_ne!(pixels, original, "tracking mode {mode} should change the frame");
+        }
+    }
+}
