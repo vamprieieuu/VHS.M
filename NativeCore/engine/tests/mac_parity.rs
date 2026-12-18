@@ -28,11 +28,21 @@ fn ntsc_defaults_match_the_mac() {
             }
         }
     }
+    // These two controls extend the original NTSC Head Switching effect
+    // in the native Windows port. They intentionally have no Mac fixture
+    // counterparts because the Mac implementation keeps the original
+    // bottom-only placement.
+    const NATIVE_HEAD_SWITCHING_EXTENSIONS: [&str; 2] = [
+        "head_switching_position_x",
+        "head_switching_position_y",
+    ];
     for k in ours.keys() {
-        if !mac.contains_key(k) {
+        if !mac.contains_key(k) && !NATIVE_HEAD_SWITCHING_EXTENSIONS.contains(&k.as_str()) {
             diffs.push(format!("{k}: only ours"));
         }
     }
+    assert_eq!(ours.get("head_switching_position_x").and_then(Value::as_f64), Some(0.0));
+    assert_eq!(ours.get("head_switching_position_y").and_then(Value::as_f64), Some(1.0));
     assert!(diffs.is_empty(), "NTSC defaults differ from the Mac:\n{}", diffs.join("\n"));
 }
 
