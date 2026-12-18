@@ -215,32 +215,35 @@ fn build_controls() -> Result<ControlSet, String> {
     let base = Look::parse(PRESETS[preset_default].1).map_err(|e| e.to_string())?;
     let shaders = shader_directory().map_err(|e| format!("shader extraction failed: {e:?}"))?;
 
+    // Keep the AE control panel compact and predictable. Every shader's
+    // parameters are gathered in the one CRT section below.
     let mut groups = vec![
+        ControlGroup { name: "Noise".into(), controls: Vec::new() },
+        ControlGroup { name: "Head Switching".into(), controls: Vec::new() },
         ControlGroup { name: "Downscale".into(), controls: Vec::new() },
         ControlGroup { name: "Digital Video".into(), controls: Vec::new() },
         ControlGroup { name: "Signal".into(), controls: Vec::new() },
-        ControlGroup { name: "Noise".into(), controls: Vec::new() },
         ControlGroup { name: "VCR Tape".into(), controls: Vec::new() },
         ControlGroup { name: "VCR Deck".into(), controls: Vec::new() },
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
-        ControlGroup { name: "CRT Display".into(), controls: Vec::new() },
+        ControlGroup { name: "CRT".into(), controls: Vec::new() },
     ];
     let mut all = Vec::new();
     let mut id = 2u16;
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
-    push_control(&mut groups, &mut all, &mut id, 0, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
-    push_control(&mut groups, &mut all, &mut id, 0, "Output width (px)", Binding::DownscaleWidth,
+    push_control(&mut groups, &mut all, &mut id, 2, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Output width (px)", Binding::DownscaleWidth,
         ControlKind::Float { min: 16.0, max: 4096.0, default: base.downscale_width.unwrap_or(320) as f64, step: 1.0 });
     let methods = DownscaleMethod::ALL.iter().map(|m| m.display_name().to_string()).collect::<Vec<_>>();
     let method_values = DownscaleMethod::ALL.iter().enumerate().map(|(i, _)| i as f64).collect::<Vec<_>>();
     let method_default = DownscaleMethod::ALL.iter().position(|m| Some(*m) == base.downscale_method).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 0, "Resampling filter", Binding::DownscaleMethod,
+    push_control(&mut groups, &mut all, &mut id, 2, "Resampling filter", Binding::DownscaleMethod,
         ControlKind::Popup { options: methods, values: method_values, default: method_default });
 
     let digital_values = base.digital.as_ref().map(|d| d.1.clone()).unwrap_or_else(DigitalParam::starting_values);
     let digital_enabled = base.digital.as_ref().map(|d| d.0).unwrap_or(false);
-    push_control(&mut groups, &mut all, &mut id, 1, "Enable digital video", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 3, "Enable digital video", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
     let width = base.downscale_width.unwrap_or(320) as usize;
     let matched = DigitalFormat::matching(&digital_values, width);
     let mut format_options = vec!["Custom".to_string()];
@@ -250,7 +253,7 @@ fn build_controls() -> Result<ControlSet, String> {
         format_values.push((i + 1) as f64);
     }
     let format_default = matched.map(|f| DigitalFormat::all().iter().position(|x| x.id == f.id).unwrap_or(0) + 1).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 1, "Camera format", Binding::DigitalFormat,
+    push_control(&mut groups, &mut all, &mut id, 3, "Camera format", Binding::DigitalFormat,
         ControlKind::Popup { options: format_options, values: format_values, default: format_default });
     for p in DigitalParam::all() {
         let default = digital_values.get(p.id).copied().unwrap_or(p.default_value);
@@ -272,10 +275,10 @@ fn build_controls() -> Result<ControlSet, String> {
             },
         };
         let binding = if percent { Binding::DigitalPercent(p.id.to_string()) } else { Binding::Digital(p.id.to_string()) };
-        push_control(&mut groups, &mut all, &mut id, 1, p.label, binding, kind);
+        push_control(&mut groups, &mut all, &mut id, 3, p.label, binding, kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 2, "Enable signal processing", Binding::NtscEnabled,
+    push_control(&mut groups, &mut all, &mut id, 4, "Enable signal processing", Binding::NtscEnabled,
         ControlKind::Toggle { default: base.ntsc_enabled.unwrap_or(true) as u8 as f64 });
     // Preset files may store only the settings they override. Fill the rest
     // from ntsc-rs defaults so group switches and noise controls start in the
@@ -308,11 +311,11 @@ fn build_controls() -> Result<ControlSet, String> {
         };
         let noise_setting = setting.name.contains("noise") || setting.name.contains("snow") || setting.name == "hum";
         let target_group = if setting.name.starts_with("head_switching") {
-            5
+            1
         } else if noise_setting {
-            3
+            0
         } else {
-            2
+            4
         };
         let binding = match &setting.kind {
             NtscKind::Boolean | NtscKind::Group { .. } => Binding::NtscToggle(setting.name),
@@ -320,37 +323,38 @@ fn build_controls() -> Result<ControlSet, String> {
             NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => Binding::NtscPercent(setting.name),
             _ => Binding::Ntsc(setting.name),
         };
-        push_control(&mut groups, &mut all, &mut id, target_group, setting.label, binding, kind);
+        let label = ntsc_setting_label(&setting.name, &setting.label);
+        push_control(&mut groups, &mut all, &mut id, target_group, label, binding, kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 5, "Enable VCR playback", Binding::Glitch("vcr".into()),
+    push_control(&mut groups, &mut all, &mut id, 6, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 4, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 5, p.label, Binding::Glitch(p.id.into()), kind);
     }
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 5, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 6, p.label, Binding::Glitch(p.id.into()), kind);
     }
-    push_control(&mut groups, &mut all, &mut id, 6, "Enable TV reception", Binding::GlitchEnabled,
+    push_control(&mut groups, &mut all, &mut id, 7, "Enable TV reception", Binding::GlitchEnabled,
         ControlKind::Toggle { default: base.glitch_enabled as u8 as f64 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Reception) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 6, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 7, "Enable CRT display", Binding::ShaderEnabled,
+    push_control(&mut groups, &mut all, &mut id, 8, "Enable CRT display", Binding::ShaderEnabled,
         ControlKind::Toggle { default: base.shader_enabled.unwrap_or(true) as u8 as f64 });
     let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| shader_display_name(s.0, s.1)).collect::<Vec<_>>();
     let shader_values = (0..shader_names.len()).map(|i| i as f64).collect::<Vec<_>>();
     let shader_default = ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == base.shader_preset.as_deref()).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 7, "CRT shader", Binding::ShaderPreset,
+    push_control(&mut groups, &mut all, &mut id, 8, "CRT shader", Binding::ShaderPreset,
         ControlKind::Popup { options: shader_names, values: shader_values, default: shader_default });
 
-    for (shader_index, (shader_id, shader_label, relative)) in ntscrt_engine::CRT_SHADERS.iter().enumerate() {
-        groups.push(ControlGroup { name: shader_display_name(shader_id, shader_label), controls: Vec::new() });
-        let shader_group = 8 + shader_index;
+    for (shader_id, _shader_label, relative) in ntscrt_engine::CRT_SHADERS.iter() {
+        // Keep each original shader's own controls inside this one CRT group.
+        let shader_group = 8;
         let preset_path = shaders.join(*relative);
         for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
             let default = if base.shader_preset.as_deref().unwrap_or("glow_gauss") == *shader_id {
@@ -375,6 +379,22 @@ fn build_controls() -> Result<ControlSet, String> {
     }
 
     Ok(ControlSet { preset_default, groups, controls: all })
+}
+
+fn ntsc_setting_label(name: &str, original: &str) -> String {
+    match name {
+        "composite_noise" => "Composite noise".into(),
+        "luma_noise" => "Black & white noise".into(),
+        "chroma_noise" => "Color noise".into(),
+        "snow_intensity" => "Snow intensity".into(),
+        "snow_anisotropy" => "Snow clustering".into(),
+        "head_switching_height" => "Amount / coverage (lines)".into(),
+        "head_switching_offset" => "Offset from bottom (lines)".into(),
+        "head_switching_horizontal_shift" => "Horizontal row shift".into(),
+        "head_switching_mid_line_position" => "Start position X".into(),
+        "head_switching_mid_line_jitter" => "Start jitter".into(),
+        _ => original.to_string(),
+    }
 }
 
 fn shader_display_name(id: &str, original: &str) -> String {
@@ -621,17 +641,38 @@ impl AdobePluginGlobal for Plugin {
     ) -> Result<(), ae::Error> {
         match command {
             ae::Command::About => out_data.set_return_msg("VHS.M — NTSCRT native processing engine"),
-            ae::Command::UserChangedParam { param_index } if params.index(ParamID(1)) == Some(param_index) => {
-                let selected = (params.get(ParamID(1))?.as_popup()?.value() - 1)
-                    .clamp(0, PRESETS.len() as i32 - 1) as usize;
-                let look = Look::parse(PRESETS[selected].1).map_err(|e| {
-                    eprintln!("VHS.M preset selection: {e:#}");
-                    ae::Error::Generic
-                })?;
-                let set = controls()?;
-                for control in &set.controls {
-                    let value = preset_control_value(&look, control);
-                    set_control_value(params, control, value)?;
+            ae::Command::UserChangedParam { param_index } => {
+                if params.index(ParamID(1)) == Some(param_index) {
+                    let selected = (params.get(ParamID(1))?.as_popup()?.value() - 1)
+                        .clamp(0, PRESETS.len() as i32 - 1) as usize;
+                    let look = Look::parse(PRESETS[selected].1).map_err(|e| {
+                        eprintln!("VHS.M preset selection: {e:#}");
+                        ae::Error::Generic
+                    })?;
+                    let set = controls()?;
+                    for control in &set.controls {
+                        let value = preset_control_value(&look, control);
+                        set_control_value(params, control, value)?;
+                    }
+                } else {
+                    // A physical Tape/Deck edit must be audible immediately,
+                    // even when the selected look was marked Digital-only.
+                    let set = controls()?;
+                    let changed = set.controls.iter().find(|c| params.index(ParamID(c.id)) == Some(param_index));
+                    let should_start_vcr = if let Some(control) = changed {
+                        match &control.binding {
+                            Binding::Glitch(key) if key == "vcr" => read_control(params, control)? >= 0.5,
+                            Binding::Glitch(key) => ntscrt_engine::glitch::params::param(key).is_some_and(|p|
+                                matches!(p.group, GlitchGroup::Tape | GlitchGroup::Deck)),
+                            _ => false,
+                        }
+                    } else { false };
+                    if should_start_vcr {
+                        if let Some(vcr_control) = set.controls.iter().find(|c|
+                            matches!(&c.binding, Binding::Glitch(key) if key == "vcr")) {
+                            set_control_value(params, vcr_control, 1.0)?;
+                        }
+                    }
                 }
             }
             ae::Command::SmartPreRender { mut extra } => {
@@ -663,6 +704,7 @@ fn apply_controls(
     params: &ae::Parameters<ParamID>,
 ) -> Result<(), ae::Error> {
     let preset_baseline = look.clone();
+    let mut edited_tape_or_deck = false;
     for c in &set.controls {
         // AE can deliver parameter edits without a reliable sequence-level
         // UserChangedParam callback. Compare against the immutable preset
@@ -720,6 +762,10 @@ fn apply_controls(
                     _ => value,
                 };
                 look.glitch_values.values.insert(key.clone(), stored);
+                if key != "vcr" && ntscrt_engine::glitch::params::param(key).is_some_and(|p|
+                    matches!(p.group, GlitchGroup::Tape | GlitchGroup::Deck)) {
+                    edited_tape_or_deck = true;
+                }
             }
             Binding::ShaderEnabled => look.shader_enabled = Some(value >= 0.5),
             Binding::ShaderPreset => {
@@ -735,6 +781,11 @@ fn apply_controls(
                 if active == shader { look.shader_params.insert(key.clone(), (value / 100.0) as f32); }
             }
         }
+    }
+    // Editing any physical Tape/Deck value opts into the VCR playback path.
+    // This handles hosts which don't deliver a reliable parameter-change event.
+    if edited_tape_or_deck {
+        look.glitch_values.values.insert("vcr".into(), 1.0);
     }
     Ok(())
 }

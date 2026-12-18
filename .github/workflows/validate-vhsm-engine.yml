@@ -69,6 +69,20 @@ jobs:
         shell: bash
         run: bash NativeCore/fetch-librashader.sh
 
+      - name: Extend the original NTSC head-switching coverage range
+        shell: pwsh
+        run: |
+          $path = 'Vendor/ntsc-rs/crates/ntscrs/src/settings/standard.rs'
+          $source = [System.IO.File]::ReadAllText($path)
+          $pattern = '(?s)(label: "Height",\s+description: Some\("Total height of the head-switching artifact\."\),\s+kind: SettingKind::IntRange \{ range: )0\.\.\=24( \},\s+id: setting_id::HEAD_SWITCHING_HEIGHT,)'
+          $matches = [regex]::Matches($source, $pattern)
+          if ($matches.Count -ne 1) { throw "Expected exactly one original head-switching height range, found $($matches.Count)." }
+          $match = $matches[0]
+          $replacement = $match.Groups[1].Value + '0..=32768' + $match.Groups[2].Value
+          $source = $source.Remove($match.Index, $match.Length).Insert($match.Index, $replacement)
+          [System.IO.File]::WriteAllText($path, $source, [System.Text.UTF8Encoding]::new($false))
+          Write-Host 'Original head-switching algorithm retained; coverage range extended to full-frame lines.'
+
       - name: Build NTSCRT native core
         shell: pwsh
         run: cargo build --release --target x86_64-pc-windows-msvc -p ntscrt-engine

@@ -119,12 +119,11 @@ fn house_layout(settings: Vec<NtscSetting>) -> Vec<NtscSetting> {
 /// dot-crawl pattern, the filters change fine color detail too subtly to
 /// judge by eye). Not shown in the panel; looks, keyframes, the command line
 /// and the MCP server still read and apply them. Mac: hiddenFromPanel.
-pub const HIDDEN_FROM_PANEL: [&str; 10] = [
+pub const HIDDEN_FROM_PANEL: [&str; 9] = [
     "random_seed", "input_luma_filter", "chroma_lowpass_in", "video_scanline_phase_shift",
     "video_scanline_phase_shift_offset", "chroma_demodulation", "vhs_chroma_vert_blend", "chroma_lowpass_out",
-    // The old NTSC overlays draw their own horizontal switching/tracking bands.
-    // The native VCR deck has its own physical head-switching and tracking controls.
-    "head_switching", "tracking_noise",
+    // The original NTSC head-switching effect is exposed in its own AE section.
+    "tracking_noise",
 ];
 
 /// ntsc-rs's names for choices the app renames, still accepted from the
