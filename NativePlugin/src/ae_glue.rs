@@ -290,7 +290,13 @@ fn build_controls() -> Result<ControlSet, String> {
             NtscKind::Section { .. } => continue,
         };
         let noise_setting = setting.name.contains("noise") || setting.name.contains("snow") || setting.name == "hum";
-        let target_group = if noise_setting { 3 } else { 2 };
+        let target_group = if setting.name.starts_with("head_switching") {
+            5
+        } else if noise_setting {
+            3
+        } else {
+            2
+        };
         let percent_control = matches!(&setting.kind, NtscKind::Percentage { .. })
             || matches!(&setting.kind, NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0);
         let binding = if percent_control {
