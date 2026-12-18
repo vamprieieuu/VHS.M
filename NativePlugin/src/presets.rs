@@ -102,3 +102,59 @@ pub const PRESETS: &[(&str, &str)] = &[
 pub fn default_index() -> usize {
     PRESETS.iter().position(|(name, _)| *name == "Medium VHS").unwrap_or(0)
 }
+
+
+const VHS_GLITCH_PRESETS: [&str; 6] = [
+    "2 second dirty VCR loop", // kept as tape despite its dirty signal
+    "90s VHS bootleg",
+    "Damaged VHS - strong",
+    "Dirty VCR + CRT (vertical)",
+    "Dirty VCR",
+    "V Hold glitch",
+];
+
+pub fn tape_preset_indices() -> Vec<usize> {
+    PRESETS.iter().enumerate()
+        .filter(|(_, (name, _))| !VHS_GLITCH_PRESETS.contains(name))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+pub fn glitch_preset_indices() -> Vec<usize> {
+    PRESETS.iter().enumerate()
+        .filter(|(_, (name, _))| VHS_GLITCH_PRESETS.contains(name))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+fn preset_display_name(name: &str) -> &str {
+    match name {
+        "2 second glitch" => "VHS Hold & Roll (2s)",
+        "2 second glitches" => "Rapid VHS Signal Failures",
+        "2 second mild glitch" => "Gentle VHS Roll",
+        "Glitch 1" => "VHS Warping & Color Bleed",
+        "Glitch 2" => "Heavy VHS Static",
+        "Glitch 3" => "Head-Switch Tear",
+        "Glitch loop 1" => "Soft VHS Focus Pulse",
+        "Glitch pop" => "VHS Color & Edge Pops",
+        "Glitchy title screen" => "RF Title-Screen Tape",
+        "Webcam Glitchy Dataloss" => "Webcam Data Loss",
+        "glitchy block video" => "Blocky Digital Video",
+        "glitchy streaming video with noise" => "Noisy Digital Stream",
+        "glitchy streaming video" => "Digital Stream Artifacts",
+        "snappy jerks w CRT 2 seconds" => "Fast VHS/CRT Jumps",
+        _ => name,
+    }
+}
+
+pub fn tape_preset_display_names() -> Vec<String> {
+    tape_preset_indices().into_iter()
+        .map(|index| preset_display_name(PRESETS[index].0).to_string())
+        .collect()
+}
+
+pub fn glitch_preset_display_names() -> Vec<String> {
+    glitch_preset_indices().into_iter()
+        .map(|index| preset_display_name(PRESETS[index].0).to_string())
+        .collect()
+}
