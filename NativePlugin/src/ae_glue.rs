@@ -20,7 +20,7 @@ extern "C" {
         frame: i32, coverage: f32, wave: f32, snow: f32,
     );
     fn vhs_native_engine(
-        state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32,
+        state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32, params: *const f32,
     );
 }
 
@@ -50,6 +50,7 @@ enum Binding {
     NativeTrackingHeight,
     NativeTrackingWave,
     NativeTrackingSnow,
+    VhsEngineParam(String),
     DownscaleEnabled,
     DownscaleWidth,
     DownscaleMethod,
@@ -267,6 +268,7 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "VCR Deck".into(), controls: Vec::new() },
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
         ControlGroup { name: "CRT".into(), controls: Vec::new() },
+        ControlGroup { name: "VHS Engine".into(), controls: Vec::new() },
     ];
     let mut all = Vec::new();
     let mut id = 3u16;
@@ -492,6 +494,35 @@ fn build_controls() -> Result<ControlSet, String> {
             };
             push_control(&mut groups, &mut all, &mut id, shader_group, label, binding, kind);
         }
+    }
+
+    // Calibration controls from the supplied RF Direct Capture engine.
+    for (key, label, min, max, default, step) in [
+        ("black_lift", "Black lift", 0.0, 0.2, 0.018, 0.001),
+        ("white_ceiling", "White ceiling", 0.4, 1.0, 0.93, 0.001),
+        ("knee", "Highlight knee", 0.1, 0.9, 0.55, 0.001),
+        ("saturation", "Saturation", 0.0, 3.0, 1.50, 0.01),
+        ("bias_i", "Chroma bias I", -0.2, 0.2, -0.012, 0.001),
+        ("bias_q", "Chroma bias Q", -0.2, 0.2, 0.010, 0.001),
+        ("luma_soft_px", "Luma softness", 0.0, 6.0, 0.70, 0.01),
+        ("edge_amount", "Edge amount", 0.0, 3.0, 0.60, 0.01),
+        ("edge_radius_px", "Edge radius", 0.3, 8.0, 1.60, 0.01),
+        ("chroma_soft_px", "Chroma softness", 0.0, 20.0, 3.50, 0.01),
+        ("chroma_shift_px", "Chroma delay", -10.0, 10.0, 1.50, 0.01),
+        ("chroma_vblur", "Vertical chroma blur", 0.0, 1.0, 0.50, 0.01),
+        ("luma_noise", "Luma noise", 0.0, 0.2, 0.012, 0.001),
+        ("chroma_noise", "Chroma noise", 0.0, 0.2, 0.010, 0.001),
+        ("grain_len_px", "Grain length", 1.0, 16.0, 1.50, 0.01),
+        ("scanline_depth", "Scanline depth", 0.0, 0.5, 0.030, 0.001),
+        ("jitter_px", "Horizontal jitter", 0.0, 10.0, 0.60, 0.01),
+        ("track_band", "Tracking band", 0.0, 0.3, 0.05, 0.001),
+        ("track_amount_px", "Tracking amount", 0.0, 60.0, 6.0, 0.1),
+        ("dropout_rate", "Dropouts per frame", 0.0, 30.0, 1.0, 0.1),
+        ("feedback", "Temporal feedback", 0.0, 0.9, 0.10, 0.001),
+        ("mix", "Effect mix", 0.0, 1.0, 1.0, 0.001),
+    ] {
+        push_control(&mut groups, &mut all, &mut id, 14, label, Binding::VhsEngineParam(key.into()),
+            ControlKind::Float { min, max, default, step });
     }
 
     Ok(ControlSet { preset_default, groups, controls: all })
@@ -728,7 +759,9 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     let tape_choice = params.get(ParamID(1))?.as_popup()?.value();
     let glitch_choice = params.get(ParamID(2))?.as_popup()?.value();
 
-    let tape = if tape_choice >= 2 {
+    let vhs_engine_choice = tape_preset_indices().len() as i32 + 2;
+    let is_vhs_engine_preset = tape_choice == vhs_engine_choice;
+    let tape = if tape_choice >= 2 && !is_vhs_engine_preset {
         tape_preset_indices().get((tape_choice - 2) as usize)
             .and_then(|index| PRESETS.get(*index))
             .map(|(_, json)| Look::parse(json))
@@ -771,6 +804,13 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             empty
         }
     };
+    if is_vhs_engine_preset {
+        look.ntsc_enabled = Some(false);
+        look.shader_enabled = Some(false);
+        look.downscale_enabled = Some(false);
+        look.noise_enabled = Some(false);
+        look.raw.insert("vhs_engine_preset".into(), Value::Bool(true));
+    }
     if let Some(glitch) = glitch {
         // The Glitch selector contributes only the VCR/TV glitch stage.
         // Tape, NTSC, Digital and CRT settings remain owned by VHS Tape.
@@ -896,6 +936,8 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0),
         Binding::NativeTrackingSnow => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0),
+        Binding::VhsEngineParam(key) => look.raw.get("vhs_engine_params").and_then(Value::as_object)
+            .and_then(|m| m.get(key)).and_then(Value::as_f64).unwrap_or_else(|| control_default(c)),
         Binding::NoiseSnowIntensity => {
             let defaults = ntscrt_engine::ntsc_default_values();
             look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
@@ -1004,6 +1046,7 @@ impl AdobePluginGlobal for Plugin {
         let tape_indices = tape_preset_indices();
         let mut tape_options = vec!["None".to_string()];
         tape_options.extend(tape_preset_display_names());
+        tape_options.push("VHS Engine — RF Direct Capture".to_string());
         let mut glitch_options = vec!["None".to_string()];
         glitch_options.extend(glitch_preset_display_names());
         let tape_refs = tape_options.iter().map(String::as_str).collect::<Vec<_>>();
@@ -1193,6 +1236,11 @@ fn apply_controls(
                     for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), stored.clone()); }
                 }
                 look.ntsc_enabled = Some(true);
+            }
+            Binding::VhsEngineParam(key) => {
+                let mut values = look.raw.get("vhs_engine_params").and_then(Value::as_object).cloned().unwrap_or_default();
+                values.insert(key.clone(), Value::from(value));
+                look.raw.insert("vhs_engine_params".into(), Value::Object(values));
             }
             Binding::NativeTrackingEnabled | Binding::NativeTrackingHeight
             | Binding::NativeTrackingWave | Binding::NativeTrackingSnow => {
