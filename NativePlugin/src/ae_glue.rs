@@ -813,9 +813,20 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
         // The Glitch selector contributes only the VCR/TV glitch stage.
         // Tape, NTSC, Digital and CRT settings remain owned by VHS Tape.
         look.glitch_enabled = look.glitch_enabled || glitch.glitch_enabled;
-        // Combine, rather than replace, the two stages: non-default values
-        // from the selected Glitch preset override matching Tape values;
-        // parameters it leaves at their engine defaults keep the Tape value.
+        // Merge only values explicitly authored by this Glitch preset. Its
+        // NTSC/Signal, noise and native tracking layers are independent data,
+        // not inherited from another tape preset.
+        if let Some(settings) = &glitch.ntsc_settings {
+            let target = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+            for (key, value) in settings { target.insert(key.clone(), value.clone()); }
+            look.ntsc_enabled = Some(true);
+        }
+        if let Some(enabled) = glitch.noise_enabled { look.noise_enabled = Some(enabled); }
+        for key in ["native_tracking", "tracking_blend_in", "noise_blend_in", "tape_wrinkle", "vhs_glitch_finish"] {
+            if let Some(value) = glitch.raw.get(key) { look.raw.insert(key.to_string(), value.clone()); }
+        }
+        // Non-default VCR/TV parameters override the selected tape's matching
+        // physical controls; values absent from the overlay leave the tape alone.
         for (key, value) in &glitch.glitch_values.values {
             let default = ntscrt_engine::glitch::params::param(key)
                 .map(|param| param.default).unwrap_or(0.0);
@@ -1356,9 +1367,11 @@ fn apply_controls(
                 let stored = Value::from(value / 100.0);
                 map.insert(key.clone(), stored.clone());
                 for parent in ntsc_parent_toggles(key) {
-                    map.insert((*parent).to_string(), Value::Bool(true));
-                    for keyframe in &mut look.keys {
-                        keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true));
+                    if !matches!(*parent, "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow") {
+                        map.insert((*parent).to_string(), Value::Bool(true));
+                        for keyframe in &mut look.keys {
+                            keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true));
+                        }
                     }
                 }
                 for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
@@ -1787,6 +1800,8 @@ fn render(
     }
 
     if let Some(profile) = look.raw.get("vhspro").and_then(Value::as_object) {
+        apply_vhspro_saturation(&mut result, profile.get("saturation").and_then(Value::as_f64).unwrap_or(100.0));
+    } else if let Some(profile) = look.raw.get("vhs_glitch_finish").and_then(Value::as_object) {
         apply_vhspro_saturation(&mut result, profile.get("saturation").and_then(Value::as_f64).unwrap_or(100.0));
     }
 
