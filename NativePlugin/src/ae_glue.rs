@@ -626,6 +626,24 @@ fn selected_look_key(params: &ae::Parameters<ParamID>) -> Result<usize, ae::Erro
     Ok((tape << 16) | glitch)
 }
 
+fn enable_original_head_switching(look: &mut Look) {
+    // A Glitch-only selection has no Tape/NTSC section. Build a clean
+    // head-switch-only NTSC configuration instead of silently disabling the
+    // original ntsc-rs algorithm or enabling unrelated default noise.
+    if look.ntsc_enabled == Some(false) && look.ntsc_settings.is_none() {
+        let mut settings = ntscrt_engine::ntsc_default_values();
+        for key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow",
+            "tracking_noise", "ringing", "vhs_settings", "scale_settings"] {
+            settings.insert(key.into(), Value::Bool(false));
+        }
+        settings.insert("snow_intensity".into(), Value::from(0.0));
+        look.ntsc_settings = Some(settings);
+    }
+    let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+    settings.insert("head_switching".into(), Value::Bool(true));
+    look.ntsc_enabled = Some(true);
+}
+
 fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     let tape_choice = params.get(ParamID(1))?.as_popup()?.value();
     let glitch_choice = params.get(ParamID(2))?.as_popup()?.value();
@@ -646,6 +664,7 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             .map_err(|e| { eprintln!("VHS.M glitch preset: {e:#}"); ae::Error::Generic })?
     } else { None };
 
+    let has_tape = tape.is_some();
     let mut look = match tape {
         Some(look) => look,
         None => {
@@ -679,8 +698,11 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     // original ntsc-rs head-switching processor, so Height/Shift/X/Y controls
     // operate on a real enabled effect instead of an inactive hidden path.
     if look.glitch_values.get("head_switch") > 0.0 {
-        let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-        settings.insert("head_switching".into(), Value::Bool(true));
+        if !has_tape {
+            look.ntsc_enabled = Some(false);
+            look.ntsc_settings = None;
+        }
+        enable_original_head_switching(&mut look);
     }
     if look.ntsc_enabled.unwrap_or(true) {
         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
@@ -895,6 +917,7 @@ impl AdobePluginGlobal for Plugin {
                             Binding::Shader(_, _) | Binding::ShaderPercent(_, _) => required.push("ShaderEnabled"),
                             Binding::Glitch(key) if key == "head_switch" && read_control(params, control)? > 0.0 => {
                                 required.push("head_switching");
+                                required.push("NtscEnabled");
                             }
                             Binding::NoiseEnabled | Binding::NoiseBlendIn(_) => required.push("NtscEnabled"),
                             Binding::NoiseMasterIntensity => {
@@ -1098,8 +1121,7 @@ fn apply_controls(
                 };
                 look.glitch_values.values.insert(key.clone(), stored);
                 if key == "head_switch" && stored > 0.0 {
-                    let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                    settings.insert("head_switching".into(), Value::Bool(true));
+                    enable_original_head_switching(look);
                 }
                 for keyframe in &mut look.keys { keyframe.glitch.insert(key.clone(), Value::from(stored)); }
             }
