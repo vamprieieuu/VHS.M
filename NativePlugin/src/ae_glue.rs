@@ -344,7 +344,7 @@ fn build_controls() -> Result<ControlSet, String> {
     for (shader_id, shader_label, relative) in ntscrt_engine::CRT_SHADERS {
         let preset_path = shaders.join(relative);
         for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
-            let default = base.shader_params.get(&p.name).copied().unwrap_or(p.initial) as f64;
+            let default = p.initial as f64;
             let kind = ControlKind::Float {
                 min: p.minimum as f64, max: p.maximum as f64,
                 default, step: if p.step > 0.0 { p.step as f64 } else { 0.01 },
