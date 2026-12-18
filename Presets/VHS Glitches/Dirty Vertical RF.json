@@ -132,7 +132,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -154,7 +154,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -176,7 +176,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -198,7 +198,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.33
         }
       },
@@ -220,7 +220,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -242,7 +242,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -264,7 +264,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 4.6,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -286,7 +286,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4,
           "chroma_phase_error": 0.007,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.3019792803187428
         }
       },
@@ -308,7 +308,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.010145092906220893,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -330,7 +330,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -352,7 +352,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.016603168761108768,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -374,7 +374,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.016815127956290365,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -396,7 +396,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.017,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -418,7 +418,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       },
@@ -440,7 +440,7 @@
         "ntsc": {
           "chroma_delay_horizontal": 3.4664914163084224,
           "chroma_phase_error": 0.015350544449474613,
-          "composite_preemphasis": null,
+          "composite_preemphasis": 0.2753769054878048,
           "bandwidth_scale": 0.27
         }
       }

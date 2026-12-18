@@ -131,7 +131,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -152,7 +152,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -173,7 +173,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -194,7 +194,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -215,7 +215,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -236,7 +236,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -257,7 +257,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 23,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -278,7 +278,7 @@
         "ntsc": {
           "head_switching_height": 10.2,
           "head_switching_horizontal_shift": 17,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.1
         }
       },
@@ -299,7 +299,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -320,7 +320,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -341,7 +341,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -362,7 +362,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -383,7 +383,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -404,7 +404,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       },
@@ -425,7 +425,7 @@
         "ntsc": {
           "head_switching_height": 13.799999999999999,
           "head_switching_horizontal_shift": 17.332457081542113,
-          "head_switching_mid_line_jitter": null,
+          "head_switching_mid_line_jitter": 0.181,
           "chroma_delay_horizontal": 2.9
         }
       }

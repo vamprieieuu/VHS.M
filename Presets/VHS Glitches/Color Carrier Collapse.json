@@ -131,7 +131,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.24000000000000005,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -150,7 +150,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.24000000000000005,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -169,7 +169,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.24000000000000005,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -188,7 +188,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.24000000000000005,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -207,7 +207,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.22008310249307483,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -226,7 +226,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.16000000000000003,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -245,7 +245,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.18533367162590816,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -264,7 +264,7 @@
           "chroma_phase_error": 0.022,
           "chroma_phase_noise_intensity": 0.06,
           "chroma_noise_intensity": 0.2303611234417553,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -283,7 +283,7 @@
           "chroma_phase_error": 0.028290185812441786,
           "chroma_phase_noise_intensity": 0.07258037162488357,
           "chroma_noise_intensity": 0.20303403244954496,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -302,7 +302,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.24000000000000005,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -321,7 +321,7 @@
           "chroma_phase_error": 0.04120633752221753,
           "chroma_phase_noise_intensity": 0.09841267504443506,
           "chroma_noise_intensity": 0.23085600521975214,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -340,7 +340,7 @@
           "chroma_phase_error": 0.04163025591258073,
           "chroma_phase_noise_intensity": 0.09926051182516146,
           "chroma_noise_intensity": 0.22930873062483578,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -359,7 +359,7 @@
           "chroma_phase_error": 0.042,
           "chroma_phase_noise_intensity": 0.1,
           "chroma_noise_intensity": 0.2279591887175026,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -378,7 +378,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.24000000000000005,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       },
       {
@@ -397,7 +397,7 @@
           "chroma_phase_error": 0.03870108889894923,
           "chroma_phase_noise_intensity": 0.09340217779789846,
           "chroma_noise_intensity": 0.24000000000000005,
-          "composite_preemphasis": null
+          "composite_preemphasis": 0.2753769054878048
         }
       }
     ]
