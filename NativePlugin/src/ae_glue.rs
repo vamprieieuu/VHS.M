@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
 use ntscrt_engine::crop::{Crop, Ratio};
-use ntscrt_engine::glitch::{GlitchSettings, Group as GlitchGroup, Kind as GlitchKind, PARAMS as GLITCH_PARAMS};
+use ntscrt_engine::glitch::{Group as GlitchGroup, Kind as GlitchKind, PARAMS as GLITCH_PARAMS};
 use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalGroup, DigitalFormat};
 use ntscrt_engine::{NtscKind, NtscSetting, HIDDEN_FROM_PANEL};
 use ntscrt_engine::serde_json::Value;
