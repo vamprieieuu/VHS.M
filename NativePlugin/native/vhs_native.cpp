@@ -8,6 +8,7 @@
 struct VhsNativeState {
     vhs_tracking_dsp::EngineState tracking;
     vhs::EngineState engine;
+    int tracking_direction = -1;
 };
 
 extern "C" {
@@ -35,6 +36,10 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     }
 
     direction = std::clamp(direction, 0, 3);
+    if (state.tracking_direction != direction) {
+        state.tracking.reset();
+        state.tracking_direction = direction;
+    }
     const int ow = direction >= 2 ? height : width;
     const int oh = direction >= 2 ? width : height;
     std::vector<std::uint8_t> oriented(count * 4);
