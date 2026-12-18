@@ -48,6 +48,7 @@ enum Binding {
     ShaderEnabled,
     ShaderPreset,
     Shader(String, String),
+    ShaderPercent(String, String),
 }
 
 #[derive(Clone)]
@@ -353,12 +354,19 @@ fn build_controls() -> Result<ControlSet, String> {
                     .or_else(|| ntscrt_engine::app_shader_defaults(shader_id).iter().find(|(name, _)| name == &p.name).map(|(_, v)| *v))
                     .unwrap_or(p.initial) as f64
             } else { p.initial as f64 };
+            let percent = p.minimum >= -1.0 && p.maximum <= 1.0;
+            let scale = if percent { 100.0 } else { 1.0 };
             let kind = ControlKind::Float {
-                min: p.minimum as f64, max: p.maximum as f64,
-                default, step: if p.step > 0.0 { p.step as f64 } else { 0.01 },
+                min: p.minimum as f64 * scale, max: p.maximum as f64 * scale,
+                default: default * scale, step: if p.step > 0.0 { p.step as f64 * scale } else { 0.01 * scale },
             };
             let label = shader_parameter_label(&p.name);
-            push_control(&mut groups, &mut all, &mut id, shader_group, label, Binding::Shader((*shader_id).into(), p.name), kind);
+            let binding = if percent {
+                Binding::ShaderPercent((*shader_id).into(), p.name)
+            } else {
+                Binding::Shader((*shader_id).into(), p.name)
+            };
+            push_control(&mut groups, &mut all, &mut id, shader_group, label, binding, kind);
         }
     }
 
@@ -535,11 +543,12 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         },
         Binding::ShaderEnabled => look.shader_enabled.unwrap_or(true) as u8 as f64,
         Binding::ShaderPreset => ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == look.shader_preset.as_deref()).unwrap_or(0) as f64,
-        Binding::Shader(shader, key) => {
+        Binding::Shader(shader, key) | Binding::ShaderPercent(shader, key) => {
             if look.shader_preset.as_deref().unwrap_or("glow_gauss") == shader {
-                look.shader_params.get(key).copied().map(|v| v as f64)
+                let value = look.shader_params.get(key).copied().map(|v| v as f64)
                     .or_else(|| ntscrt_engine::app_shader_defaults(shader).iter().find(|(name, _)| name == key).map(|(_, v)| *v as f64))
-                    .unwrap_or_else(|| control_default(c))
+                    .unwrap_or_else(|| control_default(c) / if matches!(c.binding, Binding::ShaderPercent(_, _)) { 100.0 } else { 1.0 });
+                if matches!(c.binding, Binding::ShaderPercent(_, _)) { value * 100.0 } else { value }
             } else {
                 control_default(c)
             }
@@ -734,6 +743,10 @@ fn apply_controls(
             Binding::Shader(shader, key) => {
                 let active = look.shader_preset.as_deref().unwrap_or("glow_gauss");
                 if active == shader { look.shader_params.insert(key.clone(), value as f32); }
+            }
+            Binding::ShaderPercent(shader, key) => {
+                let active = look.shader_preset.as_deref().unwrap_or("glow_gauss");
+                if active == shader { look.shader_params.insert(key.clone(), (value / 100.0) as f32); }
             }
         }
     }
