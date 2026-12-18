@@ -70,7 +70,7 @@ const fn slider(min: f64, max: f64, percent: bool, unit: &'static str) -> Kind {
     Kind::Slider { min, max, percent, unit }
 }
 
-pub const PARAMS: [GlitchParam; 38] = [
+pub const PARAMS: [GlitchParam; 37] = [
     // The antenna socket (composite.rs).
     GlitchParam { id: "rf", label: "RF input", group: Group::Reception, kind: Kind::Toggle, default: 0.0,
         help: "The picture reaches the TV on channel 3 through its antenna socket, as a game console or VCR sent it: one signal carrying brightness and color together, through the tuner, which the set has to pull apart again. Hard edges get colored fringes that differ from line to line and crawl, the finest detail goes, and the tuner's noise is in it. Signal strength, Ghost and Hum below act on that signal: the snow comes out colored and ragged, the ghost in whatever color its delay gives it. Boldest on a low Downscale (256 or 320 wide).", section: Some("Antenna socket") },
@@ -109,8 +109,6 @@ pub const PARAMS: [GlitchParam; 38] = [
     GlitchParam { id: "tape_speed", label: "Recorded at", group: Group::Tape, kind: Kind::Choice(&["SP", "LP", "EP"]), default: 0.0,
         help: "The tape speed it was recorded at. LP and EP move the tape on half or a third as far between fields, so the tracks are narrower and closer: a slightly noisier picture, color crosstalk from the neighboring tracks that the deck's comb filter has to cancel, flaws that take longer to pass (a damaged stretch of tape plays for three times as long in EP), and less forgiveness of tracking errors and skew.", section: None },
     GlitchParam { id: "tape_generation", label: "Generation", group: Group::Tape, kind: Kind::Choice(&["Original", "Copy", "Copy of a copy", "Third copy"]), default: 0.0,
-    GlitchParam { id: "tape_chroma_bleed", label: "Color bleed", group: Group::Tape, kind: slider(0.0, 1.0, true, ""), default: 0.0,
-        help: "How much the VHS color-under playback filter narrows chroma bandwidth: color spreads horizontally while luminance stays sharper. Independent of the TV tuner smear.", section: Some("Playback color") },
         help: "How many times the picture was dubbed from tape to tape before this one, at this tape's speed. Each copy is really played back, sent over a composite cable — where the recording deck has to pull picture and color apart again, losing fine detail and mistaking some of it for color — and recorded again: softness, noise, smeared color and every deck's timing errors pile up.", section: None },
     GlitchParam { id: "tape_wear", label: "Wear", group: Group::Tape, kind: slider(0.0, 1.0, true, ""), default: 0.0,
         help: "Age and plays. The magnetic coating weakens and roughens, so the heads read a weaker signal over a slightly larger gap — noisier pictures, then sparkles where the signal sinks to the FM threshold — and pinholes appear in the oxide.", section: None },
