@@ -658,6 +658,13 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             look.raw.insert("glitch".into(), section.clone());
         }
     }
+    // Presets that carry a non-zero VCR head-switch amount also expose the
+    // original ntsc-rs head-switching processor, so Height/Shift/X/Y controls
+    // operate on a real enabled effect instead of an inactive hidden path.
+    if look.glitch_values.get("head_switch") > 0.0 {
+        let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+        settings.insert("head_switching".into(), Value::Bool(true));
+    }
     Ok(look)
 }
 
