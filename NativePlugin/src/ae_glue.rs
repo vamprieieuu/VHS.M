@@ -38,6 +38,7 @@ enum Binding {
     DigitalEnabled,
     DigitalFormat,
     Digital(String),
+    DigitalPercent(String),
     NtscEnabled,
     Ntsc(String),
     NtscToggle(String),
@@ -256,15 +257,25 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Popup { options: format_options, values: format_values, default: format_default });
     for p in DigitalParam::all() {
         let default = digital_values.get(p.id).copied().unwrap_or(p.default_value);
+        let percent = matches!(p.kind, DigitalParamKind::Slider { percent: true, .. });
         let kind = match p.kind {
-            DigitalParamKind::Slider { min, max, .. } => ControlKind::Float { min, max, default, step: p.step.unwrap_or(0.01) },
+            DigitalParamKind::Slider { min, max, percent, .. } => {
+                let scale = if percent { 100.0 } else { 1.0 };
+                ControlKind::Float {
+                    min: min * scale,
+                    max: max * scale,
+                    default: default * scale,
+                    step: p.step.unwrap_or(0.01) * scale,
+                }
+            },
             DigitalParamKind::Choice(options) => ControlKind::Popup {
                 options: options.iter().map(|s| s.to_string()).collect(),
                 values: (0..options.len()).map(|i| i as f64).collect(),
                 default,
             },
         };
-        push_control(&mut groups, &mut all, &mut id, 1, p.label, Binding::Digital(p.id.to_string()), kind);
+        let binding = if percent { Binding::DigitalPercent(p.id.to_string()) } else { Binding::Digital(p.id.to_string()) };
+        push_control(&mut groups, &mut all, &mut id, 1, p.label, binding, kind);
     }
 
     push_control(&mut groups, &mut all, &mut id, 2, "Enable signal processing", Binding::NtscEnabled,
@@ -500,6 +511,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         }
         Binding::Digital(key) => digital.and_then(|d| d.get(key).copied())
             .or_else(|| DigitalParam::starting_values().get(key).copied()).unwrap_or_else(|| control_default(c)),
+        Binding::DigitalPercent(key) => digital.and_then(|d| d.get(key).copied())
+            .or_else(|| DigitalParam::starting_values().get(key).copied())
+            .map(|v| v * 100.0).unwrap_or_else(|| control_default(c)),
         Binding::NtscEnabled => look.ntsc_enabled.unwrap_or(true) as u8 as f64,
         Binding::Ntsc(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key))
             .and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 })))
@@ -686,6 +700,10 @@ fn apply_controls(
             Binding::Digital(key) => {
                 let d = look.digital.get_or_insert_with(|| (false, DigitalParam::starting_values()));
                 d.1.insert(key.clone(), value);
+            }
+            Binding::DigitalPercent(key) => {
+                let d = look.digital.get_or_insert_with(|| (false, DigitalParam::starting_values()));
+                d.1.insert(key.clone(), value / 100.0);
             }
             Binding::NtscEnabled => look.ntsc_enabled = Some(value >= 0.5),
             Binding::Ntsc(key) => {
