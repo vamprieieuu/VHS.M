@@ -1683,4 +1683,25 @@ mod native_dsp_tests {
             assert_ne!(pixels, original, "tracking mode {mode} should change the frame");
         }
     }
+    
+    #[test]
+    fn maximum_snow_intensity_replaces_the_full_frame_with_static() {
+        let width = 96usize;
+        let height = 72usize;
+        let mut image = Image::new(width as u32, height as u32, test_frame(width, height));
+        let original = image.rgba.clone();
+        let mut values = ntscrt_engine::ntsc_default_values();
+        values.insert("snow_intensity".into(), Value::from(100.0));
+        values.insert("composite_noise".into(), Value::Bool(false));
+        values.insert("luma_noise".into(), Value::Bool(false));
+        values.insert("chroma_noise".into(), Value::Bool(false));
+        values.insert("chroma_snow".into(), Value::Bool(false));
+        let settings = NtscSettings::Json(Value::Object(values).to_string());
+        ntscrt_engine::apply_ntsc(&mut image, &settings, 0)
+            .expect("maximum Snow render should succeed");
+        let changed = image.rgba.iter().zip(original.iter())
+            .filter(|(after, before)| after != before).count();
+        assert!(changed > original.len() * 9 / 10,
+            "maximum Snow must replace almost the entire image with static");
+    }
 }
