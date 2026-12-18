@@ -44,7 +44,6 @@ ae::define_effect!(Plugin, Sequence, ParamID);
 enum Binding {
     NoiseEnabled,
     NoiseBlendIn(String),
-    NoiseMasterIntensity,
     NoiseSnowIntensity,
     NativeTrackingEnabled,
     NativeTrackingHeight,
@@ -929,15 +928,6 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         }
         Binding::NoiseBlendIn(key) => look.raw.get("noise_blend_in").and_then(Value::as_object)
             .and_then(|m| m.get(key)).and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
-        Binding::NoiseMasterIntensity => {
-            let defaults = ntscrt_engine::ntsc_default_values();
-            ([
-                "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
-            ].iter().filter_map(|key| {
-                look.ntsc_settings.as_ref().and_then(|m| m.get(*key))
-                    .or_else(|| defaults.get(*key)).and_then(Value::as_f64)
-            }).fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100_000.0).round()
-        }
         Binding::NativeTrackingEnabled => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
         Binding::NativeTrackingHeight => look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1136,10 +1126,6 @@ impl AdobePluginGlobal for Plugin {
                                 required.push("NtscEnabled");
                             }
                             Binding::NoiseEnabled | Binding::NoiseBlendIn(_) => required.push("NtscEnabled"),
-                            Binding::NoiseMasterIntensity => {
-                                required.push("NoiseEnabled");
-                                required.push("NtscEnabled");
-                            }
                             Binding::NoiseSnowIntensity => required.push("NtscEnabled"),
                             _ => {}
                         }
@@ -1239,16 +1225,6 @@ fn apply_controls(
                 let mut blend = look.raw.get("noise_blend_in").and_then(Value::as_object).cloned().unwrap_or_default();
                 blend.insert(key.clone(), Value::Bool(value >= 0.5));
                 look.raw.insert("noise_blend_in".into(), Value::Object(blend));
-                look.ntsc_enabled = Some(true);
-            }
-            Binding::NoiseMasterIntensity => {
-                let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                let stored = Value::from((value / 1_000.0).clamp(0.0, 1.0));
-                for key in ["composite_noise_intensity", "luma_noise_intensity",
-                    "chroma_noise_intensity"] {
-                    map.insert(key.to_string(), stored.clone());
-                    for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), stored.clone()); }
-                }
                 look.ntsc_enabled = Some(true);
             }
             Binding::VhsEngineParam(key) => {
