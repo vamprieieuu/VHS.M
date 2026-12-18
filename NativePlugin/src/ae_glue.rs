@@ -46,6 +46,10 @@ enum Binding {
     NoiseBlendIn(String),
     NoiseMasterIntensity,
     NoiseSnowIntensity,
+    NativeTrackingEnabled,
+    NativeTrackingHeight,
+    NativeTrackingWave,
+    NativeTrackingSnow,
     DownscaleEnabled,
     DownscaleWidth,
     DownscaleMethod,
@@ -271,7 +275,8 @@ fn build_controls() -> Result<ControlSet, String> {
     // VHS.M's panel defaults differ from ntsc-rs/Mac defaults; explicit
     // preset values still win over these plugin-only starting switches.
     noise_values.insert("luma_noise".into(), Value::Bool(false));
-    noise_values.insert("chroma_snow".into(), Value::Bool(true));
+    noise_values.insert("chroma_noise".into(), Value::Bool(false));
+    noise_values.insert("chroma_snow".into(), Value::Bool(false));
     if let Some(saved) = &base.ntsc_settings {
         for (key, value) in saved {
             noise_values.insert(key.clone(), value.clone());
@@ -288,12 +293,9 @@ fn build_controls() -> Result<ControlSet, String> {
         .and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0) * 100_000.0;
     push_control(&mut groups, &mut all, &mut id, 0, "Enable Noise", Binding::NoiseEnabled,
         ControlKind::Toggle { default: noise_enabled_default as u8 as f64 });
-    push_control(&mut groups, &mut all, &mut id, 0, "Noise intensity",
-        Binding::NoiseMasterIntensity,
-        ControlKind::Float { min: 0.0, max: 100_000.0, default: noise_master_default, step: 100.0 });
     push_control(&mut groups, &mut all, &mut id, 4, "Snow intensity",
         Binding::NoiseSnowIntensity,
-        ControlKind::Float { min: 0.0, max: 100_000.0, default: snow_default, step: 100.0 });
+        ControlKind::Float { min: 0.0, max: 100_000.0, default: snow_default, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 4, "Snow — Blend In",
         Binding::NoiseBlendIn("snow".into()), ControlKind::Toggle { default: 1.0 });
 
@@ -364,8 +366,8 @@ fn build_controls() -> Result<ControlSet, String> {
         let default = value.as_f64().or_else(|| value.as_bool().map(|b| if b { 1.0 } else { 0.0 })).unwrap_or(0.0);
         let kind = match &setting.kind {
             NtscKind::Boolean | NtscKind::Group { .. } => ControlKind::Toggle { default },
-            NtscKind::Percentage { .. } if setting.name == "chroma_snow_intensity" =>
-                ControlKind::Float { min: 0.0, max: 100_000.0, default: default * 100_000.0, step: 100.0 },
+            NtscKind::Percentage { .. } if matches!(setting.name.as_str(), "composite_noise_intensity" | "luma_noise_intensity" | "chroma_noise_intensity" | "chroma_snow_intensity") =>
+                ControlKind::Float { min: 0.0, max: 100_000.0, default: default * 100_000.0, step: 1.0 },
             NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 100.0, default: default * 100.0, step: 1.0 },
             NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
             NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => ControlKind::Float {
@@ -388,9 +390,9 @@ fn build_controls() -> Result<ControlSet, String> {
             "tracking_noise" | "tracking_noise_height" | "tracking_noise_wave_intensity"
             | "tracking_noise_snow_intensity" | "tracking_noise_snow_anisotropy"
             | "tracking_noise_noise_intensity" => 6,
-            "composite_noise" => 0,
-            "luma_noise" => 1,
-            "chroma_noise" => 2,
+            "composite_noise" | "composite_noise_intensity" => 0,
+            "luma_noise" | "luma_noise_intensity" => 1,
+            "chroma_noise" | "chroma_noise_intensity" => 2,
             "chroma_snow" | "chroma_snow_intensity" => 3,
             "snow_intensity" | "snow_anisotropy" => 4,
             _ if noise_setting => 0,
@@ -404,7 +406,7 @@ fn build_controls() -> Result<ControlSet, String> {
             "chroma_snow" => Some(("chroma_static", "Chroma Color Static")),
             _ => None,
         };
-        let binding = if setting.name == "chroma_snow_intensity" {
+        let binding = if matches!(setting.name.as_str(), "composite_noise_intensity" | "luma_noise_intensity" | "chroma_noise_intensity" | "chroma_snow_intensity") {
             Binding::NtscWidePercent(setting.name.clone())
         } else {
             match &setting.kind {
@@ -421,6 +423,15 @@ fn build_controls() -> Result<ControlSet, String> {
                 Binding::NoiseBlendIn(key.into()), ControlKind::Toggle { default: 1.0 });
         }
     }
+
+    push_control(&mut groups, &mut all, &mut id, 6, "DSP Tracking — Enable", Binding::NativeTrackingEnabled,
+        ControlKind::Toggle { default: 0.0 });
+    push_control(&mut groups, &mut all, &mut id, 6, "DSP Tracking — Height", Binding::NativeTrackingHeight,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 44.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 6, "DSP Tracking — Wave intensity", Binding::NativeTrackingWave,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 6, "DSP Tracking — Snow intensity", Binding::NativeTrackingSnow,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 0.1 });
 
     push_control(&mut groups, &mut all, &mut id, 11, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
@@ -642,9 +653,9 @@ fn control_default(c: &Control) -> f64 {
 
 fn ntsc_parent_toggles(name: &str) -> &'static [&'static str] {
     match name {
-        "composite_noise_frequency" | "composite_noise_detail" => &["composite_noise"],
-        "luma_noise_frequency" | "luma_noise_detail" => &["luma_noise"],
-        "chroma_noise_frequency" | "chroma_noise_detail" => &["chroma_noise"],
+        "composite_noise_frequency" | "composite_noise_detail" | "composite_noise_intensity" => &["composite_noise"],
+        "luma_noise_frequency" | "luma_noise_detail" | "luma_noise_intensity" => &["luma_noise"],
+        "chroma_noise_frequency" | "chroma_noise_detail" | "chroma_noise_intensity" => &["chroma_noise"],
         "head_switching_height" | "head_switching_offset" | "head_switching_horizontal_shift"
         | "head_switching_position_y" => &["head_switching"],
         "chroma_snow_intensity" => &["chroma_snow"],
@@ -681,8 +692,8 @@ fn enable_original_head_switching(look: &mut Look) {
         // master gate, so enabling Noise later restores Composite/Color/Static.
         settings.insert("composite_noise".into(), Value::Bool(true));
         settings.insert("luma_noise".into(), Value::Bool(false));
-        settings.insert("chroma_noise".into(), Value::Bool(true));
-        settings.insert("chroma_snow".into(), Value::Bool(true));
+        settings.insert("chroma_noise".into(), Value::Bool(false));
+        settings.insert("chroma_snow".into(), Value::Bool(false));
         for key in ["tracking_noise", "ringing", "vhs_settings", "scale_settings"] {
             settings.insert(key.into(), Value::Bool(false));
         }
@@ -743,8 +754,8 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             let mut noise = ntscrt_engine::ntsc_default_values();
             noise.insert("composite_noise".into(), Value::Bool(true));
             noise.insert("luma_noise".into(), Value::Bool(false));
-            noise.insert("chroma_noise".into(), Value::Bool(true));
-            noise.insert("chroma_snow".into(), Value::Bool(true));
+            noise.insert("chroma_noise".into(), Value::Bool(false));
+            noise.insert("chroma_snow".into(), Value::Bool(false));
             noise.insert("snow_intensity".into(), Value::from(0.0));
             for key in ["composite_noise_intensity", "luma_noise_intensity",
                 "chroma_noise_intensity"] {
@@ -853,7 +864,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
                     look.ntsc_settings.as_ref().and_then(|m| m.get(*key)).and_then(Value::as_bool)
                         .or_else(|| match *key {
                             "luma_noise" => Some(false),
-                            "chroma_snow" => Some(true),
+                            "chroma_snow" => Some(false),
                             _ => defaults.get(*key).and_then(Value::as_bool),
                         }).unwrap_or(false)
                 })
@@ -871,6 +882,14 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
                     .or_else(|| defaults.get(*key)).and_then(Value::as_f64)
             }).fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100_000.0).round()
         }
+        Binding::NativeTrackingEnabled => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
+        Binding::NativeTrackingHeight => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(44.0),
+        Binding::NativeTrackingWave => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0),
+        Binding::NativeTrackingSnow => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NoiseSnowIntensity => {
             let defaults = ntscrt_engine::ntsc_default_values();
             look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
@@ -1149,7 +1168,7 @@ fn apply_controls(
                 look.raw.insert("noise_enabled".into(), Value::Bool(enabled));
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 map.entry("luma_noise").or_insert(Value::Bool(false));
-                map.entry("chroma_snow").or_insert(Value::Bool(true));
+                map.entry("chroma_snow").or_insert(Value::Bool(false));
                 map.entry("snow_intensity").or_insert(Value::from(0.0));
                 look.ntsc_enabled = Some(true);
             }
@@ -1168,6 +1187,23 @@ fn apply_controls(
                     for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), stored.clone()); }
                 }
                 look.ntsc_enabled = Some(true);
+            }
+            Binding::NativeTrackingEnabled | Binding::NativeTrackingHeight
+            | Binding::NativeTrackingWave | Binding::NativeTrackingSnow => {
+                let mut native = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
+                let (key, stored) = match &c.binding {
+                    Binding::NativeTrackingEnabled => ("enabled", Value::Bool(value >= 0.5)),
+                    Binding::NativeTrackingHeight => ("height", Value::from(value.clamp(0.0, 100.0))),
+                    Binding::NativeTrackingWave => ("wave", Value::from(value.clamp(0.0, 100.0))),
+                    Binding::NativeTrackingSnow => ("snow", Value::from(value.clamp(0.0, 100.0))),
+                    _ => unreachable!(),
+                };
+                native.insert(key.into(), stored);
+                native.entry("enabled".into()).or_insert(Value::Bool(false));
+                native.entry("height".into()).or_insert(Value::from(44.0));
+                native.entry("wave".into()).or_insert(Value::from(50.0));
+                native.entry("snow".into()).or_insert(Value::from(0.0));
+                look.raw.insert("native_tracking".into(), Value::Object(native));
             }
             Binding::NoiseSnowIntensity => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
