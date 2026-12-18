@@ -547,8 +547,8 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             if look.shader_preset.as_deref().unwrap_or("glow_gauss") == shader {
                 let value = look.shader_params.get(key).copied().map(|v| v as f64)
                     .or_else(|| ntscrt_engine::app_shader_defaults(shader).iter().find(|(name, _)| name == key).map(|(_, v)| *v as f64))
-                    .unwrap_or_else(|| control_default(c) / if matches!(c.binding, Binding::ShaderPercent(_, _)) { 100.0 } else { 1.0 });
-                if matches!(c.binding, Binding::ShaderPercent(_, _)) { value * 100.0 } else { value }
+                    .unwrap_or_else(|| control_default(c) / if matches!(&c.binding, Binding::ShaderPercent(_, _)) { 100.0 } else { 1.0 });
+                if matches!(&c.binding, Binding::ShaderPercent(_, _)) { value * 100.0 } else { value }
             } else {
                 control_default(c)
             }
