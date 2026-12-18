@@ -665,9 +665,10 @@ fn enable_original_head_switching(look: &mut Look) {
         }
         settings.insert("snow_intensity".into(), Value::from(0.0));
         for key in ["composite_noise_intensity", "luma_noise_intensity",
-            "chroma_noise_intensity", "chroma_snow_intensity"] {
+            "chroma_noise_intensity"] {
             settings.insert(key.into(), Value::from(0.20));
         }
+        settings.insert("chroma_snow_intensity".into(), Value::from(0.0));
         look.ntsc_settings = Some(settings);
     }
     let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
@@ -1014,11 +1015,14 @@ impl AdobePluginGlobal for Plugin {
                             Binding::Digital(_) | Binding::DigitalPercent(_) => required.push("DigitalEnabled"),
                                             Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) | Binding::NtscWidePercent(key) => {
                                 required.extend(ntsc_parent_toggles(key).iter().copied());
-                                if matches!(&control.binding, Binding::NtscToggle(_))
-                                    && matches!(key.as_str(), "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")
-                                    && read_control(params, control)? >= 0.5 {
-                                    required.push("NoiseEnabled");
-                                }
+                                let enables_noise_child =
+                                    (matches!(&control.binding, Binding::NtscToggle(_))
+                                        && matches!(key.as_str(), "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")
+                                        && read_control(params, control)? >= 0.5)
+                                    || (matches!(&control.binding, Binding::NtscWidePercent(_))
+                                        && key == "chroma_snow_intensity"
+                                        && read_control(params, control)? > 0.0);
+                                if enables_noise_child { required.push("NoiseEnabled"); }
                                 required.push("NtscEnabled");
                             }
                             Binding::Shader(_, _) | Binding::ShaderPercent(_, _) => required.push("ShaderEnabled"),
@@ -1156,6 +1160,10 @@ fn apply_controls(
                 for parent in ntsc_parent_toggles(key) {
                     map.insert((*parent).to_string(), Value::Bool(true));
                     for keyframe in &mut look.keys { keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true)); }
+                }
+                if key == "chroma_snow_intensity" {
+                    look.noise_enabled = Some(true);
+                    look.raw.insert("noise_enabled".into(), Value::Bool(true));
                 }
                 for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
             }
