@@ -4,7 +4,6 @@
 //! back into the existing Look/Settings model.
 use std::path::PathBuf;
 use std::sync::OnceLock;
-use std::collections::HashSet;
 
 use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
@@ -83,25 +82,19 @@ struct SharedEngine {
 #[derive(Default)]
 struct Sequence {
     engine: Option<SharedEngine>,
-    touched: HashSet<u16>,
 }
 
 impl AdobePluginInstance for Sequence {
+    // No parameter overrides are stored in sequence data. The current AE
+    // parameter values are compared with the selected preset's values at
+    // render time, so edits are honoured even if AE does not send a
+    // UserChangedParam notification to the sequence handler.
     fn flatten(&self) -> Result<(u16, Vec<u8>), ae::Error> {
-        let mut ids = self.touched.iter().copied().collect::<Vec<_>>();
-        ids.sort_unstable();
-        let bytes = ids.into_iter().flat_map(u16::to_le_bytes).collect();
-        Ok((1, bytes))
+        Ok((1, Vec::new()))
     }
 
-    fn unflatten(version: u16, bytes: &[u8]) -> Result<Self, ae::Error> {
-        let mut sequence = Self::default();
-        if version == 1 && bytes.len() % 2 == 0 {
-            for pair in bytes.chunks_exact(2) {
-                sequence.touched.insert(u16::from_le_bytes([pair[0], pair[1]]));
-            }
-        }
-        Ok(sequence)
+    fn unflatten(_version: u16, _bytes: &[u8]) -> Result<Self, ae::Error> {
+        Ok(Self::default())
     }
 
     fn render(
@@ -119,19 +112,6 @@ impl AdobePluginInstance for Sequence {
         command: ae::Command,
     ) -> Result<(), ae::Error> {
         match command {
-            ae::Command::UserChangedParam { param_index } => {
-                let mut changed = if plugin.params.index(ParamID(1)) == Some(param_index) { Some(1) } else { None };
-                if changed.is_none() {
-                    if let Ok(set) = controls() {
-                        changed = set.controls.iter()
-                            .find(|c| plugin.params.index(ParamID(c.id)) == Some(param_index))
-                            .map(|c| c.id);
-                    }
-                }
-                if let Some(id) = changed {
-                    if id == 1 { self.touched.clear(); } else { self.touched.insert(id); }
-                }
-            }
             ae::Command::SmartRender { extra } => {
                 let callbacks = extra.callbacks();
                 let input = callbacks.checkout_layer_pixels(0)?;
@@ -143,7 +123,7 @@ impl AdobePluginInstance for Sequence {
                                 eprintln!("VHS.M: this adapter currently renders the 8-bpc ARGB32 path.");
                                 Err(ae::Error::BadCallbackParameter)
                             } else {
-                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &self.touched)
+                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine)
                             }
                         }
                         (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
@@ -577,14 +557,17 @@ fn apply_controls(
     look: &mut Look,
     set: &ControlSet,
     params: &ae::Parameters<ParamID>,
-    touched: &HashSet<u16>,
 ) -> Result<(), ae::Error> {
     let ratios = vec![Ratio::SQUARE].into_iter().chain(Ratio::PORTRAIT).chain(Ratio::LANDSCAPE).collect::<Vec<_>>();
     let mut crop = look.crop.unwrap_or_else(|| Crop::new(Ratio::new(16, 9)));
     let mut crop_enabled = look.crop.is_some();
     for c in &set.controls {
-        if !touched.contains(&c.id) { continue; }
+        // AE can deliver parameter edits without a reliable sequence-level
+        // UserChangedParam callback. Compare against this preset's baseline:
+        // only values actually changed by the user override the preset.
+        let baseline = preset_control_value(look, c);
         let value = read_control(params, c)?;
+        if (value - baseline).abs() <= 1e-7 { continue; }
         match &c.binding {
             Binding::CropEnabled => crop_enabled = value >= 0.5,
             Binding::CropRatio => {
@@ -713,8 +696,7 @@ fn render(
     input: &ae::Layer,
     mut output: ae::Layer,
     engine_slot: &mut Option<SharedEngine>,
-    touched: &HashSet<u16>,
-) -> Result<(), ae::Error> {
+ ) -> Result<(), ae::Error> {
     let set = controls()?;
     let selected = (params.get(ParamID(1))?.as_popup()?.value() - 1)
         .clamp(0, PRESETS.len() as i32 - 1) as usize;
@@ -726,7 +708,7 @@ fn render(
         eprintln!("VHS.M preset {preset_name}: {e:#}");
         ae::Error::Generic
     })?;
-    apply_controls(&mut look, set, params, touched)?;
+    apply_controls(&mut look, set, params)?;
 
     let frame = if in_data.time_step() > 0 {
         (in_data.current_time() / in_data.time_step()).max(0) as i64
