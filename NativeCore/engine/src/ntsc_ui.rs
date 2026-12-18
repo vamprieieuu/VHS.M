@@ -118,10 +118,10 @@ fn house_layout(settings: Vec<NtscSetting>) -> Vec<NtscSetting> {
 /// VHS.M exposes one shared Noise intensity and a separate Snow intensity.
 /// Signal filters, chroma demodulation, scanline phase and head-switch jitter
 /// remain visible because each changes the rendered picture.
-pub const HIDDEN_FROM_PANEL: [&str; 6] = [
+pub const HIDDEN_FROM_PANEL: [&str; 5] = [
     "random_seed",
     "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
-    "chroma_snow_intensity", "snow_intensity",
+    "snow_intensity",
 ];
 
 /// ntsc-rs's names for choices the app renames, still accepted from the
