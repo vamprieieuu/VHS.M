@@ -1979,7 +1979,15 @@ mod native_dsp_tests {
     fn vhs_pro_sharpen_control_changes_local_edges() {
         let width = 32usize;
         let height = 24usize;
-        let original = test_frame(width, height);
+        let mut original = test_frame(width, height);
+        for y in 0..height {
+            for x in (width / 2)..width {
+                let i = (y * width + x) * 4;
+                original[i] = 245;
+                original[i + 1] = 35;
+                original[i + 2] = 190;
+            }
+        }
         let mut image = Image::new(width as u32, height as u32, original.clone());
         apply_vhspro_sharpen(&mut image, 85.0);
         assert_ne!(image.rgba, original, "Sharpen must alter edge detail at non-zero values");
