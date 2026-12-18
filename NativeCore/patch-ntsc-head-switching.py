@@ -353,8 +353,8 @@ ntsc = replace_once(ntsc, '''fn head_switching(
             for x in 0..width {
                 let (rx, ry) = match direction {
                     HeadSwitchingDirection::TopToBottom => (x, height - 1 - y),
-                    HeadSwitchingDirection::LeftToRight => (height - 1 - y, x),
-                    HeadSwitchingDirection::RightToLeft => (y, width - 1 - x),
+                    HeadSwitchingDirection::LeftToRight => (y, width - 1 - x),
+                    HeadSwitchingDirection::RightToLeft => (height - 1 - y, x),
                     HeadSwitchingDirection::BottomToTop => (x, y),
                 };
                 let src = y * width + x;
@@ -381,7 +381,7 @@ ntsc = replace_once(ntsc, '''fn head_switching(
         };
         head_switching(
             &mut rotated_view, &rotated_info, num_rows, offset, shift,
-            if direction == HeadSwitchingDirection::TopToBottom { 1.0 - position_y } else { position_y },
+            position_y,
             mid_line, HeadSwitchingDirection::BottomToTop,
         );
         drop(rotated_view);
@@ -389,8 +389,8 @@ ntsc = replace_once(ntsc, '''fn head_switching(
             for x in 0..width {
                 let (rx, ry) = match direction {
                     HeadSwitchingDirection::TopToBottom => (x, height - 1 - y),
-                    HeadSwitchingDirection::LeftToRight => (height - 1 - y, x),
-                    HeadSwitchingDirection::RightToLeft => (y, width - 1 - x),
+                    HeadSwitchingDirection::LeftToRight => (y, width - 1 - x),
+                    HeadSwitchingDirection::RightToLeft => (height - 1 - y, x),
                     HeadSwitchingDirection::BottomToTop => (x, y),
                 };
                 yiq.y[y * width + x] = rotated_y[ry * rot_width + rx];
