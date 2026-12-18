@@ -159,6 +159,8 @@ pub fn ntsc_default_values() -> Map<String, Value> {
         "vhs_settings": false,
         "head_switching": false,
         "tracking_noise": false,
+        "chroma_snow": false,
+        "chroma_snow_intensity": 0,
         "snow_intensity": 0,
         "video_scanline_phase_shift_offset": 3,
         "luma_smear": 0.6692,

@@ -234,7 +234,30 @@ fn chroma_color_static(yiq: &mut YiqView, info: &CommonInfo, intensity: f32) {
 }
 
 /// Emulate timing error in the chrominance carrier for a single line.''', "chroma color static processor")
-ntsc = replace_once(ntsc, '''            snow(yiq, &info, self.snow_intensity * 0.01, self.snow_anisotropy);''', '''            snow(yiq, &info, self.snow_intensity, self.snow_anisotropy);''', "global snow normalization")
+ntsc = replace_once(ntsc, '''            snow(yiq, &info, self.snow_intensity * 0.01, self.snow_anisotropy);''', '''            snow(yiq, &info, self.snow_intensity * 0.01, self.snow_anisotropy);''', "global snow normalization")
+
+# At maximum global Snow, fill the complete luminance plane with deterministic
+# frame-varying static. Keep the upstream transient/speckle algorithm below max.
+ntsc = replace_once(ntsc, '''fn snow(yiq: &mut YiqView, info: &CommonInfo, intensity: f32, anisotropy: f32) {
+    let seeder = Seeder::new(info.seed)
+        .mix(noise_seeds::SNOW)
+        .mix(info.frame_num);''', '''fn snow(yiq: &mut YiqView, info: &CommonInfo, intensity: f32, anisotropy: f32) {
+    if intensity >= 0.999 {
+        let seeder = Seeder::new(info.seed)
+            .mix(noise_seeds::SNOW)
+            .mix(info.frame_num);
+        ZipChunks::new([yiq.y], yiq.dimensions.0).par_for_each(|index, [row]| {
+            let mut rng = Xoshiro256PlusPlus::seed_from_u64(seeder.clone().mix(index).finalize());
+            for sample in row.iter_mut() {
+                *sample = rng.random::<f32>();
+            }
+        });
+        return;
+    }
+
+    let seeder = Seeder::new(info.seed)
+        .mix(noise_seeds::SNOW)
+        .mix(info.frame_num);''', "full-frame snow at maximum")
 ntsc = replace_once(ntsc, '''    shift: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
 ) {
