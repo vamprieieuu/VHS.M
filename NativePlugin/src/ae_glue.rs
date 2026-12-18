@@ -128,7 +128,9 @@ impl AdobePluginInstance for Sequence {
                             .map(|c| c.id);
                     }
                 }
-                if let Some(id) = changed { self.touched.insert(id); }
+                if let Some(id) = changed {
+                    if id == 1 { self.touched.clear(); } else { self.touched.insert(id); }
+                }
             }
             ae::Command::SmartRender { extra } => {
                 let callbacks = extra.callbacks();
@@ -424,6 +426,82 @@ fn read_control(params: &ae::Parameters<'_, ParamID>, c: &Control) -> Result<f64
     }
 }
 
+fn control_default(c: &Control) -> f64 {
+    match &c.kind {
+        ControlKind::Toggle { default } | ControlKind::Float { default, .. } | ControlKind::Popup { default, .. } => *default,
+    }
+}
+
+fn preset_control_value(look: &Look, c: &Control) -> f64 {
+    let ratios = vec![Ratio::SQUARE].into_iter().chain(Ratio::PORTRAIT).chain(Ratio::LANDSCAPE).collect::<Vec<_>>();
+    let crop = look.crop.unwrap_or_else(|| Crop::new(Ratio::new(16, 9)));
+    let digital = look.digital.as_ref().map(|d| &d.1);
+    match &c.binding {
+        Binding::CropEnabled => look.crop.is_some() as u8 as f64,
+        Binding::CropRatio => ratios.iter().position(|r| *r == crop.ratio).unwrap_or(7) as f64,
+        Binding::CropX => crop.x,
+        Binding::CropY => crop.y,
+        Binding::CropScale => crop.scale,
+        Binding::DownscaleEnabled => look.downscale_enabled.unwrap_or(true) as u8 as f64,
+        Binding::DownscaleWidth => look.downscale_width.unwrap_or(320) as f64,
+        Binding::DownscaleMethod => DownscaleMethod::ALL.iter().position(|m| Some(*m) == look.downscale_method).unwrap_or(0) as f64,
+        Binding::DigitalEnabled => look.digital.as_ref().map(|d| d.0).unwrap_or(false) as u8 as f64,
+        Binding::DigitalFormat => {
+            let values = digital.cloned().unwrap_or_else(DigitalParam::starting_values);
+            DigitalFormat::matching(&values, look.downscale_width.unwrap_or(320) as usize)
+                .and_then(|f| DigitalFormat::all().iter().position(|x| x.id == f.id))
+                .map(|i| (i + 1) as f64).unwrap_or(0.0)
+        }
+        Binding::Digital(key) => digital.and_then(|d| d.get(key).copied())
+            .or_else(|| DigitalParam::starting_values().get(key).copied()).unwrap_or_else(|| control_default(c)),
+        Binding::NtscEnabled => look.ntsc_enabled.unwrap_or(true) as u8 as f64,
+        Binding::Ntsc(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key))
+            .and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 })))
+            .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 }))))
+            .unwrap_or_else(|| control_default(c)),
+        Binding::GlitchEnabled => look.glitch_enabled as u8 as f64,
+        Binding::Glitch(key) => look.glitch_values.get(key),
+        Binding::ShaderEnabled => look.shader_enabled.unwrap_or(true) as u8 as f64,
+        Binding::ShaderPreset => ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == look.shader_preset.as_deref()).unwrap_or(0) as f64,
+        Binding::Shader(shader, key) => {
+            if look.shader_preset.as_deref().unwrap_or("glow_gauss") == shader {
+                look.shader_params.get(key).copied().map(|v| v as f64).unwrap_or_else(|| control_default(c))
+            } else {
+                control_default(c)
+            }
+        }
+    }
+}
+
+fn set_control_value(
+    params: &mut ae::Parameters<ParamID>,
+    c: &Control,
+    value: f64,
+) -> Result<(), ae::Error> {
+    let mut p = params.get_mut(ParamID(c.id))?;
+    match &c.kind {
+        ControlKind::Toggle { .. } => {
+            let v = value >= 0.5;
+            let mut d = p.as_checkbox_mut()?;
+            d.set_default(v);
+            d.set_value(v);
+        }
+        ControlKind::Float { min, max, .. } => {
+            let v = value.clamp(*min, *max);
+            let mut d = p.as_float_slider_mut()?;
+            d.set_default(v);
+            d.set_value(v);
+        }
+        ControlKind::Popup { values, .. } => {
+            let i = values.iter().position(|v| (*v - value).abs() < 1e-7).unwrap_or(0) as i32 + 1;
+            let mut d = p.as_popup_mut()?;
+            d.set_default(i);
+            d.set_value(i);
+        }
+    }
+    Ok(())
+}
+
 impl AdobePluginGlobal for Plugin {
     fn params_setup(&self, params: &mut ae::Parameters<ParamID>, in_data: ae::InData, _: ae::OutData) -> Result<(), ae::Error> {
         params.set_in_data(in_data.as_ptr());
@@ -453,6 +531,19 @@ impl AdobePluginGlobal for Plugin {
     ) -> Result<(), ae::Error> {
         match command {
             ae::Command::About => out_data.set_return_msg("VHS.M — NTSCRT native processing engine"),
+            ae::Command::UserChangedParam { param_index } if params.index(ParamID(1)) == Some(param_index) => {
+                let selected = (params.get(ParamID(1))?.as_popup()?.value() - 1)
+                    .clamp(0, PRESETS.len() as i32 - 1) as usize;
+                let look = Look::parse(PRESETS[selected].1).map_err(|e| {
+                    eprintln!("VHS.M preset selection: {e:#}");
+                    ae::Error::Generic
+                })?;
+                let set = controls()?;
+                for control in &set.controls {
+                    let value = preset_control_value(&look, control);
+                    set_control_value(params, control, value)?;
+                }
+            }
             ae::Command::SmartPreRender { mut extra } => {
                 let mut req = extra.output_request();
                 req.preserve_rgb_of_zero_alpha = 1;
