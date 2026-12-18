@@ -282,6 +282,11 @@ fn build_controls() -> Result<ControlSet, String> {
             noise_values.insert(key.clone(), value.clone());
         }
     }
+    // Only the ordinary Composite Noise is enabled on a fresh plug-in.
+    noise_values.insert("composite_noise".into(), Value::Bool(true));
+    noise_values.insert("luma_noise".into(), Value::Bool(false));
+    noise_values.insert("chroma_noise".into(), Value::Bool(false));
+    noise_values.insert("chroma_snow".into(), Value::Bool(false));
     let noise_enabled_default = ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"]
         .iter().any(|key| noise_values.get(*key).and_then(Value::as_bool).unwrap_or(false));
     let noise_master_default = [
@@ -821,7 +826,8 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
         let had_ntsc_settings = look.ntsc_settings.is_some();
         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
         settings.entry("luma_noise").or_insert(Value::Bool(false));
-        settings.entry("chroma_snow").or_insert(Value::Bool(true));
+        settings.entry("chroma_noise").or_insert(Value::Bool(false));
+        settings.entry("chroma_snow").or_insert(Value::Bool(false));
         settings.entry("snow_intensity").or_insert(Value::from(0.0));
         if !had_ntsc_settings {
             for key in ["composite_noise_intensity", "luma_noise_intensity",
@@ -1221,7 +1227,8 @@ fn apply_controls(
                     map.insert((*parent).to_string(), Value::Bool(true));
                     for keyframe in &mut look.keys { keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true)); }
                 }
-                if key == "chroma_snow_intensity" {
+                if matches!(key.as_str(), "composite_noise_intensity" | "luma_noise_intensity"
+                    | "chroma_noise_intensity" | "chroma_snow_intensity") {
                     look.noise_enabled = Some(true);
                     look.raw.insert("noise_enabled".into(), Value::Bool(true));
                 }
