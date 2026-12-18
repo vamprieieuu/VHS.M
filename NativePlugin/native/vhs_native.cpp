@@ -66,7 +66,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     }
 }
 
-void vhs_native_engine(void* opaque, std::uint8_t* rgba, int width, int height, int frame) {
+void vhs_native_engine(void* opaque, std::uint8_t* rgba, int width, int height, int frame, const float* values) {
     if (!opaque || !rgba || width < 2 || height < 2) return;
     auto& state = *static_cast<VhsNativeState*>(opaque);
     vhs::ImageView view;
@@ -78,6 +78,16 @@ void vhs_native_engine(void* opaque, std::uint8_t* rgba, int width, int height, 
     view.order = vhs::Order::RGBA;
     vhs::Params params;
     params.threads = 1;
+    if (values) {
+        params.black_lift = values[0]; params.white_ceiling = values[1]; params.knee = values[2];
+        params.saturation = values[3]; params.bias_i = values[4]; params.bias_q = values[5];
+        params.luma_soft_px = values[6]; params.edge_amount = values[7]; params.edge_radius_px = values[8];
+        params.chroma_soft_px = values[9]; params.chroma_shift_px = values[10]; params.chroma_vblur = values[11];
+        params.luma_noise = values[12]; params.chroma_noise = values[13]; params.grain_len_px = values[14];
+        params.scanline_depth = values[15]; params.jitter_px = values[16]; params.track_band = values[17];
+        params.track_amount_px = values[18]; params.dropout_rate = values[19]; params.feedback = values[20];
+        params.mix = values[21];
+    }
     vhs::Engine::process(state.engine, view, view, params, frame);
 }
 
