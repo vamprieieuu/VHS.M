@@ -12,6 +12,19 @@ use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalFormat};
 use ntscrt_engine::{NtscKind, NtscSetting, NtscSettings, HIDDEN_FROM_PANEL};
 use ntscrt_engine::serde_json::{Map, Value};
 
+extern "C" {
+    fn vhs_native_create() -> *mut std::ffi::c_void;
+    fn vhs_native_destroy(state: *mut std::ffi::c_void);
+    fn vhs_native_tracking(
+        state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32,
+        frame: i32, coverage: f32, wave: f32, snow: f32,
+    );
+    fn vhs_native_engine(
+        state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32,
+    );
+}
+
+
 use crate::presets::{
     default_index, glitch_preset_indices, glitch_preset_display_names,
     tape_preset_indices, tape_preset_display_names, PRESETS,
@@ -88,6 +101,16 @@ struct SharedEngine {
 #[derive(Default)]
 struct Sequence {
     engine: Option<SharedEngine>,
+    native_state: usize,
+}
+
+impl Drop for Sequence {
+    fn drop(&mut self) {
+        if self.native_state != 0 {
+            unsafe { vhs_native_destroy(self.native_state as *mut std::ffi::c_void); }
+            self.native_state = 0;
+        }
+    }
 }
 
 impl AdobePluginInstance for Sequence {
@@ -129,7 +152,7 @@ impl AdobePluginInstance for Sequence {
                                 eprintln!("VHS.M: this adapter currently renders the 8-bpc ARGB32 path.");
                                 Err(ae::Error::BadCallbackParameter)
                             } else {
-                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine)
+                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &mut self.native_state)
                             }
                         }
                         (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
@@ -1434,6 +1457,7 @@ fn render(
     input: &ae::Layer,
     mut output: ae::Layer,
     engine_slot: &mut Option<SharedEngine>,
+    native_state: &mut usize,
  ) -> Result<(), ae::Error> {
     let set = controls()?;
     let selected = selected_look_key(params)?;
@@ -1472,6 +1496,26 @@ fn render(
     let mut result = shared.engine.render_export(&settings, (w as u32, h as u32), None)
         .map_err(|e| { eprintln!("VHS.M render: {e:#}"); ae::Error::Generic })?;
     apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
+
+    if let Some(native) = look.raw.get("native_tracking").and_then(Value::as_object) {
+        if native.get("enabled").and_then(Value::as_bool).unwrap_or(false) {
+            if *native_state == 0 {
+                let created = unsafe { vhs_native_create() };
+                if created.is_null() { return Err(ae::Error::Generic); }
+                *native_state = created as usize;
+            }
+            let coverage = native.get("height").and_then(Value::as_f64).unwrap_or(44.0) as f32 / 100.0;
+            let wave = native.get("wave").and_then(Value::as_f64).unwrap_or(50.0) as f32 / 100.0;
+            let snow = native.get("snow").and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+            unsafe {
+                vhs_native_tracking(
+                    *native_state as *mut std::ffi::c_void,
+                    result.rgba.as_mut_ptr(), result.width as i32, result.height as i32,
+                    frame.clamp(0, i32::MAX as i64) as i32, coverage, wave, snow,
+                );
+            }
+        }
+    }
     shared.active_look = Some(selected);
     shared.last_frame = Some(frame);
     from_rgba8(&result.rgba, &mut output);
