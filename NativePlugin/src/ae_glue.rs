@@ -707,9 +707,9 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     if look.ntsc_enabled.unwrap_or(true) {
         let defaults = ntscrt_engine::ntsc_default_values();
         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-        settings.entry("luma_noise".into()).or_insert(Value::Bool(false));
-        settings.entry("chroma_snow".into()).or_insert(Value::Bool(true));
-        settings.entry("snow_intensity".into()).or_insert(Value::from(0.0));
+        settings.entry("luma_noise").or_insert(Value::Bool(false));
+        settings.entry("chroma_snow").or_insert(Value::Bool(true));
+        settings.entry("snow_intensity").or_insert(Value::from(0.0));
         // One visible Noise Intensity means all four families start from the
         // same value for every selected preset, not four hidden per-type levels.
         let shared = [
