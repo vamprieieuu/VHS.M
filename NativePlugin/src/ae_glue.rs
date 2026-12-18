@@ -45,7 +45,6 @@ enum Binding {
     NoiseEnabled,
     NoiseBlendIn(String),
     NoiseSnowIntensity,
-    NativeTrackingEnabled,
     NativeTrackingHeight,
     NativeTrackingWave,
     NativeTrackingSnow,
@@ -434,8 +433,6 @@ fn build_controls() -> Result<ControlSet, String> {
         }
     }
 
-    push_control(&mut groups, &mut all, &mut id, 6, "Additional Tracking Noise", Binding::NativeTrackingEnabled,
-        ControlKind::Toggle { default: 0.0 });
     push_control(&mut groups, &mut all, &mut id, 6, "DSP Height / Coverage", Binding::NativeTrackingHeight,
         ControlKind::Float { min: 0.0, max: 100.0, default: 44.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 6, "DSP Wave Intensity", Binding::NativeTrackingWave,
@@ -778,7 +775,9 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             .map_err(|e| { eprintln!("VHS.M tape preset: {e:#}"); ae::Error::Generic })?
     } else { None };
 
-    let glitch = if glitch_choice >= 2 {
+    let tracking_dsp_choice = glitch_preset_indices().len() as i32 + 2;
+    let is_tracking_dsp_preset = glitch_choice == tracking_dsp_choice;
+    let glitch = if glitch_choice >= 2 && !is_tracking_dsp_preset {
         glitch_preset_indices().get((glitch_choice - 2) as usize)
             .and_then(|index| PRESETS.get(*index))
             .map(|(_, json)| Look::parse(json))
@@ -860,6 +859,15 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             look.raw.insert("glitch".into(), section.clone());
         }
     }
+    if is_tracking_dsp_preset {
+        let mut native = Map::new();
+        native.insert("enabled".into(), Value::Bool(true));
+        native.insert("height".into(), Value::from(44.0));
+        native.insert("wave".into(), Value::from(50.0));
+        native.insert("snow".into(), Value::from(0.0));
+        native.insert("direction".into(), Value::from(0));
+        look.raw.insert("native_tracking".into(), Value::Object(native));
+    }
     // Presets that carry a non-zero VCR head-switch amount also expose the
     // original ntsc-rs head-switching processor, so Height/Shift/X/Y controls
     // operate on a real enabled effect instead of an inactive hidden path.
@@ -928,8 +936,6 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         }
         Binding::NoiseBlendIn(key) => look.raw.get("noise_blend_in").and_then(Value::as_object)
             .and_then(|m| m.get(key)).and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
-        Binding::NativeTrackingEnabled => look.raw.get("native_tracking").and_then(Value::as_object)
-            .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
         Binding::NativeTrackingHeight => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(44.0),
         Binding::NativeTrackingWave => look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1051,6 +1057,7 @@ impl AdobePluginGlobal for Plugin {
         tape_options.push("VHS Engine — RF Direct Capture".to_string());
         let mut glitch_options = vec!["None".to_string()];
         glitch_options.extend(glitch_preset_display_names());
+        glitch_options.push("Tracking Noise — Top Down DSP".to_string());
         let tape_refs = tape_options.iter().map(String::as_str).collect::<Vec<_>>();
         let glitch_refs = glitch_options.iter().map(String::as_str).collect::<Vec<_>>();
         let tape_default = tape_indices.iter().position(|index| *index == set.preset_default)
@@ -1232,11 +1239,10 @@ fn apply_controls(
                 values.insert(key.clone(), Value::from(value));
                 look.raw.insert("vhs_engine_params".into(), Value::Object(values));
             }
-            Binding::NativeTrackingEnabled | Binding::NativeTrackingHeight
-            | Binding::NativeTrackingWave | Binding::NativeTrackingSnow | Binding::NativeTrackingDirection => {
+            Binding::NativeTrackingHeight | Binding::NativeTrackingWave
+            | Binding::NativeTrackingSnow | Binding::NativeTrackingDirection => {
                 let mut native: Map<String, Value> = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
                 let (key, stored) = match &c.binding {
-                    Binding::NativeTrackingEnabled => ("enabled", Value::Bool(value >= 0.5)),
                     Binding::NativeTrackingHeight => ("height", Value::from(value.clamp(0.0, 100.0))),
                     Binding::NativeTrackingWave => ("wave", Value::from(value.clamp(0.0, 100.0))),
                     Binding::NativeTrackingSnow => ("snow", Value::from(value.clamp(0.0, 100.0))),
