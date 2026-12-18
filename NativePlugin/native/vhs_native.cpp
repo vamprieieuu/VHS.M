@@ -22,7 +22,7 @@ void vhs_native_destroy(void* opaque) {
 }
 
 void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height,
-                         int frame, float coverage, float wave, float snow) {
+                         int frame, float coverage, float wave, float snow, int direction) {
     if (!opaque || !rgba || width < 2 || height < 2) return;
     auto& state = *static_cast<VhsNativeState*>(opaque);
     const std::size_t count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
@@ -34,16 +34,32 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         argb[i * 4 + 3] = rgba[i * 4 + 2];
     }
 
+    direction = std::clamp(direction, 0, 3);
+    const int ow = direction >= 2 ? height : width;
+    const int oh = direction >= 2 ? width : height;
+    std::vector<std::uint8_t> oriented(count * 4);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            int ox = x, oy = y;
+            if (direction == 1) { oy = height - 1 - y; }
+            else if (direction == 2) { ox = height - 1 - y; oy = x; }
+            else if (direction == 3) { ox = y; oy = width - 1 - x; }
+            const std::size_t from = (static_cast<std::size_t>(y) * width + x) * 4;
+            const std::size_t to = (static_cast<std::size_t>(oy) * ow + ox) * 4;
+            std::copy_n(argb.data() + from, 4, oriented.data() + to);
+        }
+    }
+
     vhs_tracking_dsp::ImageView view;
-    view.data = argb.data();
-    view.width = width;
-    view.height = height;
-    view.row_bytes = static_cast<std::ptrdiff_t>(width) * 4;
+    view.data = oriented.data();
+    view.width = ow;
+    view.height = oh;
+    view.row_bytes = static_cast<std::ptrdiff_t>(ow) * 4;
     view.format = vhs_tracking_dsp::PixelFormat::U8_ARGB;
 
     vhs_tracking_dsp::TrackingParams params;
     params.band_top_y = 0.0f;
-    params.band_bottom_y = std::clamp(coverage, 0.05f, 0.98f);
+    params.band_bottom_y = std::clamp(coverage, 0.10f, 0.98f);
     params.band_feather = 0.045f;
     params.tracking_chaos = std::clamp(wave, 0.0f, 1.0f);
     params.max_row_shear_px = 64.0f + 192.0f * std::clamp(wave, 0.0f, 1.0f);
@@ -58,6 +74,20 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     osd.enabled = false;
     vhs_tracking_dsp::render_tracking_noise_frame(view, view, state.tracking, params, osd, frame);
 
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            int ox = x, oy = y;
+            if (direction == 1) { oy = height - 1 - y; }
+            else if (direction == 2) { ox = height - 1 - y; oy = x; }
+            else if (direction == 3) { ox = y; oy = width - 1 - x; }
+            const std::size_t from = (static_cast<std::size_t>(oy) * ow + ox) * 4;
+            const std::size_t to = (static_cast<std::size_t>(y) * width + x) * 4;
+            argb[to + 0] = oriented[from + 0];
+            argb[to + 1] = oriented[from + 1];
+            argb[to + 2] = oriented[from + 2];
+            argb[to + 3] = oriented[from + 3];
+        }
+    }
     for (std::size_t i = 0; i < count; ++i) {
         rgba[i * 4 + 0] = argb[i * 4 + 1];
         rgba[i * 4 + 1] = argb[i * 4 + 2];
