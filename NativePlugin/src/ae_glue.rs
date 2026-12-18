@@ -278,6 +278,9 @@ fn build_controls() -> Result<ControlSet, String> {
             NtscKind::Boolean | NtscKind::Group { .. } => ControlKind::Toggle { default },
             NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 100.0, default: default * 100.0, step: 1.0 },
             NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
+            NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => ControlKind::Float {
+                min: *min as f64 * 100.0, max: *max as f64 * 100.0, default: default * 100.0, step: 1.0
+            },
             NtscKind::Float { min, max, .. } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 0.01 },
             NtscKind::Enumeration { options } => ControlKind::Popup {
                 options: options.iter().map(|o| o.0.clone()).collect(),
@@ -288,7 +291,9 @@ fn build_controls() -> Result<ControlSet, String> {
         };
         let noise_setting = setting.name.contains("noise") || setting.name.contains("snow") || setting.name == "hum";
         let target_group = if noise_setting { 3 } else { 2 };
-        let binding = if matches!(setting.kind, NtscKind::Percentage { .. }) {
+        let percent_control = matches!(setting.kind, NtscKind::Percentage { .. })
+            || matches!(setting.kind, NtscKind::Float { min, max, .. } if min >= -1.0 && max <= 1.0);
+        let binding = if percent_control {
             Binding::NtscPercent(setting.name)
         } else {
             Binding::Ntsc(setting.name)
@@ -315,14 +320,14 @@ fn build_controls() -> Result<ControlSet, String> {
 
     push_control(&mut groups, &mut all, &mut id, 7, "Enable CRT display", Binding::ShaderEnabled,
         ControlKind::Toggle { default: base.shader_enabled.unwrap_or(true) as u8 as f64 });
-    let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| s.1.trim_start_matches("CRT ").to_string()).collect::<Vec<_>>();
+    let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| shader_display_name(s.0, s.1)).collect::<Vec<_>>();
     let shader_values = (0..shader_names.len()).map(|i| i as f64).collect::<Vec<_>>();
     let shader_default = ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == base.shader_preset.as_deref()).unwrap_or(0) as f64;
     push_control(&mut groups, &mut all, &mut id, 7, "CRT shader", Binding::ShaderPreset,
         ControlKind::Popup { options: shader_names, values: shader_values, default: shader_default });
 
     for (shader_index, (shader_id, shader_label, relative)) in ntscrt_engine::CRT_SHADERS.iter().enumerate() {
-        groups.push(ControlGroup { name: shader_label.trim_start_matches("CRT ").to_string(), controls: Vec::new() });
+        groups.push(ControlGroup { name: shader_display_name(shader_id, shader_label), controls: Vec::new() });
         let shader_group = 8 + shader_index;
         let preset_path = shaders.join(*relative);
         for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
@@ -335,12 +340,58 @@ fn build_controls() -> Result<ControlSet, String> {
                 min: p.minimum as f64, max: p.maximum as f64,
                 default, step: if p.step > 0.0 { p.step as f64 } else { 0.01 },
             };
-            let label = p.name.replace('_', " ");
+            let label = shader_parameter_label(&p.name);
             push_control(&mut groups, &mut all, &mut id, shader_group, label, Binding::Shader((*shader_id).into(), p.name), kind);
         }
     }
 
     Ok(ControlSet { preset_default, groups, controls: all })
+}
+
+fn shader_display_name(id: &str, original: &str) -> String {
+    match id {
+        "aperture" => "Aperture".into(),
+        "easymode" => "Easy CRT".into(),
+        "glow_gauss" => "Soft Glow".into(),
+        "glow_lanczos" => "Sharp Glow".into(),
+        "hyllian" => "Hyllian".into(),
+        "royale" => "Royale".into(),
+        "sim" => "CRT Simulation".into(),
+        _ => original.trim_start_matches("CRT ").to_string(),
+    }
+}
+
+fn shader_parameter_label(name: &str) -> String {
+    match name {
+        "cornersize" => return "Corner Size".into(),
+        "cornersmooth" => return "Corner Smoothness".into(),
+        "maskDark" => return "Mask Darkness".into(),
+        "maskLight" => return "Mask Brightness".into(),
+        "shadowMask" => return "Shadow Mask".into(),
+        "noise_amt" => return "Noise Amount".into(),
+        "warpX" => return "Horizontal Warp".into(),
+        "warpY" => return "Vertical Warp".into(),
+        _ => {}
+    }
+    let mut words = Vec::<String>::new();
+    let mut word = String::new();
+    let chars: Vec<char> = name.chars().collect();
+    for (i, ch) in chars.iter().copied().enumerate() {
+        if ch == '_' || ch == '-' || ch == ' ' {
+            if !word.is_empty() { words.push(std::mem::take(&mut word)); }
+            continue;
+        }
+        if ch.is_ascii_uppercase() && !word.is_empty()
+            && chars.get(i.wrapping_sub(1)).is_some_and(|p| p.is_ascii_lowercase()) {
+            words.push(std::mem::take(&mut word));
+        }
+        word.push(ch.to_ascii_lowercase());
+    }
+    if !word.is_empty() { words.push(word); }
+    words.into_iter().map(|w| {
+        let mut chars = w.chars();
+        chars.next().map(|c| c.to_ascii_uppercase().to_string() + chars.as_str()).unwrap_or_default()
+    }).collect::<Vec<_>>().join(" ")
 }
 
 fn glitch_control_kind(kind: GlitchKind, default: f64) -> ControlKind {
