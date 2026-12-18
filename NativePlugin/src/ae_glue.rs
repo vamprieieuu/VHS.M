@@ -373,15 +373,15 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
     let label = short_label(&c.label);
     match &c.kind {
         ControlKind::Toggle { default } => {
-            params.add(id, &label, ae::CheckBoxDef::setup(|d| {
+            params.add_with_flags(id, &label, ae::CheckBoxDef::setup(|d| {
                 d.set_default(*default >= 0.5);
                 d.set_label("Enable");
                 d.set_value(d.default());
-            }))?;
+            }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
         }
         ControlKind::Float { min, max, default, step } => {
             let precision = if *step >= 1.0 { ae::Precision::Integer } else if *step >= 0.1 { ae::Precision::Tenths } else if *step >= 0.01 { ae::Precision::Hundredths } else { ae::Precision::Thousandths };
-            params.add(id, &label, ae::FloatSliderDef::setup(|d| {
+            params.add_with_flags(id, &label, ae::FloatSliderDef::setup(|d| {
                 d.set_valid_min(*min as f32);
                 d.set_valid_max(*max as f32);
                 d.set_slider_min(*min as f32);
@@ -389,17 +389,17 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
                 d.set_default(*default);
                 d.set_precision(precision);
                 d.set_value(d.default());
-            }))?;
+            }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
         }
         ControlKind::Popup { options, values, default } => {
             let choices = options.iter().map(|s| short_label(s)).collect::<Vec<_>>();
             let refs = choices.iter().map(String::as_str).collect::<Vec<_>>();
             let index = values.iter().position(|v| (*v - *default).abs() < 1e-7).unwrap_or(0) as i32 + 1;
-            params.add(id, &label, ae::PopupDef::setup(|d| {
+            params.add_with_flags(id, &label, ae::PopupDef::setup(|d| {
                 d.set_options(&refs);
                 d.set_default(index);
                 d.set_value(d.default());
-            }))?;
+            }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
         }
     }
     Ok(())
@@ -421,11 +421,11 @@ impl AdobePluginGlobal for Plugin {
     fn params_setup(&self, params: &mut ae::Parameters<ParamID>, in_data: ae::InData, _: ae::OutData) -> Result<(), ae::Error> {
         params.set_in_data(in_data.as_ptr());
         let set = controls()?;
-        params.add(ParamID(1), "NTSCRT Preset", ae::PopupDef::setup(|d| {
+        params.add_with_flags(ParamID(1), "NTSCRT Preset", ae::PopupDef::setup(|d| {
             d.set_options(PRESET_NAMES);
             d.set_default(set.preset_default as i32 + 1);
             d.set_value(d.default());
-        }))?;
+        }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
         for (i, group) in set.groups.iter().enumerate() {
             let start = ParamID(60_000 + (i as u16) * 2);
             let end = ParamID(60_001 + (i as u16) * 2);
