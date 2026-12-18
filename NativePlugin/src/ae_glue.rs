@@ -424,9 +424,9 @@ fn build_controls() -> Result<ControlSet, String> {
 
     push_control(&mut groups, &mut all, &mut id, 3, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
-            options: vec!["Off".into(), "Downward Tracking Sweep".into(), "Upward Tape Drift".into(),
+            options: vec!["Off".into(), "Downward Tracking Sweep".into(),
                 "Wide RF Head Drift".into(), "Tape Edge Flutter".into()],
-            values: vec![0.0, 1.0, 2.0, 3.0, 4.0],
+            values: vec![0.0, 1.0, 2.0, 3.0],
             default: 0.0,
         });
     push_control(&mut groups, &mut all, &mut id, 3, "DSP Height / Coverage", Binding::NativeTrackingHeight,
@@ -1199,7 +1199,7 @@ fn apply_controls(
                 let mut native: Map<String, Value> = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
                 match &c.binding {
                     Binding::NativeTrackingPreset => {
-                        let mode = value.round().clamp(0.0, 4.0);
+                        let mode = value.round().clamp(0.0, 3.0);
                         native.insert("mode".into(), Value::from(mode));
                         native.insert("enabled".into(), Value::Bool(mode > 0.0));
                     }
@@ -1560,7 +1560,7 @@ fn render(
     let tracking = look.raw.get("native_tracking").and_then(Value::as_object);
     let tracking_mode = tracking.and_then(|m| m.get("mode")).and_then(Value::as_f64)
         .unwrap_or_else(|| if tracking.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 })
-        .round().clamp(0.0, 4.0) as i32;
+        .round().clamp(0.0, 3.0) as i32;
     let tracking_enabled = tracking_mode > 0;
     if tracking_enabled && blend_in {
         if *native_state == 0 {
@@ -1708,7 +1708,7 @@ mod native_dsp_tests {
     fn tracking_noise_profiles_and_stretch_run_through_the_supplied_dsp() {
         let width = 128usize;
         let height = 96usize;
-        for mode in 1..=4 {
+        for mode in 1..=3 {
             let mut pixels = test_frame(width, height);
             let original = pixels.clone();
             let state = unsafe { vhs_native_create() };
