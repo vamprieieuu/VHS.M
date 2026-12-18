@@ -505,13 +505,16 @@ remove per-family blend controls
 
 fn ntsc_setting_label(name: &str, original: &str) -> String {
     match name {
-        "composite_noise" => "Composite noise".into(),
+        "composite_noise" => "Noise".into(),
+        "composite_noise_intensity" => "Noise intensity".into(),
         "luma_noise" => "Black & white noise".into(),
+        "luma_noise_intensity" => "Black & white intensity".into(),
         "chroma_noise" => "Color noise".into(),
+        "chroma_noise_intensity" => "Color intensity".into(),
         "snow_intensity" => "Snow intensity".into(),
         "snow_anisotropy" => "Snow clustering".into(),
         "chroma_snow" => "Chroma color static".into(),
-        "chroma_snow_intensity" => "Intensity".into(),
+        "chroma_snow_intensity" => "Chroma static intensity".into(),
         "head_switching_height" => "Height / Coverage (lines)".into(),
         "head_switching_offset" => "Offset from bottom (lines)".into(),
         "head_switching_horizontal_shift" => "Wave / shift strength".into(),
@@ -1056,7 +1059,7 @@ impl AdobePluginGlobal for Plugin {
                         if matches!(&control.binding,
                             Binding::NativeTrackingPreset | Binding::NativeTrackingHeight
                             | Binding::NativeTrackingWave | Binding::NativeTrackingSnow
-                            | Binding::NativeTrackingDirection) {
+                            | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection) {
                             continue;
                         }
                         let value = preset_control_value(&look, control);
@@ -1441,29 +1444,6 @@ fn apply_post_noise_overlay(
     let source = look.ntsc_settings.as_ref();
 
     let mut has_post_noise = false;
-    if look.noise_enabled != Some(false) {
-        for (blend_key, setting_key) in [
-            ("composite_noise", "composite_noise"),
-            ("black_white_noise", "luma_noise"),
-            ("color_noise", "chroma_noise"),
-            ("chroma_static", "chroma_snow"),
-        ] {
-            if blend.and_then(|m| m.get(blend_key)).and_then(Value::as_bool) == Some(false) {
-                let enabled = source.and_then(|m| m.get(setting_key)).and_then(Value::as_bool)
-                    .or_else(|| match setting_key {
-                        "luma_noise" => Some(false),
-                        "chroma_snow" => Some(true),
-                        _ => defaults.get(setting_key).and_then(Value::as_bool),
-                    })
-                    .unwrap_or(false);
-                if enabled {
-                    with_noise.insert(setting_key.into(), Value::Bool(true));
-                    without_noise.insert(setting_key.into(), Value::Bool(false));
-                    has_post_noise = true;
-                }
-            }
-        }
-    }
 
     let blend_in = blend.and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     if !blend_in && look.noise_enabled != Some(false) {
