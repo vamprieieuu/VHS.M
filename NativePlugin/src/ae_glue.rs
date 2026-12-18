@@ -284,13 +284,8 @@ fn build_controls() -> Result<ControlSet, String> {
             noise_values.insert(key.clone(), value.clone());
         }
     }
-    // Only the ordinary Composite Noise is enabled on a fresh plug-in.
-    noise_values.insert("composite_noise".into(), Value::Bool(true));
-    noise_values.insert("luma_noise".into(), Value::Bool(false));
-    noise_values.insert("chroma_noise".into(), Value::Bool(false));
-    noise_values.insert("chroma_snow".into(), Value::Bool(false));
-    noise_values.insert("snow_intensity".into(), Value::from(0.0));
-    noise_values.insert("chroma_snow_intensity".into(), Value::from(0.0));
+    // The selected tape preset owns these values. The plugin-only false
+    // defaults above apply only when a preset omits a child switch.
     let noise_enabled_default = ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"]
         .iter().any(|key| noise_values.get(*key).and_then(Value::as_bool).unwrap_or(false));
     let snow_default = noise_values.get("snow_intensity")
@@ -358,18 +353,16 @@ fn build_controls() -> Result<ControlSet, String> {
     // same state the renderer actually uses, rather than appearing disabled.
     let mut ntsc_values = ntscrt_engine::ntsc_default_values();
     ntsc_values.insert("luma_noise".into(), Value::Bool(false));
-    ntsc_values.insert("chroma_snow".into(), Value::Bool(true));
+    ntsc_values.insert("chroma_noise".into(), Value::Bool(false));
+    ntsc_values.insert("chroma_snow".into(), Value::Bool(false));
+    ntsc_values.insert("snow_intensity".into(), Value::from(0.0));
+    ntsc_values.insert("chroma_snow_intensity".into(), Value::from(0.0));
     if let Some(saved) = &base.ntsc_settings {
         for (key, value) in saved {
             ntsc_values.insert(key.clone(), value.clone());
         }
     }
-    ntsc_values.insert("composite_noise".into(), Value::Bool(true));
-    ntsc_values.insert("luma_noise".into(), Value::Bool(false));
-    ntsc_values.insert("chroma_noise".into(), Value::Bool(false));
-    ntsc_values.insert("chroma_snow".into(), Value::Bool(false));
-    ntsc_values.insert("snow_intensity".into(), Value::from(0.0));
-    ntsc_values.insert("chroma_snow_intensity".into(), Value::from(0.0));
+    // Do not overwrite values from the selected preset here.
     let mut flat = Vec::new();
     flatten_ntsc(&ntscrt_engine::ntsc_settings(), &mut flat);
     for setting in flat {
@@ -454,7 +447,8 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 6, p.label, Binding::Glitch(p.id.into()), kind);
+        let label = if p.id == "tape_wear" { "Tape Wear" } else { p.label };
+        push_control(&mut groups, &mut all, &mut id, 6, label, Binding::Glitch(p.id.into()), kind);
     }
     push_control(&mut groups, &mut all, &mut id, 6, "Wrinkle Distortion", Binding::TapeWrinkleEnabled,
         ControlKind::Toggle { default: 0.0 });
