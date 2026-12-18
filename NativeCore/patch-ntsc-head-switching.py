@@ -81,6 +81,26 @@ std = replace_once(std, horizontal, horizontal + '''
                         },''', "X/Y descriptors")
 std_path.write_text(std, encoding="utf-8", newline="\n")
 
+easy_path = Path("Vendor/ntsc-rs/crates/ntscrs/src/settings/easy.rs")
+easy = easy_path.read_text(encoding="utf-8")
+easy = replace_once(easy,
+'''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
+                    mid_line: SettingsBlock {''',
+'''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
+                    position_x: 0.0,
+                    position_y: 1.0,
+                    mid_line: SettingsBlock {''', "easy preset initializer")
+easy_path.write_text(easy, encoding="utf-8", newline="\\n")
+
+standard = replace_once(standard,
+'''                horiz_shift: 6.0,
+                mid_line: SettingsBlock {''',
+'''                horiz_shift: 6.0,
+                position_x: 0.0,
+                position_y: 1.0,
+                mid_line: SettingsBlock {''', "legacy preset initializer")
+std_path.write_text(standard, encoding="utf-8", newline="\\n")
+
 ntsc = ntsc_path.read_text(encoding="utf-8")
 ntsc = replace_once(ntsc, '''    shift: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
