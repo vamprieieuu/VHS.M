@@ -62,7 +62,8 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.band_bottom_y = std::clamp(coverage, 0.10f, 0.98f);
     params.band_feather = 0.045f;
     params.tracking_chaos = std::clamp(wave, 0.0f, 1.0f);
-    params.max_row_shear_px = 64.0f + 192.0f * std::clamp(wave, 0.0f, 1.0f);
+    params.max_row_shear_px = 256.0f * std::clamp(wave, 0.0f, 1.0f);
+    params.head_switch_skew_px = 64.0f * std::clamp(wave, 0.0f, 1.0f);
     params.spark_density = 0.18f + 0.62f * std::clamp(wave, 0.0f, 1.0f);
     params.grain_bed = std::clamp(snow, 0.0f, 1.0f);
     params.luma_noise = 0.30f * std::clamp(snow, 0.0f, 1.0f);
