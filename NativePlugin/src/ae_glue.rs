@@ -1164,6 +1164,12 @@ fn apply_controls(
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 let stored = Value::from(value >= 0.5);
                 map.insert(key.clone(), stored.clone());
+                if key == "head_switching" && value >= 0.5 {
+                    let height = map.get("head_switching_height").and_then(Value::as_f64).unwrap_or(0.0);
+                    if height <= 8.0 {
+                        map.insert("head_switching_height".into(), Value::from(32));
+                    }
+                }
                 for parent in ntsc_parent_toggles(key) {
                     map.insert((*parent).to_string(), Value::Bool(true));
                     for keyframe in &mut look.keys {
