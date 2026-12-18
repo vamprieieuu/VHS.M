@@ -395,6 +395,8 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
             }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
         }
     }
+    p.set_change_flag(ae::ChangeFlag::CHANGED_VALUE);
+    p.update_param_ui()?;
     Ok(())
 }
 
