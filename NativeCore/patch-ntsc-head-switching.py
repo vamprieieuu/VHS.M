@@ -92,14 +92,14 @@ easy = replace_once(easy,
                     mid_line: SettingsBlock {''', "easy preset initializer")
 easy_path.write_text(easy, encoding="utf-8")
 
-standard = replace_once(standard,
+std = replace_once(std,
 '''                horiz_shift: 6.0,
                 mid_line: SettingsBlock {''',
 '''                horiz_shift: 6.0,
                 position_x: 0.0,
                 position_y: 1.0,
                 mid_line: SettingsBlock {''', "legacy preset initializer")
-std_path.write_text(standard, encoding="utf-8")
+std_path.write_text(std, encoding="utf-8")
 
 ntsc = ntsc_path.read_text(encoding="utf-8")
 ntsc = replace_once(ntsc, '''    shift: f32,
