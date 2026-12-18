@@ -44,6 +44,7 @@ enum Binding {
     Ntsc(String),
     NtscToggle(String),
     NtscPercent(String),
+    NtscWidePercent(String),
     GlitchEnabled,
     Glitch(String),
     ShaderEnabled,
@@ -226,6 +227,10 @@ fn build_controls() -> Result<ControlSet, String> {
     // parameters are gathered in the one CRT section below.
     let mut groups = vec![
         ControlGroup { name: "Noise".into(), controls: Vec::new() },
+        ControlGroup { name: "Black & White Noise".into(), controls: Vec::new() },
+        ControlGroup { name: "Color Noise".into(), controls: Vec::new() },
+        ControlGroup { name: "Chroma Color Static".into(), controls: Vec::new() },
+        ControlGroup { name: "Snow".into(), controls: Vec::new() },
         ControlGroup { name: "Head Switching".into(), controls: Vec::new() },
         ControlGroup { name: "Tracking Error".into(), controls: Vec::new() },
         ControlGroup { name: "Downscale".into(), controls: Vec::new() },
@@ -253,36 +258,35 @@ fn build_controls() -> Result<ControlSet, String> {
         .iter().any(|key| noise_values.get(*key).and_then(Value::as_bool).unwrap_or(false));
     let noise_master_default = [
         "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
-        "chroma_snow_intensity",
     ].iter().filter_map(|key| noise_values.get(*key).and_then(Value::as_f64))
-      .fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100.0;
+      .fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100_000.0;
     let noise_master_default = noise_master_default.round();
     let snow_default = noise_values.get("snow_intensity")
-        .and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0) * 100.0;
+        .and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0) * 100_000.0;
     push_control(&mut groups, &mut all, &mut id, 0, "Enable Noise", Binding::NoiseEnabled,
         ControlKind::Toggle { default: noise_enabled_default as u8 as f64 });
     push_control(&mut groups, &mut all, &mut id, 0, "Noise intensity",
         Binding::NoiseMasterIntensity,
-        ControlKind::Float { min: 0.0, max: 100.0, default: noise_master_default, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 0, "Snow intensity",
+        ControlKind::Float { min: 0.0, max: 100_000.0, default: noise_master_default, step: 100.0 });
+    push_control(&mut groups, &mut all, &mut id, 8, "Snow intensity",
         Binding::NoiseSnowIntensity,
-        ControlKind::Float { min: 0.0, max: 100.0, default: snow_default, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 0, "Snow — Blend In",
+        ControlKind::Float { min: 0.0, max: 100_000.0, default: snow_default, step: 100.0 });
+    push_control(&mut groups, &mut all, &mut id, 8, "Snow — Blend In",
         Binding::NoiseBlendIn("snow".into()), ControlKind::Toggle { default: 1.0 });
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
-    push_control(&mut groups, &mut all, &mut id, 3, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
-    push_control(&mut groups, &mut all, &mut id, 3, "Output width (px)", Binding::DownscaleWidth,
+    push_control(&mut groups, &mut all, &mut id, 7, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 7, "Output width (px)", Binding::DownscaleWidth,
         ControlKind::Float { min: 16.0, max: 4096.0, default: base.downscale_width.unwrap_or(320) as f64, step: 1.0 });
     let methods = DownscaleMethod::ALL.iter().map(|m| m.display_name().to_string()).collect::<Vec<_>>();
     let method_values = DownscaleMethod::ALL.iter().enumerate().map(|(i, _)| i as f64).collect::<Vec<_>>();
     let method_default = DownscaleMethod::ALL.iter().position(|m| Some(*m) == base.downscale_method).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 3, "Resampling filter", Binding::DownscaleMethod,
+    push_control(&mut groups, &mut all, &mut id, 7, "Resampling filter", Binding::DownscaleMethod,
         ControlKind::Popup { options: methods, values: method_values, default: method_default });
 
     let digital_values = base.digital.as_ref().map(|d| d.1.clone()).unwrap_or_else(DigitalParam::starting_values);
     let digital_enabled = base.digital.as_ref().map(|d| d.0).unwrap_or(false);
-    push_control(&mut groups, &mut all, &mut id, 4, "Enable digital video", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 8, "Enable digital video", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
     let width = base.downscale_width.unwrap_or(320) as usize;
     let matched = DigitalFormat::matching(&digital_values, width);
     let mut format_options = vec!["Custom".to_string()];
@@ -292,7 +296,7 @@ fn build_controls() -> Result<ControlSet, String> {
         format_values.push((i + 1) as f64);
     }
     let format_default = matched.map(|f| DigitalFormat::all().iter().position(|x| x.id == f.id).unwrap_or(0) + 1).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 4, "Camera format", Binding::DigitalFormat,
+    push_control(&mut groups, &mut all, &mut id, 8, "Camera format", Binding::DigitalFormat,
         ControlKind::Popup { options: format_options, values: format_values, default: format_default });
     for p in DigitalParam::all() {
         let default = digital_values.get(p.id).copied().unwrap_or(p.default_value);
@@ -314,10 +318,10 @@ fn build_controls() -> Result<ControlSet, String> {
             },
         };
         let binding = if percent { Binding::DigitalPercent(p.id.to_string()) } else { Binding::Digital(p.id.to_string()) };
-        push_control(&mut groups, &mut all, &mut id, 4, p.label, binding, kind);
+        push_control(&mut groups, &mut all, &mut id, 8, p.label, binding, kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 5, "Enable signal processing", Binding::NtscEnabled,
+    push_control(&mut groups, &mut all, &mut id, 9, "Enable signal processing", Binding::NtscEnabled,
         ControlKind::Toggle { default: base.ntsc_enabled.unwrap_or(true) as u8 as f64 });
     // Preset files may store only the settings they override. Fill the rest
     // from ntsc-rs defaults so group switches and noise controls start in the
@@ -337,6 +341,8 @@ fn build_controls() -> Result<ControlSet, String> {
         let default = value.as_f64().or_else(|| value.as_bool().map(|b| if b { 1.0 } else { 0.0 })).unwrap_or(0.0);
         let kind = match &setting.kind {
             NtscKind::Boolean | NtscKind::Group { .. } => ControlKind::Toggle { default },
+            NtscKind::Percentage { .. } if setting.name == "chroma_snow_intensity" =>
+                ControlKind::Float { min: 0.0, max: 100_000.0, default: default * 100_000.0, step: 100.0 },
             NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 100.0, default: default * 100.0, step: 1.0 },
             NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
             NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => ControlKind::Float {
@@ -351,14 +357,21 @@ fn build_controls() -> Result<ControlSet, String> {
             NtscKind::Section { .. } => continue,
         };
         let noise_setting = setting.name.contains("noise") || setting.name.contains("snow") || setting.name == "hum";
-        let target_group = if setting.name.starts_with("head_switching") {
-            1
-        } else if setting.name.starts_with("tracking_noise") {
-            2
-        } else if noise_setting {
-            0
-        } else {
-            5
+        let target_group = match setting.name.as_str() {
+            "head_switching" | "head_switching_height" | "head_switching_offset"
+            | "head_switching_horizontal_shift" | "head_switching_position_y"
+            | "head_switching_start_mid_line" | "head_switching_mid_line_position"
+            | "head_switching_mid_line_jitter" => 5,
+            "tracking_noise" | "tracking_noise_height" | "tracking_noise_wave_intensity"
+            | "tracking_noise_snow_intensity" | "tracking_noise_snow_anisotropy"
+            | "tracking_noise_noise_intensity" => 6,
+            "composite_noise" => 0,
+            "luma_noise" => 1,
+            "chroma_noise" => 2,
+            "chroma_snow" | "chroma_snow_intensity" => 3,
+            "snow_intensity" | "snow_anisotropy" => 4,
+            _ if noise_setting => 0,
+            _ => 9,
         };
         let label = ntsc_setting_label(&setting.name, &setting.label);
         let blend_key = match setting.name.as_str() {
@@ -368,47 +381,51 @@ fn build_controls() -> Result<ControlSet, String> {
             "chroma_snow" => Some(("chroma_static", "Chroma Color Static")),
             _ => None,
         };
-        let binding = match &setting.kind {
-            NtscKind::Boolean | NtscKind::Group { .. } => Binding::NtscToggle(setting.name.clone()),
-            NtscKind::Percentage { .. } => Binding::NtscPercent(setting.name.clone()),
-            NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => Binding::NtscPercent(setting.name.clone()),
-            _ => Binding::Ntsc(setting.name.clone()),
+        let binding = if setting.name == "chroma_snow_intensity" {
+            Binding::NtscWidePercent(setting.name.clone())
+        } else {
+            match &setting.kind {
+                NtscKind::Boolean | NtscKind::Group { .. } => Binding::NtscToggle(setting.name.clone()),
+                NtscKind::Percentage { .. } => Binding::NtscPercent(setting.name.clone()),
+                NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => Binding::NtscPercent(setting.name.clone()),
+                _ => Binding::Ntsc(setting.name.clone()),
+            }
         };
         push_control(&mut groups, &mut all, &mut id, target_group, label, binding, kind);
         if let Some((key, label)) = blend_key {
-            push_control(&mut groups, &mut all, &mut id, 0,
+            push_control(&mut groups, &mut all, &mut id, target_group,
                 format!("{label} — Blend In"),
                 Binding::NoiseBlendIn(key.into()), ControlKind::Toggle { default: 1.0 });
         }
     }
 
-    push_control(&mut groups, &mut all, &mut id, 7, "Enable VCR playback", Binding::Glitch("vcr".into()),
+    push_control(&mut groups, &mut all, &mut id, 11, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 6, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 10, p.label, Binding::Glitch(p.id.into()), kind);
     }
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         let kind = glitch_control_kind(p.kind, p.default);
         if p.id == "head_switch" {
-            push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
+            push_control(&mut groups, &mut all, &mut id, 5, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
         } else {
-            push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
+            push_control(&mut groups, &mut all, &mut id, 11, p.label, Binding::Glitch(p.id.into()), kind);
         }
     }
-    push_control(&mut groups, &mut all, &mut id, 8, "Enable TV reception", Binding::GlitchEnabled,
+    push_control(&mut groups, &mut all, &mut id, 12, "Enable TV reception", Binding::GlitchEnabled,
         ControlKind::Toggle { default: base.glitch_enabled as u8 as f64 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Reception) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 8, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 12, p.label, Binding::Glitch(p.id.into()), kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 9, "Enable CRT display", Binding::ShaderEnabled,
+    push_control(&mut groups, &mut all, &mut id, 13, "Enable CRT display", Binding::ShaderEnabled,
         ControlKind::Toggle { default: base.shader_enabled.unwrap_or(true) as u8 as f64 });
     let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| shader_display_name(s.0, s.1)).collect::<Vec<_>>();
     let shader_values = (0..shader_names.len()).map(|i| i as f64).collect::<Vec<_>>();
     let shader_default = ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == base.shader_preset.as_deref()).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 9, "CRT shader", Binding::ShaderPreset,
+    push_control(&mut groups, &mut all, &mut id, 13, "CRT shader", Binding::ShaderPreset,
         ControlKind::Popup { options: shader_names, values: shader_values, default: shader_default });
 
     for (shader_id, _shader_label, relative) in ntscrt_engine::CRT_SHADERS.iter() {
@@ -607,6 +624,7 @@ fn ntsc_parent_toggles(name: &str) -> &'static [&'static str] {
         "chroma_noise_frequency" | "chroma_noise_detail" => &["chroma_noise"],
         "head_switching_height" | "head_switching_offset" | "head_switching_horizontal_shift"
         | "head_switching_position_y" => &["head_switching"],
+        "chroma_snow_intensity" => &["chroma_snow"],
         "head_switching_mid_line_position" | "head_switching_mid_line_jitter" => &["head_switching", "head_switching_start_mid_line"],
         "head_switching_start_mid_line" => &["head_switching"],
         "tracking_noise_height" | "tracking_noise_wave_intensity" | "tracking_noise_snow_intensity"
@@ -654,7 +672,7 @@ fn enable_original_head_switching(look: &mut Look) {
     }
     let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
     settings.insert("head_switching".into(), Value::Bool(true));
-    settings.insert("head_switching_start_mid_line".into(), Value::Bool(true));
+    settings.insert("head_switching_start_mid_line".into(), Value::Bool(false));
     settings.entry("head_switching_mid_line_position").or_insert(Value::from(0.95));
     // The upstream default of 8 rows becomes almost invisible after VHS
     // vertical scaling. Start at 32 source lines while retaining the full
@@ -821,17 +839,16 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             let defaults = ntscrt_engine::ntsc_default_values();
             ([
                 "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
-                "chroma_snow_intensity",
             ].iter().filter_map(|key| {
                 look.ntsc_settings.as_ref().and_then(|m| m.get(*key))
                     .or_else(|| defaults.get(*key)).and_then(Value::as_f64)
-            }).fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100.0).round()
+            }).fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100_000.0).round()
         }
         Binding::NoiseSnowIntensity => {
             let defaults = ntscrt_engine::ntsc_default_values();
             look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
                 .or_else(|| defaults.get("snow_intensity")).and_then(Value::as_f64)
-                .unwrap_or(0.0) * 100.0
+                .unwrap_or(0.0) * 100_000.0
         }
         Binding::DownscaleEnabled => look.downscale_enabled.unwrap_or(true) as u8 as f64,
         Binding::DownscaleWidth => look.downscale_width.unwrap_or(320) as f64,
@@ -863,6 +880,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NtscPercent(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_f64)
             .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_f64))
             .map(|v| v * 100.0).unwrap_or_else(|| control_default(c)),
+        Binding::NtscWidePercent(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_f64)
+            .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_f64))
+            .map(|v| v * 100_000.0).unwrap_or_else(|| control_default(c)),
         Binding::GlitchEnabled => look.glitch_enabled as u8 as f64,
         Binding::Glitch(key) => {
             let value = look.glitch_values.get(key);
@@ -938,7 +958,7 @@ impl AdobePluginGlobal for Plugin {
         let glitch_refs = glitch_options.iter().map(String::as_str).collect::<Vec<_>>();
         let tape_default = tape_indices.iter().position(|index| *index == set.preset_default)
             .map(|index| index as i32 + 2).unwrap_or(1);
-        params.add_group(ParamID(59_980), ParamID(59_981), "Presets", false, |p| {
+        params.add_group(ParamID(59_980), ParamID(59_981), "Presets", true, |p| {
             p.add_with_flags(ParamID(1), "VHS Tape", ae::PopupDef::setup(|d| {
                 d.set_options(&tape_refs);
                 d.set_default(tape_default);
@@ -990,7 +1010,7 @@ impl AdobePluginGlobal for Plugin {
                         let mut required = Vec::new();
                         match &control.binding {
                             Binding::Digital(_) | Binding::DigitalPercent(_) => required.push("DigitalEnabled"),
-                                            Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) => {
+                                            Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) | Binding::NtscWidePercent(key) => {
                                 required.extend(ntsc_parent_toggles(key).iter().copied());
                                 if matches!(&control.binding, Binding::NtscToggle(_))
                                     && matches!(key.as_str(), "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")
@@ -1111,9 +1131,9 @@ fn apply_controls(
             }
             Binding::NoiseMasterIntensity => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                let stored = Value::from((value / 100.0).clamp(0.0, 1.0));
+                let stored = Value::from((value / 100_000.0).clamp(0.0, 1.0));
                 for key in ["composite_noise_intensity", "luma_noise_intensity",
-                    "chroma_noise_intensity", "chroma_snow_intensity"] {
+                    "chroma_noise_intensity"] {
                     map.insert(key.to_string(), stored.clone());
                     for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), stored.clone()); }
                 }
@@ -1121,10 +1141,21 @@ fn apply_controls(
             }
             Binding::NoiseSnowIntensity => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                let stored = Value::from((value / 100.0).clamp(0.0, 1.0));
+                let stored = Value::from((value / 100_000.0).clamp(0.0, 1.0));
                 map.insert("snow_intensity".into(), stored.clone());
                 for keyframe in &mut look.keys { keyframe.ntsc.insert("snow_intensity".into(), stored.clone()); }
                 look.ntsc_enabled = Some(true);
+            }
+            Binding::NtscWidePercent(key) => {
+                look.ntsc_enabled = Some(true);
+                let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+                let stored = Value::from((value / 100_000.0).clamp(0.0, 1.0));
+                map.insert(key.clone(), stored.clone());
+                for parent in ntsc_parent_toggles(key) {
+                    map.insert((*parent).to_string(), Value::Bool(true));
+                    for keyframe in &mut look.keys { keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true)); }
+                }
+                for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
             }
             Binding::DownscaleEnabled => look.downscale_enabled = Some(value >= 0.5),
             Binding::DownscaleWidth => look.downscale_width = Some(DownscaleSpec::clamped_width(value.round().max(0.0) as u32)),
@@ -1184,7 +1215,7 @@ fn apply_controls(
                     if height <= 8.0 {
                         map.insert("head_switching_height".into(), Value::from(32));
                     }
-                    map.insert("head_switching_start_mid_line".into(), Value::Bool(true));
+                    map.insert("head_switching_start_mid_line".into(), Value::Bool(false));
                     map.entry("head_switching_mid_line_position").or_insert(Value::from(0.95));
                 }
                 for parent in ntsc_parent_toggles(key) {
