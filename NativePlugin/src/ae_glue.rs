@@ -565,6 +565,25 @@ fn control_default(c: &Control) -> f64 {
     }
 }
 
+fn ntsc_parent_toggles(name: &str) -> &'static [&'static str] {
+    match name {
+        "composite_noise_frequency" | "composite_noise_detail" => &["composite_noise"],
+        "luma_noise_frequency" | "luma_noise_detail" => &["luma_noise"],
+        "chroma_noise_frequency" | "chroma_noise_detail" => &["chroma_noise"],
+        "head_switching_height" | "head_switching_offset" | "head_switching_horizontal_shift"
+        | "head_switching_position_y" => &["head_switching"],
+        "head_switching_mid_line_position" => &["head_switching", "head_switching_start_mid_line"],
+        "head_switching_start_mid_line" => &["head_switching"],
+        "tracking_noise_height" | "tracking_noise_wave_intensity" | "tracking_noise_snow_intensity"
+        | "tracking_noise_noise_intensity" | "tracking_noise_snow_anisotropy" => &["tracking_noise"],
+        "ringing_frequency" | "ringing_power" | "ringing_scale" => &["ringing"],
+        "vhs_tape_speed" | "vhs_chroma_loss" | "vhs_sharpen" | "vhs_sharpen_frequency"
+        | "vhs_sharpen_enabled" | "vhs_edge_wave" | "vhs_edge_wave_speed"
+        | "vhs_edge_wave_frequency" | "vhs_edge_wave_detail" | "vhs_edge_wave_enabled" => &["vhs_settings"],
+        _ => &[],
+    }
+}
+
 fn selected_preset_index(
     params: &ae::Parameters<ParamID>,
     set: &ControlSet,
@@ -766,6 +785,23 @@ impl AdobePluginGlobal for Plugin {
                     // even when the selected look was marked Digital-only.
                     let set = controls()?;
                     let changed = set.controls.iter().find(|c| params.index(ParamID(c.id)) == Some(param_index));
+                    if let Some(control) = changed {
+                        let mut required = Vec::new();
+                        match &control.binding {
+                            Binding::Digital(_) | Binding::DigitalPercent(_) => required.push("DigitalEnabled"),
+                            Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) => {
+                                required.extend(ntsc_parent_toggles(key).iter().copied());
+                            }
+                            _ => {}
+                        }
+                        for parent in required {
+                            let toggle = set.controls.iter().find(|candidate| match parent {
+                                "DigitalEnabled" => matches!(&candidate.binding, Binding::DigitalEnabled),
+                                name => matches!(&candidate.binding, Binding::NtscToggle(key) if key == name),
+                            });
+                            if let Some(toggle) = toggle { set_control_value(params, toggle, 1.0)?; }
+                        }
+                    }
                     if changed.is_some_and(|control| matches!(&control.binding, Binding::ShaderPreset)) {
                         let set = controls()?;
                         let selected = selected_preset_index(params, set)?;
@@ -829,7 +865,6 @@ fn apply_controls(
     params: &ae::Parameters<ParamID>,
 ) -> Result<(), ae::Error> {
     let preset_baseline = look.clone();
-    let mut noise_master_changed = false;
     let mut snow_enabled_override = None;
     for c in &set.controls {
         // AE can deliver parameter edits without a reliable sequence-level
@@ -839,7 +874,7 @@ fn apply_controls(
         let value = read_control(params, c)?;
         if (value - baseline).abs() <= 1e-7 { continue; }
         match &c.binding {
-            Binding::NoiseMasterIntensity => noise_master_changed = true,
+            Binding::NoiseMasterIntensity => {},
             Binding::NoiseSnowEnabled => snow_enabled_override = Some(value >= 0.5),
             Binding::DownscaleEnabled => look.downscale_enabled = Some(value >= 0.5),
             Binding::DownscaleWidth => look.downscale_width = Some(DownscaleSpec::clamped_width(value.round().max(0.0) as u32)),
@@ -864,11 +899,13 @@ fn apply_controls(
             }
             Binding::Digital(key) => {
                 let d = look.digital.get_or_insert_with(|| (false, DigitalParam::starting_values()));
+                d.0 = true;
                 d.1.insert(key.clone(), value);
                 for keyframe in &mut look.keys { keyframe.digital.insert(key.clone(), Value::from(value)); }
             }
             Binding::DigitalPercent(key) => {
                 let d = look.digital.get_or_insert_with(|| (false, DigitalParam::starting_values()));
+                d.0 = true;
                 let stored = value / 100.0;
                 d.1.insert(key.clone(), stored);
                 for keyframe in &mut look.keys { keyframe.digital.insert(key.clone(), Value::from(stored)); }
@@ -878,18 +915,36 @@ fn apply_controls(
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 let stored = Value::from(value);
                 map.insert(key.clone(), stored.clone());
+                for parent in ntsc_parent_toggles(key) {
+                    map.insert((*parent).to_string(), Value::Bool(true));
+                    for keyframe in &mut look.keys {
+                        keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true));
+                    }
+                }
                 for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
             }
             Binding::NtscToggle(key) => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 let stored = Value::from(value >= 0.5);
                 map.insert(key.clone(), stored.clone());
+                for parent in ntsc_parent_toggles(key) {
+                    map.insert((*parent).to_string(), Value::Bool(true));
+                    for keyframe in &mut look.keys {
+                        keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true));
+                    }
+                }
                 for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
             }
             Binding::NtscPercent(key) => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 let stored = Value::from(value / 100.0);
                 map.insert(key.clone(), stored.clone());
+                for parent in ntsc_parent_toggles(key) {
+                    map.insert((*parent).to_string(), Value::Bool(true));
+                    for keyframe in &mut look.keys {
+                        keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true));
+                    }
+                }
                 for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
             }
             Binding::GlitchEnabled => look.glitch_enabled = value >= 0.5,
@@ -927,22 +982,21 @@ fn apply_controls(
         matches!(&control.binding, Binding::NoiseMasterIntensity));
     let master = master_control.map(|control| read_control(params, control))
         .transpose()?.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
-    if noise_master_changed || snow_enabled_override.is_some() {
-        let baseline_snow = preset_baseline.ntsc_settings.as_ref()
-            .and_then(|map| map.get("snow_intensity")).and_then(Value::as_f64).unwrap_or(0.0) > 0.0;
-        let snow_enabled = snow_enabled_override.unwrap_or(baseline_snow);
-        let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-        if noise_master_changed {
-            for key in ["composite_noise_intensity", "luma_noise_intensity",
-                "chroma_noise_intensity", "chroma_snow_intensity"] {
-                map.insert(key.to_string(), Value::from(master));
-                for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), Value::from(master)); }
-            }
-        }
-        let snow_value = if snow_enabled { master } else { 0.0 };
-        map.insert("snow_intensity".into(), Value::from(snow_value));
-        for keyframe in &mut look.keys { keyframe.ntsc.insert("snow_intensity".into(), Value::from(snow_value)); }
+    let defaults = ntscrt_engine::ntsc_default_values();
+    let baseline_snow = preset_baseline.ntsc_settings.as_ref()
+        .and_then(|map| map.get("snow_intensity"))
+        .or_else(|| defaults.get("snow_intensity"))
+        .and_then(Value::as_f64).unwrap_or(0.0) > 0.0;
+    let snow_enabled = snow_enabled_override.unwrap_or(baseline_snow);
+    let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+    for key in ["composite_noise_intensity", "luma_noise_intensity",
+        "chroma_noise_intensity", "chroma_snow_intensity"] {
+        map.insert(key.to_string(), Value::from(master));
+        for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), Value::from(master)); }
     }
+    let snow_value = if snow_enabled { master } else { 0.0 };
+    map.insert("snow_intensity".into(), Value::from(snow_value));
+    for keyframe in &mut look.keys { keyframe.ntsc.insert("snow_intensity".into(), Value::from(snow_value)); }
     Ok(())
 }
 
