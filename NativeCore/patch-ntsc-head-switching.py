@@ -24,15 +24,18 @@ std = replace_once(std, '''pub struct HeadSwitchingSettings {
     pub offset: i32,
     pub horiz_shift: f32,
     pub position_y: f32,
+    pub direction: u32,
     #[settings_block]
     pub mid_line: Option<HeadSwitchingMidLineSettings>,
 }''', "head-switching amount field")
 std = replace_once(std, '''            horiz_shift: 72.0,
             mid_line: Some(HeadSwitchingMidLineSettings::default()),''', '''            horiz_shift: 72.0,
             position_y: 1.0,
+            direction: 0,
             mid_line: Some(HeadSwitchingMidLineSettings::default()),''', "head-switching amount default")
 std = replace_once(std, '''    pub const HEAD_SWITCHING_HORIZONTAL_SHIFT: NtscSettingID = setting_id!(14, "head_switching_horizontal_shift", head_switching.settings.horiz_shift);''', '''    pub const HEAD_SWITCHING_HORIZONTAL_SHIFT: NtscSettingID = setting_id!(14, "head_switching_horizontal_shift", head_switching.settings.horiz_shift);
-    pub const HEAD_SWITCHING_POSITION_Y: NtscSettingID = setting_id!(65, "head_switching_position_y", head_switching.settings.position_y);''', "head-switching amount ID")
+    pub const HEAD_SWITCHING_POSITION_Y: NtscSettingID = setting_id!(65, "head_switching_position_y", head_switching.settings.position_y);
+    pub const HEAD_SWITCHING_DIRECTION: NtscSettingID = setting_id!(66, "head_switching_direction", head_switching.settings.direction);''', "head-switching amount ID")
 std = replace_once(std, '''    pub const SCALE_SETTINGS: NtscSettingID = setting_id!(61, "scale_settings", scale.enabled);''', '''    pub const SCALE_SETTINGS: NtscSettingID = setting_id!(61, "scale_settings", scale.enabled);
     pub const CHROMA_SNOW: NtscSettingID = setting_id!(63, "chroma_snow", chroma_snow.enabled);
     pub const CHROMA_SNOW_INTENSITY: NtscSettingID = setting_id!(64, "chroma_snow_intensity", chroma_snow.settings.intensity);''', "chroma snow IDs")
@@ -106,6 +109,19 @@ std = replace_once(std, '''                            id: setting_id::HEAD_SWIT
                             description: Some("Vertical location of the head-switching band. 0 is top; 100 is bottom."),
                             kind: SettingKind::Percentage { logarithmic: false },
                             id: setting_id::HEAD_SWITCHING_POSITION_Y,
+                        },
+                        SettingDescriptor {
+                            label: "DSP Direction",
+                            description: Some("Choose the direction in which the head-switching band travels."),
+                            kind: SettingKind::Enumeration {
+                                options: vec![
+                                    MenuItem { label: "Bottom to Top", description: None, index: 0 },
+                                    MenuItem { label: "Top to Bottom", description: None, index: 1 },
+                                    MenuItem { label: "Left to Right", description: None, index: 2 },
+                                    MenuItem { label: "Right to Left", description: None, index: 3 },
+                                ],
+                            },
+                            id: setting_id::HEAD_SWITCHING_DIRECTION,
                         },
                         SettingDescriptor {
                             label: "Offset",''', "head-switching amount descriptor")
@@ -190,6 +206,7 @@ std = replace_once(std, '''            SettingDescriptor {
 std = replace_once(std, '''                horiz_shift: 6.0,
                 mid_line: SettingsBlock {''', '''                horiz_shift: 6.0,
                 position_y: 1.0,
+                direction: 0,
                 mid_line: SettingsBlock {''', "legacy head-switching initializer")
 std_path.write_text(std, encoding="utf-8", newline="\n")
 
@@ -201,6 +218,7 @@ easy = replace_once(easy,
 easy = replace_once(easy, '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     mid_line: SettingsBlock {''', '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     position_y: 1.0,
+                    direction: 0,
                     mid_line: SettingsBlock {''', "easy head-switching initializer")
 easy = replace_once(easy,
 '''            luma_noise: easy_settings.luma_noise.clone(),
@@ -305,7 +323,68 @@ ntsc = replace_once(ntsc, '''fn head_switching(
     shift: f32,
     position_y: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
+    direction: u32,
 ) {
+    // Rotate/flip only the signal entering this original Head Switching pass.
+    // All other Tape, Glitch and CRT processing keeps the normal frame orientation.
+    if direction != 0 && yiq.field == YiqField::Both {
+        let width = yiq.dimensions.0;
+        let height = yiq.num_rows();
+        let (rot_width, rot_height) = if direction >= 2 { (height, width) } else { (width, height) };
+        let count = width * height;
+        let mut rotated_y = vec![0.0f32; count];
+        let mut rotated_i = vec![0.0f32; count];
+        let mut rotated_q = vec![0.0f32; count];
+        let mut rotated_scratch = vec![0.0f32; count];
+        for y in 0..height {
+            for x in 0..width {
+                let (rx, ry) = match direction {
+                    1 => (x, height - 1 - y),
+                    2 => (height - 1 - y, x),
+                    3 => (y, width - 1 - x),
+                    _ => (x, y),
+                };
+                let src = y * width + x;
+                let dst = ry * rot_width + rx;
+                rotated_y[dst] = yiq.y[src];
+                rotated_i[dst] = yiq.i[src];
+                rotated_q[dst] = yiq.q[src];
+            }
+        }
+        let mut rotated_view = YiqView {
+            y: &mut rotated_y,
+            i: &mut rotated_i,
+            q: &mut rotated_q,
+            scratch: &mut rotated_scratch,
+            dimensions: (rot_width, rot_height),
+            field: YiqField::Both,
+        };
+        let rotated_info = CommonInfo {
+            level: info.level,
+            seed: info.seed,
+            frame_num: info.frame_num,
+            horizontal_scale: if direction >= 2 { info.vertical_scale } else { info.horizontal_scale },
+            vertical_scale: if direction >= 2 { info.horizontal_scale } else { info.vertical_scale },
+        };
+        head_switching(
+            &mut rotated_view, &rotated_info, num_rows, offset, shift,
+            if direction == 1 { 1.0 - position_y } else { position_y },
+            mid_line, 0,
+        );
+        drop(rotated_view);
+        for y in 0..height {
+            for x in 0..width {
+                let (rx, ry) = match direction {
+                    1 => (x, height - 1 - y),
+                    2 => (height - 1 - y, x),
+                    3 => (y, width - 1 - x),
+                    _ => (x, y),
+                };
+                yiq.y[y * width + x] = rotated_y[ry * rot_width + rx];
+            }
+        }
+        return;
+    }
     let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
     let offset = (offset as f32 * info.vertical_scale).round() as usize;
     if offset > num_rows {
@@ -405,12 +484,14 @@ ntsc = replace_once(ntsc, '''            horiz_shift,
             mid_line,
         }) = &self.head_switching''', '''            horiz_shift,
             position_y,
+            direction,
             mid_line,
         }) = &self.head_switching''', "Head Switching Y destructure")
 ntsc = replace_once(ntsc, '''                *horiz_shift,
                 mid_line.as_ref(),''', '''                *horiz_shift,
                 *position_y,
-                mid_line.as_ref(),''', "Head Switching Y call")
+                mid_line.as_ref(),
+                *direction,''', "Head Switching Y call")
 
 
 ntsc = replace_once(ntsc, '''fn row_speckles(
@@ -530,15 +611,12 @@ fn full_frame_static(
     ZipChunks::new([plane], width).par_for_each(|index, [row]| {
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(seeder.clone().mix(index).finalize());
         for sample in row.iter_mut() {
-            // Add independent full-strength components instead of replacing
-            // the previous one, so enabled Noise families combine on Y or I/Q.
             let noise = if luma_plane {
-                rng.random_range(-1.0..1.0)
+                rng.random_range(0.0..1.0)
             } else {
                 rng.random_range(-0.5..0.5)
             };
-            *sample = (*sample + noise).clamp(if luma_plane { 0.0 } else { -0.5 },
-                                               if luma_plane { 1.0 } else { 0.5 });
+            *sample = noise;
         }
     });
 }
@@ -560,6 +638,28 @@ ntsc = replace_once(ntsc, '''            settings.frequency / info.horizontal_sc
             settings.detail.try_into().unwrap_or_default(),''', '''            settings.frequency / info.horizontal_scale,
             settings.intensity * 4.0,
             settings.detail.try_into().unwrap_or_default(),''', "luma/chroma plane noise headroom")
+ntsc = replace_once(ntsc, '''        if let Some(luma_noise_settings) = &self.luma_noise {
+            plane_noise(
+                yiq.y,
+                yiq.dimensions.0,
+                &info,
+                luma_noise_settings,
+                noise_seeds::VIDEO_LUMA,
+            );
+        }''', '''        if let Some(luma_noise_settings) = &self.luma_noise {
+            plane_noise(
+                yiq.y,
+                yiq.dimensions.0,
+                &info,
+                luma_noise_settings,
+                noise_seeds::VIDEO_LUMA,
+            );
+            if luma_noise_settings.intensity >= 0.999 {
+                yiq.i.fill(0.0);
+                yiq.q.fill(0.0);
+            }
+        }''', "Black and White Noise full-frame monochrome")
+
 ntsc = replace_once(ntsc, '''    });
 }
 
@@ -576,6 +676,7 @@ fn chroma_color_static(yiq: &mut YiqView, info: &CommonInfo, intensity: f32) {
         // the luma plane; the source image's luminance remains intact.
         full_frame_static(yiq.i, yiq.dimensions.0, info, noise_seeds::CHROMA_STATIC_I, false);
         full_frame_static(yiq.q, yiq.dimensions.0, info, noise_seeds::CHROMA_STATIC_Q, false);
+        full_frame_static(yiq.y, yiq.dimensions.0, info, noise_seeds::VIDEO_LUMA, true);
         return;
     }
     let settings = FbmNoiseSettings {
@@ -622,6 +723,12 @@ ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.
             );
         }
 
+        if let Some(chroma_noise_settings) = &self.chroma_noise {
+            if chroma_noise_settings.intensity >= 0.999 {
+                full_frame_static(yiq.y, yiq.dimensions.0, &info, noise_seeds::VIDEO_LUMA, true);
+            }
+        }
+
         if let Some(chroma_snow_settings) = &self.chroma_snow {
             chroma_color_static(yiq, &info, chroma_snow_settings.intensity);
         }
@@ -637,6 +744,8 @@ ntsc = replace_once(ntsc, '''fn composite_noise(yiq: &mut YiqView, info: &Common
     let width = yiq.dimensions.0;
     if noise_settings.intensity >= 0.999 {
         full_frame_static(yiq.y, width, info, noise_seeds::VIDEO_COMPOSITE, true);
+        yiq.i.fill(0.0);
+        yiq.q.fill(0.0);
         return;
     }''', "Composite Noise full-frame maximum")
 
