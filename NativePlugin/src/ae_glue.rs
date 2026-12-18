@@ -682,6 +682,12 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
         settings.insert("head_switching".into(), Value::Bool(true));
     }
+    if look.ntsc_enabled.unwrap_or(false) {
+        let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+        settings.entry("luma_noise".into()).or_insert(Value::Bool(false));
+        settings.entry("chroma_snow".into()).or_insert(Value::Bool(true));
+        settings.entry("snow_intensity".into()).or_insert(Value::from(0.0));
+    }
     Ok(look)
 }
 
@@ -1207,7 +1213,11 @@ fn apply_post_noise_overlay(
         ] {
             if blend.and_then(|m| m.get(blend_key)).and_then(Value::as_bool) == Some(false) {
                 let enabled = source.and_then(|m| m.get(setting_key)).and_then(Value::as_bool)
-                    .or_else(|| defaults.get(setting_key).and_then(Value::as_bool))
+                    .or_else(|| match setting_key {
+                        "luma_noise" => Some(false),
+                        "chroma_snow" => Some(true),
+                        _ => defaults.get(setting_key).and_then(Value::as_bool),
+                    })
                     .unwrap_or(false);
                 if enabled {
                     with_noise.insert(setting_key.into(), Value::Bool(true));
