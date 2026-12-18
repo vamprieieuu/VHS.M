@@ -654,6 +654,8 @@ fn enable_original_head_switching(look: &mut Look) {
     }
     let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
     settings.insert("head_switching".into(), Value::Bool(true));
+    settings.insert("head_switching_start_mid_line".into(), Value::Bool(true));
+    settings.entry("head_switching_mid_line_position").or_insert(Value::from(0.95));
     // The upstream default of 8 rows becomes almost invisible after VHS
     // vertical scaling. Start at 32 source lines while retaining the full
     // Height control so the user can choose a thinner or full-frame band.
