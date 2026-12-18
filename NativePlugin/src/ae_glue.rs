@@ -4,6 +4,7 @@
 //! back into the existing Look/Settings model.
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::collections::HashSet;
 
 use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
@@ -82,15 +83,25 @@ struct SharedEngine {
 #[derive(Default)]
 struct Sequence {
     engine: Option<SharedEngine>,
+    touched: HashSet<u16>,
 }
 
 impl AdobePluginInstance for Sequence {
     fn flatten(&self) -> Result<(u16, Vec<u8>), ae::Error> {
-        Ok((0, Vec::new()))
+        let mut ids = self.touched.iter().copied().collect::<Vec<_>>();
+        ids.sort_unstable();
+        let bytes = ids.into_iter().flat_map(u16::to_le_bytes).collect();
+        Ok((1, bytes))
     }
 
-    fn unflatten(_: u16, _: &[u8]) -> Result<Self, ae::Error> {
-        Ok(Self::default())
+    fn unflatten(version: u16, bytes: &[u8]) -> Result<Self, ae::Error> {
+        let mut sequence = Self::default();
+        if version == 1 && bytes.len() % 2 == 0 {
+            for pair in bytes.chunks_exact(2) {
+                sequence.touched.insert(u16::from_le_bytes([pair[0], pair[1]]));
+            }
+        }
+        Ok(sequence)
     }
 
     fn render(
@@ -107,27 +118,35 @@ impl AdobePluginInstance for Sequence {
         plugin: &mut PluginState<'_, '_, '_, '_>,
         command: ae::Command,
     ) -> Result<(), ae::Error> {
-        if let ae::Command::SmartRender { extra } = command {
-            let callbacks = extra.callbacks();
-            let input = callbacks.checkout_layer_pixels(0)?;
-            let output = callbacks.checkout_output();
-            let result = (|| -> Result<(), ae::Error> {
-                match (input, output) {
-                    (Some(input), Ok(Some(output))) => {
-                        if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
-                            eprintln!("VHS.M: this adapter currently renders the 8-bpc ARGB32 path.");
-                            Err(ae::Error::BadCallbackParameter)
-                        } else {
-                            render(&plugin.in_data, plugin.params, &input, output, &mut self.engine)
-                        }
-                    }
-                    (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
-                    (_, Err(error)) => Err(error),
+        match command {
+            ae::Command::UserChangedParam { param_index } => {
+                if let Some(id) = plugin.params.map.iter().find(|(_, info)| info.index == param_index).map(|(id, _)| id.0) {
+                    if id < 60_000 { self.touched.insert(id); }
                 }
-            })();
-            let checkin = callbacks.checkin_layer_pixels(0);
-            result?;
-            checkin?;
+            }
+            ae::Command::SmartRender { extra } => {
+                let callbacks = extra.callbacks();
+                let input = callbacks.checkout_layer_pixels(0)?;
+                let output = callbacks.checkout_output();
+                let result = (|| -> Result<(), ae::Error> {
+                    match (input, output) {
+                        (Some(input), Ok(Some(output))) => {
+                            if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
+                                eprintln!("VHS.M: this adapter currently renders the 8-bpc ARGB32 path.");
+                                Err(ae::Error::BadCallbackParameter)
+                            } else {
+                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &self.touched)
+                            }
+                        }
+                        (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
+                        (_, Err(error)) => Err(error),
+                    }
+                })();
+                let checkin = callbacks.checkin_layer_pixels(0);
+                result?;
+                checkin?;
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -454,16 +473,14 @@ fn apply_controls(
     look: &mut Look,
     set: &ControlSet,
     params: &ae::Parameters<ParamID>,
+    touched: &HashSet<u16>,
 ) -> Result<(), ae::Error> {
     let ratios = vec![Ratio::SQUARE].into_iter().chain(Ratio::PORTRAIT).chain(Ratio::LANDSCAPE).collect::<Vec<_>>();
     let mut crop = look.crop.unwrap_or_else(|| Crop::new(Ratio::new(16, 9)));
     let mut crop_enabled = look.crop.is_some();
     for c in &set.controls {
+        if !touched.contains(&c.id) { continue; }
         let value = read_control(params, c)?;
-        let default = match &c.kind {
-            ControlKind::Toggle { default } | ControlKind::Float { default, .. } | ControlKind::Popup { default, .. } => *default,
-        };
-        if (value - default).abs() < 1e-7 { continue; }
         match &c.binding {
             Binding::CropEnabled => crop_enabled = value >= 0.5,
             Binding::CropRatio => {
@@ -573,6 +590,7 @@ fn render(
     input: &ae::Layer,
     mut output: ae::Layer,
     engine_slot: &mut Option<SharedEngine>,
+    touched: &HashSet<u16>,
 ) -> Result<(), ae::Error> {
     let set = controls()?;
     let selected = (params.get(ParamID(1))?.as_popup()?.value() - 1)
@@ -585,7 +603,7 @@ fn render(
         eprintln!("VHS.M preset {preset_name}: {e:#}");
         ae::Error::Generic
     })?;
-    apply_controls(&mut look, set, params)?;
+    apply_controls(&mut look, set, params, touched)?;
 
     let frame = if in_data.time_step() > 0 {
         (in_data.current_time() / in_data.time_step()).max(0) as i64
