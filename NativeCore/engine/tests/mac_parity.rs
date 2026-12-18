@@ -30,7 +30,7 @@ fn ntsc_defaults_match_the_mac() {
     }
     // Native-only additions absent from the Mac reference fixture.
     const NATIVE_NTSC_EXTENSIONS: [&str; 3] = [
-        "head_switching_amount",
+        "head_switching_position_y",
         "chroma_snow",
         "chroma_snow_intensity",
     ];
@@ -39,7 +39,7 @@ fn ntsc_defaults_match_the_mac() {
             diffs.push(format!("{k}: only ours"));
         }
     }
-    assert!((ours.get("head_switching_amount").and_then(Value::as_f64).unwrap_or_default() - 0.65).abs() < 1e-9);
+    assert_eq!(ours.get("head_switching_position_y").and_then(Value::as_f64), Some(1.0));
     assert_eq!(ours.get("chroma_snow"), Some(&Value::Bool(false)));
     assert_eq!(ours.get("chroma_snow_intensity").and_then(Value::as_f64), Some(0.0));
     assert!(diffs.is_empty(), "NTSC defaults differ from the Mac:\n{}", diffs.join("\n"));

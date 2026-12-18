@@ -35,7 +35,7 @@
       "head_switching_offset": 3,
       "head_switching_start_mid_line": true,
       "input_luma_filter": 2,
-      "luma_noise": true,
+      "luma_noise": false,
       "luma_noise_detail": 1,
       "luma_noise_frequency": 0.5,
       "luma_noise_intensity": 0.0633372061965812,
@@ -71,7 +71,9 @@
       "vhs_sharpen_frequency": 2.1394230769230766,
       "vhs_tape_speed": 3,
       "video_scanline_phase_shift": 2,
-      "video_scanline_phase_shift_offset": 3
+      "video_scanline_phase_shift_offset": 3,
+      "chroma_snow": true,
+      "chroma_snow_intensity": 0.204
     }
   },
   "shader": {

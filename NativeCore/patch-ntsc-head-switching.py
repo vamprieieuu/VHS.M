@@ -23,16 +23,16 @@ std = replace_once(std, '''pub struct HeadSwitchingSettings {
     pub height: i32,
     pub offset: i32,
     pub horiz_shift: f32,
-    pub amount: f32,
+    pub position_y: f32,
     #[settings_block]
     pub mid_line: Option<HeadSwitchingMidLineSettings>,
 }''', "head-switching amount field")
 std = replace_once(std, '''            horiz_shift: 72.0,
             mid_line: Some(HeadSwitchingMidLineSettings::default()),''', '''            horiz_shift: 72.0,
-            amount: 0.65,
+            position_y: 1.0,
             mid_line: Some(HeadSwitchingMidLineSettings::default()),''', "head-switching amount default")
 std = replace_once(std, '''    pub const HEAD_SWITCHING_HORIZONTAL_SHIFT: NtscSettingID = setting_id!(14, "head_switching_horizontal_shift", head_switching.settings.horiz_shift);''', '''    pub const HEAD_SWITCHING_HORIZONTAL_SHIFT: NtscSettingID = setting_id!(14, "head_switching_horizontal_shift", head_switching.settings.horiz_shift);
-    pub const HEAD_SWITCHING_AMOUNT: NtscSettingID = setting_id!(62, "head_switching_amount", head_switching.settings.amount);''', "head-switching amount ID")
+    pub const HEAD_SWITCHING_POSITION_Y: NtscSettingID = setting_id!(65, "head_switching_position_y", head_switching.settings.position_y);''', "head-switching amount ID")
 std = replace_once(std, '''    pub const SCALE_SETTINGS: NtscSettingID = setting_id!(61, "scale_settings", scale.enabled);''', '''    pub const SCALE_SETTINGS: NtscSettingID = setting_id!(61, "scale_settings", scale.enabled);
     pub const CHROMA_SNOW: NtscSettingID = setting_id!(63, "chroma_snow", chroma_snow.enabled);
     pub const CHROMA_SNOW_INTENSITY: NtscSettingID = setting_id!(64, "chroma_snow_intensity", chroma_snow.settings.intensity);''', "chroma snow IDs")
@@ -94,7 +94,7 @@ std = replace_once(std, '''            chroma_noise: Some(FbmNoiseSettings {
             chroma_snow: Some(ChromaSnowSettings::default()),
             chroma_phase_noise_intensity: 0.001,''', "chroma snow default")
 std = replace_once(std, '''                            kind: SettingKind::IntRange { range: 0..=24 },
-                            id: setting_id::HEAD_SWITCHING_HEIGHT,''', '''                            kind: SettingKind::IntRange { range: 0..=60 },
+                            id: setting_id::HEAD_SWITCHING_HEIGHT,''', '''                            kind: SettingKind::IntRange { range: 0..=32768 },
                             id: setting_id::HEAD_SWITCHING_HEIGHT,''', "head-switching height range")
 std = replace_once(std, '''                            id: setting_id::HEAD_SWITCHING_HEIGHT,
                         },
@@ -102,10 +102,10 @@ std = replace_once(std, '''                            id: setting_id::HEAD_SWIT
                             label: "Offset",''', '''                            id: setting_id::HEAD_SWITCHING_HEIGHT,
                         },
                         SettingDescriptor {
-                            label: "Amount",
-                            description: Some("Strength of the bottom head-switch distortion and monochrome static."),
+                            label: "Position Y",
+                            description: Some("Vertical location of the head-switching band. 0 is top; 100 is bottom."),
                             kind: SettingKind::Percentage { logarithmic: false },
-                            id: setting_id::HEAD_SWITCHING_AMOUNT,
+                            id: setting_id::HEAD_SWITCHING_POSITION_Y,
                         },
                         SettingDescriptor {
                             label: "Offset",''', "head-switching amount descriptor")
@@ -189,7 +189,7 @@ std = replace_once(std, '''            SettingDescriptor {
 
 std = replace_once(std, '''                horiz_shift: 6.0,
                 mid_line: SettingsBlock {''', '''                horiz_shift: 6.0,
-                amount: 0.65,
+                position_y: 1.0,
                 mid_line: SettingsBlock {''', "legacy head-switching initializer")
 std_path.write_text(std, encoding="utf-8", newline="\n")
 
@@ -200,7 +200,7 @@ easy = replace_once(easy,
 "easy ChromaSnowSettings import")
 easy = replace_once(easy, '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     mid_line: SettingsBlock {''', '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
-                    amount: 0.65,
+                    position_y: 1.0,
                     mid_line: SettingsBlock {''', "easy head-switching initializer")
 easy = replace_once(easy,
 '''            luma_noise: easy_settings.luma_noise.clone(),
@@ -217,6 +217,256 @@ easy = replace_once(easy,
 easy_path.write_text(easy, encoding="utf-8", newline="\n")
 
 ntsc = ntsc_path.read_text(encoding="utf-8")
+
+
+ntsc = replace_once(ntsc, '''fn head_switching(
+    yiq: &mut YiqView,
+    info: &CommonInfo,
+    num_rows: usize,
+    offset: usize,
+    shift: f32,
+    mid_line: Option<&HeadSwitchingMidLineSettings>,
+) {
+    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
+    let offset = (offset as f32 * info.vertical_scale).round() as usize;
+    if offset > num_rows {
+        return;
+    }
+    let num_affected_rows = num_rows - offset;
+
+    let width = yiq.dimensions.0;
+    let height = yiq.num_rows();
+    // Handle cases where the number of affected rows exceeds the number of actual rows in the image
+    let start_row = height.max(num_affected_rows) - num_affected_rows;
+    let affected_rows = &mut yiq.y[start_row * width..];
+    let scratch = &mut yiq.scratch[start_row * width..];
+    let cut_off_rows = num_affected_rows.saturating_sub(height);
+
+    let seeder = Seeder::new(info.seed)
+        .mix(noise_seeds::HEAD_SWITCHING)
+        .mix(info.frame_num);
+
+    ZipChunks::new([affected_rows, scratch], width).par_for_each(|index, [row, scratch]| {
+        let index = num_affected_rows - (index + cut_off_rows);
+        let row_shift = shift * ((index + offset) as f32 / num_rows as f32).powf(1.5);
+        let noisy_shift = (row_shift + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
+            * info.horizontal_scale;
+
+        if index == num_affected_rows
+            && let Some(mid_line) = mid_line
+        {
+            // Shift the entire row, but only copy back a portion of it.
+            shift_row_to(
+                row,
+                scratch,
+                noisy_shift,
+                BoundaryHandling::Constant(0.0),
+                info.level,
+            );
+
+            let seeder = Seeder::new(info.seed)
+                .mix(noise_seeds::HEAD_SWITCHING_MID_LINE_JITTER)
+                .mix(info.frame_num);
+
+            // Average two random numbers to bias the result towards the middle
+            let jitter_rand = (seeder.clone().mix(0).finalize::<f32>()
+                + seeder.clone().mix(1).finalize::<f32>())
+                * 0.5;
+            let jitter = (jitter_rand - 0.5) * mid_line.jitter;
+
+            let copy_start = (width as f32 * (mid_line.position + jitter)) as usize;
+            if copy_start > width {
+                return;
+            }
+            row[copy_start..].copy_from_slice(&scratch[copy_start..]);
+
+            // Add a transient where the head switch is supposed to start
+            let transient_intensity = (seeder.clone().mix(0).finalize::<f32>() + 0.5) * 0.5;
+            let transient_len = 16.0 * info.horizontal_scale;
+
+            for i in copy_start..(copy_start + transient_len.ceil() as usize).min(width) {
+                let x = (i - copy_start) as f32;
+                row[i] += (1.0 - (x / transient_len)).powi(3) * transient_intensity;
+            }
+        } else {
+            shift_row(
+                row,
+                noisy_shift,
+                BoundaryHandling::Constant(0.0),
+                info.level,
+            );
+        }
+    });
+}''', '''fn head_switching(
+    yiq: &mut YiqView,
+    info: &CommonInfo,
+    num_rows: usize,
+    offset: usize,
+    shift: f32,
+    position_y: f32,
+    mid_line: Option<&HeadSwitchingMidLineSettings>,
+) {
+    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
+    let scaled_offset = (offset as f32 * info.vertical_scale).round() as usize;
+    if scaled_offset > num_rows || num_rows == 0 {
+        return;
+    }
+    let requested_affected_rows = num_rows - scaled_offset;
+    let width = yiq.dimensions.0;
+    let height = yiq.num_rows();
+    let num_affected_rows = requested_affected_rows.min(height);
+    if num_affected_rows == 0 {
+        return;
+    }
+
+    // Y=100 preserves the original bottom-band position. At full height,
+    // all rows are affected; otherwise Y moves the native band vertically.
+    let profile_offset = if requested_affected_rows >= height { 0 } else { scaled_offset };
+    let start_row = if num_affected_rows >= height {
+        0
+    } else {
+        ((height - num_affected_rows) as f32 * (1.0 - position_y.clamp(0.0, 1.0))).round() as usize
+    };
+    let end_row = (start_row + num_affected_rows).min(height);
+    let start = start_row * width;
+    let end = end_row * width;
+    let affected_rows = &mut yiq.y[start..end];
+    let scratch = &mut yiq.scratch[start..end];
+
+    let seeder = Seeder::new(info.seed)
+        .mix(noise_seeds::HEAD_SWITCHING)
+        .mix(info.frame_num);
+
+    ZipChunks::new([affected_rows, scratch], width).par_for_each(|index, [row, scratch]| {
+        let index = num_affected_rows - index;
+        let profile_height = (num_affected_rows + profile_offset).max(1);
+        let row_shift = shift * ((index + profile_offset) as f32 / profile_height as f32).powf(1.5);
+        let noisy_shift = (row_shift + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
+            * info.horizontal_scale;
+
+        if index == num_affected_rows
+            && let Some(mid_line) = mid_line
+        {
+            shift_row_to(
+                row,
+                scratch,
+                noisy_shift,
+                BoundaryHandling::Constant(0.0),
+                info.level,
+            );
+            let seeder = Seeder::new(info.seed)
+                .mix(noise_seeds::HEAD_SWITCHING_MID_LINE_JITTER)
+                .mix(info.frame_num);
+            let jitter_rand = (seeder.clone().mix(0).finalize::<f32>()
+                + seeder.clone().mix(1).finalize::<f32>())
+                * 0.5;
+            let jitter = (jitter_rand - 0.5) * mid_line.jitter;
+            let copy_start = (width as f32 * (mid_line.position + jitter)) as usize;
+            if copy_start > width {
+                return;
+            }
+            row[copy_start..].copy_from_slice(&scratch[copy_start..]);
+            let transient_intensity = (seeder.clone().mix(0).finalize::<f32>() + 0.5) * 0.5;
+            let transient_len = 16.0 * info.horizontal_scale;
+            for i in copy_start..(copy_start + transient_len.ceil() as usize).min(width) {
+                let x = (i - copy_start) as f32;
+                row[i] += (1.0 - (x / transient_len)).powi(3) * transient_intensity;
+            }
+        } else {
+            shift_row(
+                row,
+                noisy_shift,
+                BoundaryHandling::Constant(0.0),
+                info.level,
+            );
+        }
+    });
+}''', "Original Head Switching with Y positioning")
+ntsc = replace_once(ntsc, '''            horiz_shift,
+            mid_line,
+        }) = &self.head_switching''', '''            horiz_shift,
+            position_y,
+            mid_line,
+        }) = &self.head_switching''', "Head Switching Y destructure")
+ntsc = replace_once(ntsc, '''                *horiz_shift,
+                mid_line.as_ref(),''', '''                *horiz_shift,
+                *position_y,
+                mid_line.as_ref(),''', "Head Switching Y call")
+
+
+ntsc = replace_once(ntsc, '''fn row_speckles(
+    row: &mut [f32],
+    rng: &mut Xoshiro256PlusPlus,
+    intensity: f32,
+    anisotropy: f32,
+    horizontal_scale: f32,
+) {''', '''fn row_speckles(
+    row: &mut [f32],
+    rng: &mut Xoshiro256PlusPlus,
+    intensity: f32,
+    anisotropy: f32,
+    horizontal_scale: f32,
+    full_coverage: bool,
+) {''', "Snow full-coverage argument")
+
+ntsc = replace_once(ntsc, '''    line_snow_intensity *= 0.125;
+    line_snow_intensity = line_snow_intensity.clamp(0.0, 1.0);''', '''    line_snow_intensity *= if full_coverage { 1.0 } else { 0.125 };
+    line_snow_intensity = line_snow_intensity.clamp(0.0, 1.0);''', "Snow transient density")
+
+ntsc = replace_once(ntsc, '''            snow_intensity * intensity_scale.powi(2),
+            snow_anisotropy,
+            info.horizontal_scale,
+        );''', '''            snow_intensity * intensity_scale.powi(2),
+            snow_anisotropy,
+            info.horizontal_scale,
+            false,
+        );''', "Tracking Error Snow density")
+
+ntsc = replace_once(ntsc, '''            intensity,
+            anisotropy,
+            info.horizontal_scale,
+        );''', '''            intensity,
+            anisotropy,
+            info.horizontal_scale,
+            intensity >= 0.999,
+        );''', "Global Snow full coverage")
+
+
+ntsc = replace_once(ntsc, '''fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {
+    let width = yiq.dimensions.0;
+    let seeder = Seeder::new(info.seed)
+        .mix(noise_seeds::VIDEO_COMPOSITE)
+        .mix(info.frame_num);
+
+    ZipChunks::new([yiq.y], width).par_for_each(|index, [row]| {
+        video_noise_line(
+            row,
+            &seeder,
+            info.level,
+            index,
+            noise_settings.frequency / info.horizontal_scale,
+            noise_settings.intensity,
+            noise_settings.detail.try_into().unwrap_or_default(),
+        );
+    });
+}''', '''fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {
+    let width = yiq.dimensions.0;
+    let seeder = Seeder::new(info.seed)
+        .mix(noise_seeds::VIDEO_COMPOSITE)
+        .mix(info.frame_num);
+
+    ZipChunks::new([yiq.y], width).par_for_each(|index, [row]| {
+        video_noise_line(
+            row,
+            &seeder,
+            info.level,
+            index,
+            noise_settings.frequency / info.horizontal_scale,
+            noise_settings.intensity * 4.0,
+            noise_settings.detail.try_into().unwrap_or_default(),
+        );
+    });
+}''', "Composite Noise headroom")
 
 # A maximum Noise intensity must be capable of replacing the image with static,
 # rather than merely applying a weak additive overlay.
@@ -245,42 +495,6 @@ fn full_frame_static(
 /// Add gradient noise to an NTSC-encoded (composite) signal.
 fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {''', "full-frame static helper")
 
-ntsc = replace_once(ntsc, '''fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {
-    let width = yiq.dimensions.0;
-    let seeder = Seeder::new(info.seed)''', '''fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {
-    let width = yiq.dimensions.0;
-    if noise_settings.intensity >= 0.999 {
-        full_frame_static(yiq.y, width, info, noise_seeds::VIDEO_COMPOSITE, true);
-        return;
-    }
-    let seeder = Seeder::new(info.seed)''', "composite noise maximum")
-
-ntsc = replace_once(ntsc, '''fn plane_noise(
-    plane: &mut [f32],
-    width: usize,
-    info: &CommonInfo,
-    settings: &FbmNoiseSettings,
-    noise_seed: u64,
-) {
-    let seeder = Seeder::new(info.seed).mix(noise_seed).mix(info.frame_num);''', '''fn plane_noise(
-    plane: &mut [f32],
-    width: usize,
-    info: &CommonInfo,
-    settings: &FbmNoiseSettings,
-    noise_seed: u64,
-) {
-    if settings.intensity >= 0.999 {
-        full_frame_static(
-            plane,
-            width,
-            info,
-            noise_seed,
-            noise_seed == noise_seeds::VIDEO_LUMA,
-        );
-        return;
-    }
-    let seeder = Seeder::new(info.seed).mix(noise_seed).mix(info.frame_num);''', "plane noise maximum")
-
 
 
 ntsc = replace_once(ntsc, '''    pub const VIDEO_CHROMA_I: u64 = 1;
@@ -306,6 +520,12 @@ fn chroma_color_static(yiq: &mut YiqView, info: &CommonInfo, intensity: f32) {
     if intensity <= 0.0 {
         return;
     }
+    if intensity >= 0.999 {
+        full_frame_static(yiq.y, yiq.dimensions.0, info, noise_seeds::VIDEO_LUMA, true);
+        full_frame_static(yiq.i, yiq.dimensions.0, info, noise_seeds::CHROMA_STATIC_I, false);
+        full_frame_static(yiq.q, yiq.dimensions.0, info, noise_seeds::CHROMA_STATIC_Q, false);
+        return;
+    }
     let settings = FbmNoiseSettings {
         frequency: 0.5,
         intensity,
@@ -315,109 +535,7 @@ fn chroma_color_static(yiq: &mut YiqView, info: &CommonInfo, intensity: f32) {
     plane_noise(yiq.q, yiq.dimensions.0, info, &settings, noise_seeds::CHROMA_STATIC_Q);
 }
 
-/// Emulate timing error in the chrominance carrier for a single line.''', "chroma color static processor")
-ntsc = replace_once(ntsc, '''            snow(yiq, &info, self.snow_intensity * 0.01, self.snow_anisotropy);''', '''            snow(yiq, &info, self.snow_intensity * 0.01, self.snow_anisotropy);''', "global snow normalization")
-
-# At maximum global Snow, fill the complete luminance plane with deterministic
-# frame-varying static. Keep the upstream transient/speckle algorithm below max.
-ntsc = replace_once(ntsc, '''fn snow(yiq: &mut YiqView, info: &CommonInfo, intensity: f32, anisotropy: f32) {
-    let seeder = Seeder::new(info.seed)
-        .mix(noise_seeds::SNOW)
-        .mix(info.frame_num);''', '''fn snow(yiq: &mut YiqView, info: &CommonInfo, intensity: f32, anisotropy: f32) {
-    if intensity >= 0.999 {
-        let seeder = Seeder::new(info.seed)
-            .mix(noise_seeds::SNOW)
-            .mix(info.frame_num);
-        ZipChunks::new([yiq.y], yiq.dimensions.0).par_for_each(|index, [row]| {
-            let mut rng = Xoshiro256PlusPlus::seed_from_u64(seeder.clone().mix(index).finalize());
-            for sample in row.iter_mut() {
-                *sample = rng.random::<f32>();
-            }
-        });
-        return;
-    }
-
-    let seeder = Seeder::new(info.seed)
-        .mix(noise_seeds::SNOW)
-        .mix(info.frame_num);''', "full-frame snow at maximum")
-
-# Clamp Tracking Error's effective line count to the actual frame height, so
-# full-frame coverage also reaches full wave/noise/snow intensity.
-ntsc = replace_once(ntsc, '''    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
-    let width = yiq.dimensions.0;
-    let height = yiq.num_rows();
-
-    let mut seeder = Seeder::new(info.seed)''', '''    let requested_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
-    let width = yiq.dimensions.0;
-    let height = yiq.num_rows();
-    let num_rows = requested_rows.min(height);
-
-    let mut seeder = Seeder::new(info.seed)''', "tracking error requested height")
-ntsc = replace_once(ntsc, '''    let start_row = height.max(num_rows) - num_rows;
-    let cut_off_rows = num_rows.saturating_sub(height);
-    let affected_rows = &mut yiq.y[start_row * width..];''', '''    let start_row = height - num_rows;
-    let cut_off_rows = 0;
-    let affected_rows = &mut yiq.y[start_row * width..];''', "tracking error full-frame row range")
-ntsc = replace_once(ntsc, '''    shift: f32,
-    mid_line: Option<&HeadSwitchingMidLineSettings>,
-) {
-    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;''', '''    shift: f32,
-    amount: f32,
-    mid_line: Option<&HeadSwitchingMidLineSettings>,
-) {
-    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;''', "head-switching amount argument")
-ntsc = replace_once(ntsc, '''        let row_shift = shift * ((index + offset) as f32 / num_rows as f32).powf(1.5);''', '''        let switch_factor = (num_affected_rows.saturating_sub(index) as f32
-            / num_affected_rows.max(1) as f32).clamp(0.0, 1.0);
-        let row_shift = shift * amount.clamp(0.0, 1.0) * switch_factor.powf(2.0);''', "head-switching displacement amount")
-ntsc = replace_once(ntsc, '''        } else {
-            shift_row(
-                row,
-                noisy_shift,
-                BoundaryHandling::Constant(0.0),
-                info.level,
-            );
-        }
-    });
-}
-
-/// Helper function for generating "snow"/transient speckles.''', '''        } else {
-            shift_row(
-                row,
-                noisy_shift,
-                BoundaryHandling::Constant(0.0),
-                info.level,
-            );
-        }
-
-        // VHS6RIFT-style head-switch static: monochrome speckles rise toward
-        // the bottom of the affected band instead of rendering as a bare line.
-        if amount > 0.0 && switch_factor > 0.0 {
-            let threshold = 1.0 - switch_factor * amount.clamp(0.0, 1.0) * 0.7;
-            let mut static_rng = Xoshiro256PlusPlus::seed_from_u64(
-                seeder.clone().mix(index as u64).mix(0x4845414453574954u64).finalize(),
-            );
-            for sample in row.iter_mut() {
-                let static_value = static_rng.random::<f32>();
-                if static_value > threshold {
-                    *sample = static_value;
-                }
-            }
-        }
-    });
-}
-
-/// Helper function for generating "snow"/transient speckles.''', "head-switching noise band")
-ntsc = replace_once(ntsc, '''            horiz_shift,
-            mid_line,
-        }) = &self.head_switching''', '''            horiz_shift,
-            amount,
-            mid_line,
-        }) = &self.head_switching''', "head-switching settings destructure")
-ntsc = replace_once(ntsc, '''                *horiz_shift,
-                mid_line.as_ref(),''', '''                *horiz_shift,
-                *amount,
-                mid_line.as_ref(),''', "head-switching amount call")
-ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
+/// Emulate timing error in the chrominance carrier for a single line.''', "chroma color static processor")ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
             plane_noise(
                 yiq.i,
                 yiq.dimensions.0,
@@ -435,17 +553,6 @@ ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.
         }
 
         if self.chroma_phase_error > 0.0 {''', '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
-            if chroma_noise_settings.intensity >= 0.999 {
-                // At full Chroma Noise, remove the luminance image too so the
-                // result becomes full-frame colored static, not just color specks.
-                full_frame_static(
-                    yiq.y,
-                    yiq.dimensions.0,
-                    &info,
-                    noise_seeds::VIDEO_LUMA,
-                    true,
-                );
-            }
             plane_noise(
                 yiq.i,
                 yiq.dimensions.0,
