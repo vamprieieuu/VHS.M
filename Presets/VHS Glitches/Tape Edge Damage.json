@@ -1,0 +1,112 @@
+{
+  "description": "A physically damaged cassette edge with creases, scratches, oxide loss and long connected RF tearing.",
+  "downscale": {
+    "enabled": false,
+    "method": "area",
+    "preset": "Custom",
+    "width": 640
+  },
+  "ntsc": {
+    "enabled": true,
+    "settings": {
+      "filter_type": 1,
+      "composite_noise": true,
+      "composite_noise_intensity": 0.48,
+      "luma_noise": true,
+      "luma_noise_intensity": 0.4,
+      "chroma_noise": true,
+      "chroma_noise_intensity": 0.34,
+      "chroma_snow": false,
+      "chroma_snow_intensity": 0,
+      "snow_intensity": 16,
+      "head_switching": true,
+      "head_switching_height": 64,
+      "head_switching_offset": 3,
+      "head_switching_horizontal_shift": 74,
+      "head_switching_start_mid_line": false,
+      "ringing": true,
+      "ringing_power": 5.8,
+      "ringing_scale": 5.1,
+      "ringing_frequency": 0.45,
+      "chroma_phase_error": 0.014,
+      "chroma_delay_horizontal": 5.8,
+      "chroma_delay_vertical": 1.8,
+      "luma_smear": 0.7,
+      "vhs_settings": true,
+      "vhs_edge_wave_enabled": true,
+      "vhs_edge_wave": 2.1,
+      "scale_settings": true,
+      "scale_with_video_size": true,
+      "bandwidth_scale": 0.3,
+      "vertical_scale": 0.3,
+      "random_seed": 0,
+      "use_field": 3,
+      "version": 1
+    }
+  },
+  "glitch": {
+    "enabled": true,
+    "values": {
+      "vcr": 1,
+      "tape_seed": 53,
+      "tape_speed": 2,
+      "tape_generation": 2,
+      "tape_wear": 0.72,
+      "tape_dropouts": 0.78,
+      "tape_scratches": 0.62,
+      "tape_creases": 0.86,
+      "tape_edge_damage": 0.92,
+      "tape_mold": 0.18,
+      "tape_sticky": 0.3,
+      "tape_vaseline": 0.12,
+      "head_wear": 0.54,
+      "head_dirt": 0.38,
+      "dirt_buildup": 0.58,
+      "head_mismatch": 0.46,
+      "head_switch": 3.4,
+      "back_tension": -0.48,
+      "transport_flutter": 0.88,
+      "tracking_offset": 0.72,
+      "dropout_compensation": 0,
+      "timebase_jitter": 0.16,
+      "rf": 0,
+      "rf_crawl": 0,
+      "rf_color": 1,
+      "rf_smear": 0,
+      "rf_soft": 0,
+      "rf_offset": 0,
+      "signal_strength": 1,
+      "ghost_level": 0,
+      "ghost_delay": 2,
+      "hum": 0.04
+    }
+  },
+  "shader": {
+    "enabled": false,
+    "preset": "glow_gauss",
+    "params": {}
+  },
+  "noise_enabled": true,
+  "noise_blend_in": {
+    "all": true
+  },
+  "tracking_blend_in": true,
+  "native_tracking": {
+    "mode": 2,
+    "height": 88,
+    "wave": 76,
+    "snow": 28,
+    "stretch": 300,
+    "direction": 0,
+    "enabled": true
+  },
+  "tape_wrinkle": {
+    "enabled": false,
+    "scroll_speed": 5,
+    "percent_chance": 50,
+    "wrinkle_radius": 40
+  },
+  "vhs_glitch_finish": {
+    "saturation": 94
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "description": "A weak broadcast recording with intermittent sync loss, heavy snow, hum, ghosting and chroma dropout.",
+  "downscale": {
+    "enabled": false,
+    "method": "area",
+    "preset": "Custom",
+    "width": 640
+  },
+  "ntsc": {
+    "enabled": true,
+    "settings": {
+      "filter_type": 1,
+      "composite_noise": true,
+      "composite_noise_intensity": 0.66,
+      "luma_noise": true,
+      "luma_noise_intensity": 0.56,
+      "chroma_noise": true,
+      "chroma_noise_intensity": 0.52,
+      "chroma_snow": true,
+      "chroma_snow_intensity": 0.48,
+      "snow_intensity": 62,
+      "head_switching": true,
+      "head_switching_height": 56,
+      "head_switching_offset": 3,
+      "head_switching_horizontal_shift": 80,
+      "head_switching_start_mid_line": false,
+      "ringing": true,
+      "ringing_power": 3.8,
+      "ringing_scale": 4.3,
+      "ringing_frequency": 0.45,
+      "chroma_phase_error": 0.038,
+      "chroma_phase_noise_intensity": 0.18,
+      "chroma_delay_horizontal": 9.5,
+      "chroma_delay_vertical": 3.2,
+      "luma_smear": 0.48,
+      "vhs_settings": true,
+      "vhs_edge_wave_enabled": true,
+      "vhs_edge_wave": 1.15,
+      "scale_settings": true,
+      "scale_with_video_size": true,
+      "bandwidth_scale": 0.3,
+      "vertical_scale": 0.3,
+      "random_seed": 0,
+      "use_field": 3,
+      "version": 1
+    }
+  },
+  "glitch": {
+    "enabled": true,
+    "values": {
+      "vcr": 1,
+      "tape_seed": 67,
+      "tape_speed": 1,
+      "tape_generation": 1,
+      "tape_wear": 0.42,
+      "tape_dropouts": 0.84,
+      "tape_scratches": 0.28,
+      "tape_creases": 0.18,
+      "tape_edge_damage": 0.22,
+      "tape_mold": 0.06,
+      "tape_sticky": 0.12,
+      "tape_vaseline": 0.04,
+      "head_wear": 0.46,
+      "head_dirt": 0.28,
+      "dirt_buildup": 0.42,
+      "head_mismatch": 0.42,
+      "head_switch": 3.2,
+      "back_tension": 0.32,
+      "transport_flutter": 0.44,
+      "tracking_offset": 0.76,
+      "dropout_compensation": 0,
+      "timebase_jitter": 0.22,
+      "rf": 1,
+      "rf_crawl": 0.54,
+      "rf_color": 1.35,
+      "rf_smear": 0.5,
+      "rf_soft": 0.28,
+      "rf_offset": 0.52,
+      "signal_strength": 0.34,
+      "ghost_level": 0.38,
+      "ghost_delay": 1.1,
+      "hum": 0.18
+    }
+  },
+  "shader": {
+    "enabled": false,
+    "preset": "glow_gauss",
+    "params": {}
+  },
+  "noise_enabled": true,
+  "noise_blend_in": {
+    "all": false
+  },
+  "tracking_blend_in": false,
+  "native_tracking": {
+    "mode": 3,
+    "height": 72,
+    "wave": 96,
+    "snow": 88,
+    "stretch": 260,
+    "direction": 0,
+    "enabled": true
+  },
+  "tape_wrinkle": {
+    "enabled": false,
+    "scroll_speed": 5,
+    "percent_chance": 50,
+    "wrinkle_radius": 40
+  },
+  "vhs_glitch_finish": {
+    "saturation": 78
+  }
+}

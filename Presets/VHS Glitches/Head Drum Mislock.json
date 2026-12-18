@@ -1,0 +1,112 @@
+{
+  "description": "A deck-side failure with mismatched heads, dirty drum, unstable transport and narrow chroma tearing.",
+  "downscale": {
+    "enabled": false,
+    "method": "area",
+    "preset": "Custom",
+    "width": 640
+  },
+  "ntsc": {
+    "enabled": true,
+    "settings": {
+      "filter_type": 1,
+      "composite_noise": true,
+      "composite_noise_intensity": 0.24,
+      "luma_noise": true,
+      "luma_noise_intensity": 0.32,
+      "chroma_noise": true,
+      "chroma_noise_intensity": 0.22,
+      "chroma_snow": false,
+      "chroma_snow_intensity": 0,
+      "snow_intensity": 8,
+      "head_switching": true,
+      "head_switching_height": 50,
+      "head_switching_offset": 3,
+      "head_switching_horizontal_shift": 68,
+      "head_switching_start_mid_line": false,
+      "ringing": true,
+      "ringing_power": 4.2,
+      "ringing_scale": 4.1,
+      "ringing_frequency": 0.45,
+      "chroma_phase_error": 0.018,
+      "chroma_delay_horizontal": 4.2,
+      "chroma_delay_vertical": 1.2,
+      "luma_smear": 0.36,
+      "vhs_settings": true,
+      "vhs_edge_wave_enabled": true,
+      "vhs_edge_wave": 1.3,
+      "scale_settings": true,
+      "scale_with_video_size": true,
+      "bandwidth_scale": 0.3,
+      "vertical_scale": 0.3,
+      "random_seed": 0,
+      "use_field": 3,
+      "version": 1
+    }
+  },
+  "glitch": {
+    "enabled": true,
+    "values": {
+      "vcr": 1,
+      "tape_seed": 29,
+      "tape_speed": 1,
+      "tape_generation": 0,
+      "tape_wear": 0.28,
+      "tape_dropouts": 0.14,
+      "tape_scratches": 0.08,
+      "tape_creases": 0.12,
+      "tape_edge_damage": 0.1,
+      "tape_mold": 0.02,
+      "tape_sticky": 0.08,
+      "tape_vaseline": 0.04,
+      "head_wear": 0.88,
+      "head_dirt": 0.74,
+      "dirt_buildup": 0.76,
+      "head_mismatch": 0.82,
+      "head_switch": 5.6,
+      "back_tension": 0.52,
+      "transport_flutter": 0.72,
+      "tracking_offset": 0.96,
+      "dropout_compensation": 0,
+      "timebase_jitter": 0.24,
+      "rf": 0,
+      "rf_crawl": 0,
+      "rf_color": 1,
+      "rf_smear": 0,
+      "rf_soft": 0,
+      "rf_offset": 0,
+      "signal_strength": 1,
+      "ghost_level": 0,
+      "ghost_delay": 2,
+      "hum": 0.03
+    }
+  },
+  "shader": {
+    "enabled": false,
+    "preset": "glow_gauss",
+    "params": {}
+  },
+  "noise_enabled": true,
+  "noise_blend_in": {
+    "all": true
+  },
+  "tracking_blend_in": true,
+  "native_tracking": {
+    "mode": 3,
+    "height": 44,
+    "wave": 94,
+    "snow": 18,
+    "stretch": 185,
+    "direction": 0,
+    "enabled": true
+  },
+  "tape_wrinkle": {
+    "enabled": false,
+    "scroll_speed": 5,
+    "percent_chance": 50,
+    "wrinkle_radius": 40
+  },
+  "vhs_glitch_finish": {
+    "saturation": 88
+  }
+}
