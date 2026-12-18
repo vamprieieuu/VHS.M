@@ -24,6 +24,9 @@ pub struct Look {
     /// None when the file names a method this version doesn't know.
     pub downscale_method: Option<DownscaleMethod>,
     pub ntsc_enabled: Option<bool>,
+    /// Optional master gate for the four independent Noise families. When
+    /// absent, bundled presets retain their own per-family switches.
+    pub noise_enabled: Option<bool>,
     pub ntsc_settings: Option<Map<String, Value>>,
     pub shader_enabled: Option<bool>,
     pub shader_preset: Option<String>,
@@ -76,6 +79,7 @@ impl Look {
             look.ntsc_enabled = n.get("enabled").and_then(Value::as_bool);
             look.ntsc_settings = n.get("settings").and_then(Value::as_object).cloned();
         }
+        look.noise_enabled = raw.get("noise_enabled").and_then(Value::as_bool);
         if let Some(s) = raw.get("shader").and_then(Value::as_object) {
             look.shader_enabled = s.get("enabled").and_then(Value::as_bool);
             look.shader_preset = s.get("preset").and_then(Value::as_str).map(str::to_string);
@@ -211,6 +215,13 @@ impl Look {
         let mut ntsc = self.ntsc_settings.clone().unwrap_or_else(crate::ntsc_default_values);
         if let Some(evaluator) = &evaluator {
             for (key, value) in evaluator.ntsc(t) { ntsc.insert(key, value); }
+        }
+        // The Noise master switch is a gate, not a destructive edit of the
+        // four child switches. Turning it off preserves each child's state.
+        if self.noise_enabled == Some(false) {
+            for key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"] {
+                ntsc.insert(key.to_string(), Value::Bool(false));
+            }
         }
         let digital_values = self.digital.as_ref().filter(|d| d.0).map(|d| {
             let mut values = d.1.clone();
