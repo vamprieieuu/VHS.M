@@ -49,6 +49,7 @@ enum Binding {
     TapeWrinkleScrollSpeed,
     TapeWrinkleChance,
     TapeWrinkleRadius,
+    VhsProSaturation,
     NoiseSnowIntensity,
     NativeTrackingPreset,
     NativeTrackingHeight,
@@ -418,6 +419,13 @@ fn build_controls() -> Result<ControlSet, String> {
         push_control(&mut groups, &mut all, &mut id, target_group, label, binding, kind);
 
     }
+
+    let saturation_default = base.raw.get("vhspro").and_then(Value::as_object)
+        .and_then(|m| m.get("saturation")).and_then(Value::as_f64)
+        .or_else(|| base.raw.get("vhs_glitch_finish").and_then(Value::as_object)
+            .and_then(|m| m.get("saturation")).and_then(Value::as_f64)).unwrap_or(100.0);
+    push_control(&mut groups, &mut all, &mut id, 5, "Saturation", Binding::VhsProSaturation,
+        ControlKind::Float { min: 0.0, max: 200.0, default: saturation_default, step: 1.0 });
 
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
@@ -918,6 +926,10 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|m| m.get("percent_chance")).and_then(Value::as_f64).unwrap_or(50.0),
         Binding::TapeWrinkleRadius => look.raw.get("tape_wrinkle").and_then(Value::as_object)
             .and_then(|m| m.get("wrinkle_radius")).and_then(Value::as_f64).unwrap_or(40.0),
+        Binding::VhsProSaturation => look.raw.get("vhs_glitch_finish").and_then(Value::as_object)
+            .and_then(|m| m.get("saturation")).and_then(Value::as_f64)
+            .or_else(|| look.raw.get("vhspro").and_then(Value::as_object)
+                .and_then(|m| m.get("saturation")).and_then(Value::as_f64)).unwrap_or(100.0),
         Binding::NativeTrackingPreset => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("mode")).and_then(Value::as_f64)
             .unwrap_or_else(|| if look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1223,6 +1235,12 @@ fn apply_controls(
             }
             Binding::TrackingBlendIn => {
                 look.raw.insert("tracking_blend_in".into(), Value::Bool(value >= 0.5));
+            }
+            Binding::VhsProSaturation => {
+                let key = if look.raw.contains_key("vhs_glitch_finish") { "vhs_glitch_finish" } else { "vhspro" };
+                let mut profile = look.raw.get(key).and_then(Value::as_object).cloned().unwrap_or_default();
+                profile.insert("saturation".into(), Value::from(value.clamp(0.0, 200.0)));
+                look.raw.insert(key.into(), Value::Object(profile));
             }
             Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius => {
                 let mut wrinkle = look.raw.get("tape_wrinkle").and_then(Value::as_object).cloned().unwrap_or_default();
@@ -1793,9 +1811,9 @@ fn render(
         }
     }
 
-    if let Some(profile) = look.raw.get("vhspro").and_then(Value::as_object) {
+    if let Some(profile) = look.raw.get("vhs_glitch_finish").and_then(Value::as_object) {
         apply_vhspro_saturation(&mut result, profile.get("saturation").and_then(Value::as_f64).unwrap_or(100.0));
-    } else if let Some(profile) = look.raw.get("vhs_glitch_finish").and_then(Value::as_object) {
+    } else if let Some(profile) = look.raw.get("vhspro").and_then(Value::as_object) {
         apply_vhspro_saturation(&mut result, profile.get("saturation").and_then(Value::as_f64).unwrap_or(100.0));
     }
 
