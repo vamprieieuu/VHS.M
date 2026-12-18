@@ -1268,11 +1268,11 @@ fn apply_controls(
                     _ => unreachable!(),
                 };
                 native.insert(key.into(), stored);
-                native.entry("enabled".into()).or_insert(Value::Bool(false));
-                native.entry("height".into()).or_insert(Value::from(44.0));
-                native.entry("wave".into()).or_insert(Value::from(50.0));
-                native.entry("snow".into()).or_insert(Value::from(0.0));
-                native.entry("direction".into()).or_insert(Value::from(0));
+                native.entry("enabled").or_insert(Value::Bool(false));
+                native.entry("height").or_insert(Value::from(44.0));
+                native.entry("wave").or_insert(Value::from(50.0));
+                native.entry("snow").or_insert(Value::from(0.0));
+                native.entry("direction").or_insert(Value::from(0));
                 look.raw.insert("native_tracking".into(), Value::Object(native));
             }
             Binding::NoiseSnowIntensity => {
