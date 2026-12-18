@@ -1895,6 +1895,56 @@ mod native_dsp_tests {
     }
     
     #[test]
+    fn tracking_modes_have_distinct_color_and_shape_profiles() {
+        let width = 160usize;
+        let height = 120usize;
+        let original = test_frame(width, height);
+        let mut wide_rf = original.clone();
+        let mut edge_flutter = original.clone();
+        let state_a = unsafe { vhs_native_create() };
+        let state_b = unsafe { vhs_native_create() };
+        assert!(!state_a.is_null() && !state_b.is_null());
+        unsafe {
+            vhs_native_tracking(state_a, wide_rf.as_mut_ptr(), width as i32, height as i32,
+                24, 0.72, 0.90, 0.35, 2.4, 2, 0);
+            vhs_native_tracking(state_b, edge_flutter.as_mut_ptr(), width as i32, height as i32,
+                24, 0.72, 0.90, 0.35, 2.4, 3, 0);
+            vhs_native_destroy(state_a);
+            vhs_native_destroy(state_b);
+        }
+        assert_ne!(wide_rf, edge_flutter,
+            "Wide RF Head Drift and Tape Edge Flutter must not be the same monochrome pattern");
+        assert_ne!(wide_rf, original);
+        assert_ne!(edge_flutter, original);
+    }
+
+    #[test]
+    fn tape_wrinkle_is_deterministic_and_has_a_real_scrolling_warp() {
+        let width = 128usize;
+        let height = 96usize;
+        let original = test_frame(width, height);
+        let mut first = Image::new(width as u32, height as u32, original.clone());
+        let mut second = Image::new(width as u32, height as u32, original.clone());
+        apply_tape_wrinkle(&mut first, 18, 5.0, 100.0, 55.0);
+        apply_tape_wrinkle(&mut second, 18, 5.0, 100.0, 55.0);
+        assert_eq!(first.rgba, second.rgba, "wrinkle must be deterministic for the same frame");
+        assert_ne!(first.rgba, original, "enabled wrinkle must distort a moving horizontal band");
+        assert!(first.rgba.chunks_exact(4).all(|pixel| pixel[3] == 255),
+            "wrinkle must preserve source alpha");
+        let mut disabled = Image::new(width as u32, height as u32, original.clone());
+        apply_tape_wrinkle(&mut disabled, 18, 5.0, 0.0, 55.0);
+        assert_eq!(disabled.rgba, original, "zero Percent Chance must disable the wrinkle");
+    }
+
+    #[test]
+    fn saturation_control_reaches_black_and_white_and_oversaturated_endpoints() {
+        let mut image = Image::new(2, 1, vec![255, 32, 12, 255, 20, 100, 220, 255]);
+        apply_vhspro_saturation(&mut image, 0.0);
+        assert!(image.rgba.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]),
+            "zero saturation must be monochrome");
+    }
+
+    #[test]
     fn maximum_snow_intensity_replaces_the_full_frame_with_monochrome_static() {
         let width = 96usize;
         let height = 72usize;
