@@ -281,32 +281,7 @@ ntsc = replace_once(ntsc, '''fn plane_noise(
     }
     let seeder = Seeder::new(info.seed).mix(noise_seed).mix(info.frame_num);''', "plane noise maximum")
 
-ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
-            plane_noise(
-                yiq.i,
-                yiq.dimensions.0,
-                &info,
-                chroma_noise_settings,
-                noise_seeds::VIDEO_CHROMA_I,
-            );''', '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
-            if chroma_noise_settings.intensity >= 0.999 {
-                // At full Chroma Noise, remove the luminance image too so the
-                // result becomes full-frame colored static, not just color specks.
-                full_frame_static(
-                    yiq.y,
-                    yiq.dimensions.0,
-                    &info,
-                    noise_seeds::VIDEO_LUMA,
-                    true,
-                );
-            }
-            plane_noise(
-                yiq.i,
-                yiq.dimensions.0,
-                &info,
-                chroma_noise_settings,
-                noise_seeds::VIDEO_CHROMA_I,
-            );''', "full-frame chroma noise")
+
 
 ntsc = replace_once(ntsc, '''    pub const VIDEO_CHROMA_I: u64 = 1;
     pub const VIDEO_CHROMA_Q: u64 = 9;
@@ -460,6 +435,17 @@ ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.
         }
 
         if self.chroma_phase_error > 0.0 {''', '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
+            if chroma_noise_settings.intensity >= 0.999 {
+                // At full Chroma Noise, remove the luminance image too so the
+                // result becomes full-frame colored static, not just color specks.
+                full_frame_static(
+                    yiq.y,
+                    yiq.dimensions.0,
+                    &info,
+                    noise_seeds::VIDEO_LUMA,
+                    true,
+                );
+            }
             plane_noise(
                 yiq.i,
                 yiq.dimensions.0,
