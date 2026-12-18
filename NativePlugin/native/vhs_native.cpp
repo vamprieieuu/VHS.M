@@ -38,7 +38,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     }
 
     direction = std::clamp(direction, 0, 3);
-    mode = std::clamp(mode, 1, 4);
+    mode = std::clamp(mode, 1, 3);
     if (state.tracking_direction != direction || state.tracking_mode != mode) {
         state.tracking.reset();
         state.tracking_direction = direction;
@@ -88,14 +88,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.burst_len_max = std::clamp(0.28f * safe_stretch, 0.005f, 0.95f);
     params.chroma_smear_px = 14.0f * safe_stretch;
     if (mode == 2) {
-        // The reverse sweep is anchored at the lower edge and travels upward.
-        params.band_top_y = std::max(0.0f, 1.0f - safe_coverage);
-        params.band_bottom_y = 0.98f;
-        params.tracking_chaos = 0.92f * safe_wave;
-        params.max_row_shear_px = 220.0f * safe_wave;
-        params.head_switch_skew_px = 48.0f * safe_wave;
-        params.spark_density = 0.22f + 0.55f * safe_wave;
-    } else if (mode == 3) {
         // Wide RF head drift: broad row displacement and long, connected bursts.
         params.band_top_y = 0.0f;
         params.band_bottom_y = std::clamp(safe_coverage * 1.20f, 0.15f, 0.98f);
@@ -109,7 +101,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.spark_density = 0.35f + 0.55f * safe_wave;
         params.black_streak_density = 0.72f;
         params.dropout_strength = 0.62f;
-    } else if (mode == 4) {
+    } else if (mode == 3) {
         // Tape-edge flutter: narrower band, faster tearing, and more chroma drag.
         params.band_top_y = 0.08f;
         params.band_bottom_y = std::clamp(0.08f + safe_coverage * 0.82f, 0.15f, 0.96f);
