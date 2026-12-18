@@ -455,7 +455,7 @@ ntsc = replace_once(ntsc, '''fn head_switching(
                 row,
                 scratch,
                 noisy_shift,
-                BoundaryHandling::Constant(0.0),
+                BoundaryHandling::Extend,
                 info.level,
             );
 
@@ -487,7 +487,7 @@ ntsc = replace_once(ntsc, '''fn head_switching(
             shift_row(
                 row,
                 noisy_shift,
-                BoundaryHandling::Constant(0.0),
+                BoundaryHandling::Extend,
                 info.level,
             );
         }
