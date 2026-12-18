@@ -577,9 +577,13 @@ fn ntsc_parent_toggles(name: &str) -> &'static [&'static str] {
         "tracking_noise_height" | "tracking_noise_wave_intensity" | "tracking_noise_snow_intensity"
         | "tracking_noise_noise_intensity" | "tracking_noise_snow_anisotropy" => &["tracking_noise"],
         "ringing_frequency" | "ringing_power" | "ringing_scale" => &["ringing"],
-        "vhs_tape_speed" | "vhs_chroma_loss" | "vhs_sharpen" | "vhs_sharpen_frequency"
-        | "vhs_sharpen_enabled" | "vhs_edge_wave" | "vhs_edge_wave_speed"
-        | "vhs_edge_wave_frequency" | "vhs_edge_wave_detail" | "vhs_edge_wave_enabled" => &["vhs_settings"],
+        "vhs_tape_speed" | "vhs_chroma_loss" => &["vhs_settings"],
+        "vhs_sharpen" | "vhs_sharpen_frequency" => &["vhs_settings", "vhs_sharpen_enabled"],
+        "vhs_sharpen_enabled" => &["vhs_settings"],
+        "vhs_edge_wave" | "vhs_edge_wave_speed" | "vhs_edge_wave_frequency" | "vhs_edge_wave_detail" => {
+            &["vhs_settings", "vhs_edge_wave_enabled"]
+        }
+        "vhs_edge_wave_enabled" => &["vhs_settings"],
         _ => &[],
     }
 }
@@ -789,14 +793,16 @@ impl AdobePluginGlobal for Plugin {
                         let mut required = Vec::new();
                         match &control.binding {
                             Binding::Digital(_) | Binding::DigitalPercent(_) => required.push("DigitalEnabled"),
-                            Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) => {
+                                            Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) => {
                                 required.extend(ntsc_parent_toggles(key).iter().copied());
+                                if key == "snow_anisotropy" { required.push("NoiseSnowEnabled"); }
                             }
                             _ => {}
                         }
                         for parent in required {
                             let toggle = set.controls.iter().find(|candidate| match parent {
                                 "DigitalEnabled" => matches!(&candidate.binding, Binding::DigitalEnabled),
+                                "NoiseSnowEnabled" => matches!(&candidate.binding, Binding::NoiseSnowEnabled),
                                 name => matches!(&candidate.binding, Binding::NtscToggle(key) if key == name),
                             });
                             if let Some(toggle) = toggle { set_control_value(params, toggle, 1.0)?; }
@@ -912,6 +918,7 @@ fn apply_controls(
             }
             Binding::NtscEnabled => look.ntsc_enabled = Some(value >= 0.5),
             Binding::Ntsc(key) => {
+                if key == "snow_anisotropy" { snow_enabled_override = Some(true); }
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 let stored = Value::from(value);
                 map.insert(key.clone(), stored.clone());
