@@ -17,7 +17,7 @@ extern "C" {
     fn vhs_native_destroy(state: *mut std::ffi::c_void);
     fn vhs_native_tracking(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32,
-        frame: i32, coverage: f32, wave: f32, snow: f32,
+        frame: i32, coverage: f32, wave: f32, snow: f32, direction: i32,
     );
     fn vhs_native_engine(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32, params: *const f32,
@@ -50,6 +50,7 @@ enum Binding {
     NativeTrackingHeight,
     NativeTrackingWave,
     NativeTrackingSnow,
+    NativeTrackingDirection,
     VhsEngineParam(String),
     DownscaleEnabled,
     DownscaleWidth,
@@ -438,6 +439,12 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 6, "DSP Snow Intensity", Binding::NativeTrackingSnow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 6, "DSP Direction", Binding::NativeTrackingDirection,
+        ControlKind::Popup {
+            options: vec!["Top to Bottom".into(), "Bottom to Top".into(), "Left to Right".into(), "Right to Left".into()],
+            values: vec![0.0, 1.0, 2.0, 3.0],
+            default: 0.0,
+        });
 
     push_control(&mut groups, &mut all, &mut id, 11, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
@@ -935,6 +942,8 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0),
         Binding::NativeTrackingSnow => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0),
+        Binding::NativeTrackingDirection => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("direction")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::VhsEngineParam(key) => look.raw.get("vhs_engine_params").and_then(Value::as_object)
             .and_then(|m| m.get(key)).and_then(Value::as_f64).unwrap_or_else(|| control_default(c)),
         Binding::NoiseSnowIntensity => {
@@ -1243,13 +1252,14 @@ fn apply_controls(
                 look.raw.insert("vhs_engine_params".into(), Value::Object(values));
             }
             Binding::NativeTrackingEnabled | Binding::NativeTrackingHeight
-            | Binding::NativeTrackingWave | Binding::NativeTrackingSnow => {
+            | Binding::NativeTrackingWave | Binding::NativeTrackingSnow | Binding::NativeTrackingDirection => {
                 let mut native = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
                 let (key, stored) = match &c.binding {
                     Binding::NativeTrackingEnabled => ("enabled", Value::Bool(value >= 0.5)),
                     Binding::NativeTrackingHeight => ("height", Value::from(value.clamp(0.0, 100.0))),
                     Binding::NativeTrackingWave => ("wave", Value::from(value.clamp(0.0, 100.0))),
                     Binding::NativeTrackingSnow => ("snow", Value::from(value.clamp(0.0, 100.0))),
+                    Binding::NativeTrackingDirection => ("direction", Value::from(value.round().clamp(0.0, 3.0))),
                     _ => unreachable!(),
                 };
                 native.insert(key.into(), stored);
@@ -1257,6 +1267,7 @@ fn apply_controls(
                 native.entry("height".into()).or_insert(Value::from(44.0));
                 native.entry("wave".into()).or_insert(Value::from(50.0));
                 native.entry("snow".into()).or_insert(Value::from(0.0));
+                native.entry("direction".into()).or_insert(Value::from(0));
                 look.raw.insert("native_tracking".into(), Value::Object(native));
             }
             Binding::NoiseSnowIntensity => {
@@ -1645,6 +1656,7 @@ fn render(
                     *native_state as *mut std::ffi::c_void,
                     result.rgba.as_mut_ptr(), result.width as i32, result.height as i32,
                     frame.clamp(0, i32::MAX as i64) as i32, coverage, wave, snow,
+                    native.get("direction").and_then(Value::as_f64).unwrap_or(0.0).round().clamp(0.0, 3.0) as i32,
                 );
             }
         }
