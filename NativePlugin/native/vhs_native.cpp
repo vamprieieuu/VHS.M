@@ -47,8 +47,8 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         for (int x = 0; x < width; ++x) {
             int ox = x, oy = y;
             if (direction == 1) { oy = height - 1 - y; }
-            else if (direction == 2) { ox = y; oy = width - 1 - x; }
-            else if (direction == 3) { ox = height - 1 - y; oy = x; }
+            else if (direction == 2) { ox = height - 1 - y; oy = x; }
+            else if (direction == 3) { ox = y; oy = width - 1 - x; }
             const std::size_t from = (static_cast<std::size_t>(y) * width + x) * 4;
             const std::size_t to = (static_cast<std::size_t>(oy) * ow + ox) * 4;
             std::copy_n(argb.data() + from, 4, oriented.data() + to);
