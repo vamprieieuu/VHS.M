@@ -193,16 +193,16 @@ fn flatten_ntsc(items: &[NtscSetting], out: &mut Vec<NtscSetting>) {
 
 fn controls() -> Result<&'static ControlSet, ae::Error> {
     static SET: OnceLock<Result<ControlSet, String>> = OnceLock::new();
-    match SET.get_or_init(|| build_controls().map_err(|e| format!("{e:#}"))) {
+    match SET.get_or_init(build_controls) {
         Ok(set) => Ok(set),
         Err(error) => { eprintln!("VHS.M parameter schema: {error}"); Err(ae::Error::Generic) }
     }
 }
 
-fn build_controls() -> anyhow::Result<ControlSet> {
+fn build_controls() -> Result<ControlSet, String> {
     let preset_default = default_index().min(PRESETS.len().saturating_sub(1));
-    let base = Look::parse(PRESETS[preset_default].1)?;
-    let shaders = shader_directory().map_err(|_| anyhow::anyhow!("shader extraction failed"))?;
+    let base = Look::parse(PRESETS[preset_default].1).map_err(|e| e.to_string())?;
+    let shaders = shader_directory().map_err(|e| format!("shader extraction failed: {e:?}"))?;
 
     let mut groups = vec![
         ControlGroup { name: "Crop / Downscale".into(), controls: Vec::new() },
@@ -315,7 +315,7 @@ fn build_controls() -> anyhow::Result<ControlSet> {
 
     for (shader_id, shader_label, relative) in ntscrt_engine::CRT_SHADERS {
         let preset_path = shaders.join(relative);
-        for p in ntscrt_engine::preset_parameters(&preset_path)? {
+        for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
             let default = base.shader_params.get(&p.name).copied().unwrap_or(p.initial) as f64;
             let kind = ControlKind::Float {
                 min: p.minimum as f64, max: p.maximum as f64,
