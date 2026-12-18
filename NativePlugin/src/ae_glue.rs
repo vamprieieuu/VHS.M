@@ -9,8 +9,8 @@ use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
 use ntscrt_engine::glitch::{Group as GlitchGroup, Kind as GlitchKind, PARAMS as GLITCH_PARAMS};
 use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalFormat};
-use ntscrt_engine::{NtscKind, NtscSetting, HIDDEN_FROM_PANEL};
-use ntscrt_engine::serde_json::Value;
+use ntscrt_engine::{NtscKind, NtscSetting, NtscSettings, HIDDEN_FROM_PANEL};
+use ntscrt_engine::serde_json::{Map, Value};
 
 use crate::presets::{
     default_index, glitch_preset_indices, glitch_preset_display_names,
@@ -30,6 +30,7 @@ ae::define_effect!(Plugin, Sequence, ParamID);
 #[derive(Clone)]
 enum Binding {
     NoiseEnabled,
+    NoiseBlendIn(String),
     NoiseMasterIntensity,
     NoiseSnowIntensity,
     DownscaleEnabled,
@@ -266,6 +267,16 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 0, "Snow intensity",
         Binding::NoiseSnowIntensity,
         ControlKind::Float { min: 0.0, max: 100.0, default: snow_default, step: 1.0 });
+    for (label, key) in [
+        ("Composite Noise — Blend In", "composite_noise"),
+        ("Black & White Noise — Blend In", "black_white_noise"),
+        ("Color Noise — Blend In", "color_noise"),
+        ("Chroma Color Static — Blend In", "chroma_static"),
+        ("Snow — Blend In", "snow"),
+    ] {
+        push_control(&mut groups, &mut all, &mut id, 0, label,
+            Binding::NoiseBlendIn(key.into()), ControlKind::Toggle { default: 1.0 });
+    }
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
     push_control(&mut groups, &mut all, &mut id, 3, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
@@ -685,6 +696,8 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             });
             if enabled { 1.0 } else { 0.0 }
         }
+        Binding::NoiseBlendIn(key) => look.raw.get("noise_blend_in").and_then(Value::as_object)
+            .and_then(|m| m.get(key)).and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
         Binding::NoiseMasterIntensity => {
             let defaults = ntscrt_engine::ntsc_default_values();
             [
@@ -868,7 +881,7 @@ impl AdobePluginGlobal for Plugin {
                                 required.push("NtscEnabled");
                             }
                             Binding::Shader(_, _) | Binding::ShaderPercent(_, _) => required.push("ShaderEnabled"),
-                            Binding::NoiseEnabled => required.push("NtscEnabled"),
+                            Binding::NoiseEnabled | Binding::NoiseBlendIn(_) => required.push("NtscEnabled"),
                             Binding::NoiseMasterIntensity => {
                                 required.push("NoiseEnabled");
                                 required.push("NtscEnabled");
@@ -961,6 +974,12 @@ fn apply_controls(
                 let enabled = value >= 0.5;
                 look.noise_enabled = Some(enabled);
                 look.raw.insert("noise_enabled".into(), Value::Bool(enabled));
+                look.ntsc_enabled = Some(true);
+            }
+            Binding::NoiseBlendIn(key) => {
+                let mut blend = look.raw.get("noise_blend_in").and_then(Value::as_object).cloned().unwrap_or_default();
+                blend.insert(key.clone(), Value::Bool(value >= 0.5));
+                look.raw.insert("noise_blend_in".into(), Value::Object(blend));
                 look.ntsc_enabled = Some(true);
             }
             Binding::NoiseMasterIntensity => {
@@ -1158,6 +1177,75 @@ fn from_rgba8(rgba: &[u8], output: &mut ae::Layer) {
     }
 }
 
+fn apply_post_noise_overlay(
+    look: &Look,
+    settings: &ntscrt_engine::Settings,
+    image: &mut Image,
+    frame: usize,
+) -> Result<(), ae::Error> {
+    let Some(NtscSettings::Json(json)) = settings.ntsc.as_ref() else { return Ok(()); };
+    let blend = look.raw.get("noise_blend_in").and_then(Value::as_object);
+    let mut with_noise: Map<String, Value> = ntscrt_engine::serde_json::from_str(json)
+        .map_err(|e| { eprintln!("VHS.M post-noise settings: {e}"); ae::Error::Generic })?;
+    let mut without_noise = with_noise.clone();
+    let defaults = ntscrt_engine::ntsc_default_values();
+    let source = look.ntsc_settings.as_ref();
+
+    let mut has_post_noise = false;
+    if look.noise_enabled != Some(false) {
+        for (blend_key, setting_key) in [
+            ("composite_noise", "composite_noise"),
+            ("black_white_noise", "luma_noise"),
+            ("color_noise", "chroma_noise"),
+            ("chroma_static", "chroma_snow"),
+        ] {
+            if blend.and_then(|m| m.get(blend_key)).and_then(Value::as_bool) == Some(false) {
+                let enabled = source.and_then(|m| m.get(setting_key)).and_then(Value::as_bool)
+                    .or_else(|| defaults.get(setting_key).and_then(Value::as_bool))
+                    .unwrap_or(false);
+                if enabled {
+                    with_noise.insert(setting_key.into(), Value::Bool(true));
+                    without_noise.insert(setting_key.into(), Value::Bool(false));
+                    has_post_noise = true;
+                }
+            }
+        }
+    }
+
+    if blend.and_then(|m| m.get("snow")).and_then(Value::as_bool) == Some(false) {
+        let intensity = source.and_then(|m| m.get("snow_intensity")).and_then(Value::as_f64)
+            .or_else(|| defaults.get("snow_intensity").and_then(Value::as_f64)).unwrap_or(0.0);
+        if intensity > 0.0 {
+            with_noise.insert("snow_intensity".into(), Value::from(intensity));
+            without_noise.insert("snow_intensity".into(), Value::from(0.0));
+            has_post_noise = true;
+        }
+    }
+
+    if !has_post_noise { return Ok(()); }
+    let with_settings = NtscSettings::Json(Value::Object(with_noise).to_string());
+    let without_settings = NtscSettings::Json(Value::Object(without_noise).to_string());
+    let mut with_image = image.clone();
+    let mut without_image = image.clone();
+    ntscrt_engine::apply_ntsc(&mut with_image, &with_settings, frame)
+        .map_err(|e| { eprintln!("VHS.M post-noise render: {e:#}"); ae::Error::Generic })?;
+    ntscrt_engine::apply_ntsc(&mut without_image, &without_settings, frame)
+        .map_err(|e| { eprintln!("VHS.M post-noise baseline: {e:#}"); ae::Error::Generic })?;
+
+    // Difference the same deterministic NTSCRT pass with and without the
+    // selected noise families. This keeps the original picture intact while
+    // adding only those noise layers after the VCR/Glitch and CRT chain.
+    for i in (0..image.rgba.len()).step_by(4) {
+        for channel in 0..3 {
+            let value = image.rgba[i + channel] as i32
+                + with_image.rgba[i + channel] as i32
+                - without_image.rgba[i + channel] as i32;
+            image.rgba[i + channel] = value.clamp(0, 255) as u8;
+        }
+    }
+    Ok(())
+}
+
 fn render(
     in_data: &ae::InData,
     params: &ae::Parameters<ParamID>,
@@ -1198,8 +1286,9 @@ fn render(
     // CRT shader is disabled. An AE effect must always return the requested
     // output dimensions, so use the export path's shader-bypass enlargement
     // (nearest integer upscale followed by the final area fit) as well.
-    let result = shared.engine.render_export(&settings, (w as u32, h as u32), None)
+    let mut result = shared.engine.render_export(&settings, (w as u32, h as u32), None)
         .map_err(|e| { eprintln!("VHS.M render: {e:#}"); ae::Error::Generic })?;
+    apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
     shared.active_look = Some(selected);
     shared.last_frame = Some(frame);
     from_rgba8(&result.rgba, &mut output);
