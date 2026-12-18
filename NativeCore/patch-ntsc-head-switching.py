@@ -244,8 +244,11 @@ ntsc = replace_once(ntsc, '''fn head_switching(
     let vertical_room = height.saturating_sub(num_affected_rows.min(height));
     let y_offset = (vertical_room as f32 * (1.0 - position_y.clamp(0.0, 1.0))).round() as usize;
     let start_row = original_start_row.saturating_sub(y_offset).min(height);
-    let affected_rows = &mut yiq.y[start_row * width..];
-    let scratch = &mut yiq.scratch[start_row * width..];
+    let end_row = (start_row + num_affected_rows.min(height)).min(height);
+    let start = start_row * width;
+    let end = end_row * width;
+    let affected_rows = &mut yiq.y[start..end];
+    let scratch = &mut yiq.scratch[start..end];
     let cut_off_rows = num_affected_rows.saturating_sub(height);
 
     let seeder = Seeder::new(info.seed)
