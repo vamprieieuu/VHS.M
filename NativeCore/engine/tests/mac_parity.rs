@@ -29,8 +29,9 @@ fn ntsc_defaults_match_the_mac() {
         }
     }
     // Native-only additions absent from the Mac reference fixture.
-    const NATIVE_NTSC_EXTENSIONS: [&str; 3] = [
+    const NATIVE_NTSC_EXTENSIONS: [&str; 4] = [
         "head_switching_position_y",
+        "head_switching_direction",
         "chroma_snow",
         "chroma_snow_intensity",
     ];
