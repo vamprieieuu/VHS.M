@@ -724,9 +724,10 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             noise.insert("chroma_snow".into(), Value::Bool(true));
             noise.insert("snow_intensity".into(), Value::from(0.0));
             for key in ["composite_noise_intensity", "luma_noise_intensity",
-                "chroma_noise_intensity", "chroma_snow_intensity"] {
+                "chroma_noise_intensity"] {
                 noise.insert(key.into(), Value::from(0.20));
             }
+            noise.insert("chroma_snow_intensity".into(), Value::from(0.0));
             empty.ntsc_settings = Some(noise);
             empty
         }
