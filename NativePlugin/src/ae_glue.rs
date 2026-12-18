@@ -29,6 +29,7 @@ ae::define_effect!(Plugin, Sequence, ParamID);
 
 #[derive(Clone)]
 enum Binding {
+    NoiseEnabled,
     NoiseMasterIntensity,
     NoiseSnowIntensity,
     DownscaleEnabled,
@@ -247,13 +248,18 @@ fn build_controls() -> Result<ControlSet, String> {
             noise_values.insert(key.clone(), value.clone());
         }
     }
+    let noise_enabled_default = ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"]
+        .iter().any(|key| noise_values.get(*key).and_then(Value::as_bool).unwrap_or(false));
     let noise_master_default = [
         "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
         "chroma_snow_intensity",
     ].iter().filter_map(|key| noise_values.get(*key).and_then(Value::as_f64))
       .fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100.0;
+    let noise_master_default = noise_master_default.round();
     let snow_default = noise_values.get("snow_intensity")
         .and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0) * 100.0;
+    push_control(&mut groups, &mut all, &mut id, 0, "Enable Noise", Binding::NoiseEnabled,
+        ControlKind::Toggle { default: noise_enabled_default as u8 as f64 });
     push_control(&mut groups, &mut all, &mut id, 0, "Noise intensity",
         Binding::NoiseMasterIntensity,
         ControlKind::Float { min: 0.0, max: 100.0, default: noise_master_default, step: 1.0 });
@@ -369,7 +375,11 @@ fn build_controls() -> Result<ControlSet, String> {
     }
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
+        if p.id == "head_switch" {
+            push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
+        } else {
+            push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
+        }
     }
     push_control(&mut groups, &mut all, &mut id, 8, "Enable TV reception", Binding::GlitchEnabled,
         ControlKind::Toggle { default: base.glitch_enabled as u8 as f64 });
@@ -599,26 +609,64 @@ fn ntsc_parent_toggles(name: &str) -> &'static [&'static str] {
     }
 }
 
-fn selected_preset_index(
-    params: &ae::Parameters<ParamID>,
-    set: &ControlSet,
-) -> Result<usize, ae::Error> {
+fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     let tape_choice = params.get(ParamID(1))?.as_popup()?.value();
-    if tape_choice >= 2 {
-        return Ok(tape_preset_indices().get((tape_choice - 2) as usize)
-            .copied().unwrap_or(set.preset_default));
-    }
     let glitch_choice = params.get(ParamID(2))?.as_popup()?.value();
-    if glitch_choice >= 2 {
-        return Ok(glitch_preset_indices().get((glitch_choice - 2) as usize)
-            .copied().unwrap_or(set.preset_default));
+
+    let tape = if tape_choice >= 2 {
+        tape_preset_indices().get((tape_choice - 2) as usize)
+            .and_then(|index| PRESETS.get(*index))
+            .map(|(_, json)| Look::parse(json))
+            .transpose()
+            .map_err(|e| { eprintln!("VHS.M tape preset: {e:#}"); ae::Error::Generic })?
+    } else { None };
+
+    let glitch = if glitch_choice >= 2 {
+        glitch_preset_indices().get((glitch_choice - 2) as usize)
+            .and_then(|index| PRESETS.get(*index))
+            .map(|(_, json)| Look::parse(json))
+            .transpose()
+            .map_err(|e| { eprintln!("VHS.M glitch preset: {e:#}"); ae::Error::Generic })?
+    } else { None };
+
+    let mut look = tape.unwrap_or_default();
+    if let Some(glitch) = glitch {
+        // The Glitch selector contributes only the VCR/TV glitch stage.
+        // Tape, NTSC, Digital and CRT settings remain owned by VHS Tape.
+        look.glitch_enabled = glitch.glitch_enabled;
+        look.glitch_values = glitch.glitch_values;
+        if !glitch.keys.is_empty() {
+            // Keep the selected glitch preset's timing so loop presets still
+            // animate their VCR errors; the tape's other stage values remain.
+            look.keys = glitch.keys;
+            look.timeline_enabled = glitch.timeline_enabled;
+            look.timeline_duration = glitch.timeline_duration;
+            look.timeline_fps = glitch.timeline_fps;
+        }
+        if let Some(section) = glitch.raw.get("glitch") {
+            look.raw.insert("glitch".into(), section.clone());
+        }
     }
-    Ok(set.preset_default)
+    Ok(look)
 }
 
 fn preset_control_value(look: &Look, c: &Control) -> f64 {
     let digital = look.digital.as_ref().map(|d| &d.1);
     match &c.binding {
+        Binding::NoiseEnabled => {
+            let defaults = ntscrt_engine::ntsc_default_values();
+            let enabled = look.noise_enabled.unwrap_or_else(|| {
+                ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"].iter().any(|key| {
+                    look.ntsc_settings.as_ref().and_then(|m| m.get(*key)).and_then(Value::as_bool)
+                        .or_else(|| match *key {
+                            "luma_noise" => Some(false),
+                            "chroma_snow" => Some(true),
+                            _ => defaults.get(*key).and_then(Value::as_bool),
+                        }).unwrap_or(false)
+                })
+            });
+            if enabled { 1.0 } else { 0.0 }
+        }
         Binding::NoiseMasterIntensity => {
             let defaults = ntscrt_engine::ntsc_default_values();
             [
@@ -732,9 +780,9 @@ impl AdobePluginGlobal for Plugin {
         params.set_in_data(in_data.as_ptr());
         let set = controls()?;
         let tape_indices = tape_preset_indices();
-        let mut tape_options = vec!["Choose VHS Tape preset".to_string()];
+        let mut tape_options = vec!["None".to_string()];
         tape_options.extend(tape_preset_display_names());
-        let mut glitch_options = vec!["Choose VHS Glitch preset".to_string()];
+        let mut glitch_options = vec!["None".to_string()];
         glitch_options.extend(glitch_preset_display_names());
         let tape_refs = tape_options.iter().map(String::as_str).collect::<Vec<_>>();
         let glitch_refs = glitch_options.iter().map(String::as_str).collect::<Vec<_>>();
@@ -777,24 +825,8 @@ impl AdobePluginGlobal for Plugin {
                 let tape_changed = params.index(ParamID(1)) == Some(param_index);
                 let glitch_changed = params.index(ParamID(2)) == Some(param_index);
                 if tape_changed || glitch_changed {
-                    let active_id = if tape_changed { ParamID(1) } else { ParamID(2) };
-                    let selected_value = params.get(active_id)?.as_popup()?.value();
-                    if selected_value >= 2 {
-                        let other_id = if tape_changed { ParamID(2) } else { ParamID(1) };
-                        let mut other = params.get_mut(other_id)?;
-                        {
-                            let mut popup = other.as_popup_mut()?;
-                            popup.set_default(1);
-                            popup.set_value(1);
-                        }
-                        other.set_change_flag(ae::ChangeFlag::CHANGED_VALUE, true);
-                    }
                     let set = controls()?;
-                    let selected = selected_preset_index(params, set)?;
-                    let look = Look::parse(PRESETS[selected].1).map_err(|e| {
-                        eprintln!("VHS.M preset selection: {e:#}");
-                        ae::Error::Generic
-                    })?;
+                    let look = selected_look(params)?;
                     for control in &set.controls {
                         let value = preset_control_value(&look, control);
                         set_control_value(params, control, value)?;
@@ -810,10 +842,20 @@ impl AdobePluginGlobal for Plugin {
                             Binding::Digital(_) | Binding::DigitalPercent(_) => required.push("DigitalEnabled"),
                                             Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) => {
                                 required.extend(ntsc_parent_toggles(key).iter().copied());
+                                if matches!(&control.binding, Binding::NtscToggle(_))
+                                    && matches!(key.as_str(), "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")
+                                    && read_control(params, control)? >= 0.5 {
+                                    required.push("NoiseEnabled");
+                                }
                                 required.push("NtscEnabled");
                             }
                             Binding::Shader(_, _) | Binding::ShaderPercent(_, _) => required.push("ShaderEnabled"),
-                            Binding::NoiseMasterIntensity | Binding::NoiseSnowIntensity => required.push("NtscEnabled"),
+                            Binding::NoiseEnabled => required.push("NtscEnabled"),
+                            Binding::NoiseMasterIntensity => {
+                                required.push("NoiseEnabled");
+                                required.push("NtscEnabled");
+                            }
+                            Binding::NoiseSnowIntensity => required.push("NtscEnabled"),
                             _ => {}
                         }
                         for parent in required {
@@ -821,6 +863,7 @@ impl AdobePluginGlobal for Plugin {
                                 "DigitalEnabled" => matches!(&candidate.binding, Binding::DigitalEnabled),
                                 "ShaderEnabled" => matches!(&candidate.binding, Binding::ShaderEnabled),
                                 "NtscEnabled" => matches!(&candidate.binding, Binding::NtscEnabled),
+                                "NoiseEnabled" => matches!(&candidate.binding, Binding::NoiseEnabled),
                                 name => matches!(&candidate.binding, Binding::NtscToggle(key) if key == name),
                             });
                             if let Some(toggle) = toggle { set_control_value(params, toggle, 1.0)?; }
@@ -828,8 +871,7 @@ impl AdobePluginGlobal for Plugin {
                     }
                     if changed.is_some_and(|control| matches!(&control.binding, Binding::ShaderPreset)) {
                         let set = controls()?;
-                        let selected = selected_preset_index(params, set)?;
-                        let mut look = Look::parse(PRESETS[selected].1).map_err(|_| ae::Error::Generic)?;
+                        let mut look = selected_look(params)?;
                         if let Some(control) = changed {
                             let shader_index = read_control(params, control)?.round()
                                 .clamp(0.0, (ntscrt_engine::CRT_SHADERS.len() - 1) as f64) as usize;
@@ -897,7 +939,24 @@ fn apply_controls(
         let value = read_control(params, c)?;
         if (value - baseline).abs() <= 1e-7 { continue; }
         match &c.binding {
-            Binding::NoiseMasterIntensity => {},
+            Binding::NoiseEnabled => {
+                let enabled = value >= 0.5;
+                look.noise_enabled = Some(enabled);
+                look.raw.insert("noise_enabled".into(), Value::Bool(enabled));
+                look.ntsc_enabled = Some(true);
+            }
+            Binding::NoiseMasterIntensity => {
+                let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+                let stored = Value::from((value / 100.0).clamp(0.0, 1.0));
+                for key in ["composite_noise_intensity", "luma_noise_intensity",
+                    "chroma_noise_intensity", "chroma_snow_intensity"] {
+                    map.insert(key.to_string(), stored.clone());
+                    for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), stored.clone()); }
+                }
+                look.noise_enabled = Some(true);
+                look.raw.insert("noise_enabled".into(), Value::Bool(true));
+                look.ntsc_enabled = Some(true);
+            }
             Binding::NoiseSnowIntensity => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 let stored = Value::from((value / 100.0).clamp(0.0, 1.0));
@@ -1012,22 +1071,6 @@ fn apply_controls(
         }
     }
 
-    let master_control = set.controls.iter().find(|control|
-        matches!(&control.binding, Binding::NoiseMasterIntensity));
-    let master_value = master_control.map(|control| read_control(params, control))
-        .transpose()?.unwrap_or(0.0).clamp(0.0, 100.0);
-    let master = master_value / 100.0;
-    if let Some(control) = master_control {
-        if (master_value - preset_control_value(&preset_baseline, control)).abs() > 1e-7 {
-            look.ntsc_enabled = Some(true);
-        }
-    }
-    let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-    for key in ["composite_noise_intensity", "luma_noise_intensity",
-        "chroma_noise_intensity", "chroma_snow_intensity"] {
-        map.insert(key.to_string(), Value::from(master));
-        for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), Value::from(master)); }
-    }
     Ok(())
 }
 
@@ -1105,15 +1148,10 @@ fn render(
     engine_slot: &mut Option<SharedEngine>,
  ) -> Result<(), ae::Error> {
     let set = controls()?;
-    let selected = selected_preset_index(params, set)?;
-    let (preset_name, preset_json) = PRESETS[selected];
     let (w, h) = (output.width(), output.height());
     if w == 0 || h == 0 { return Ok(()); }
 
-    let mut look = Look::parse(preset_json).map_err(|e| {
-        eprintln!("VHS.M preset {preset_name}: {e:#}");
-        ae::Error::Generic
-    })?;
+    let mut look = selected_look(params)?;
     apply_controls(&mut look, set, params)?;
 
     let frame = if in_data.time_step() > 0 {
