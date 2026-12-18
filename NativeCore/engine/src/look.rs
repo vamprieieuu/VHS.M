@@ -223,6 +223,24 @@ impl Look {
                 ntsc.insert(key.to_string(), Value::Bool(false));
             }
         }
+        // Blend In means the selected layer enters the NTSC/VHS signal before
+        // downscale and the VCR/Glitch stage. Unchecked layers are moved to the
+        // post-VCR overlay path by the AE adapter.
+        if let Some(blend) = self.raw.get("noise_blend_in").and_then(Value::as_object) {
+            for (control, setting) in [
+                ("composite_noise", "composite_noise"),
+                ("black_white_noise", "luma_noise"),
+                ("color_noise", "chroma_noise"),
+                ("chroma_static", "chroma_snow"),
+            ] {
+                if blend.get(control).and_then(Value::as_bool) == Some(false) {
+                    ntsc.insert(setting.to_string(), Value::Bool(false));
+                }
+            }
+            if blend.get("snow").and_then(Value::as_bool) == Some(false) {
+                ntsc.insert("snow_intensity".into(), Value::from(0.0));
+            }
+        }
         let digital_values = self.digital.as_ref().filter(|d| d.0).map(|d| {
             let mut values = d.1.clone();
             if let Some(evaluator) = &evaluator {
