@@ -630,7 +630,7 @@ fn enable_original_head_switching(look: &mut Look) {
     // A Glitch-only selection has no Tape/NTSC section. Build a clean
     // head-switch-only NTSC configuration instead of silently disabling the
     // original ntsc-rs algorithm or enabling unrelated default noise.
-    if look.ntsc_enabled == Some(false) && look.ntsc_settings.is_none() {
+    if look.ntsc_settings.is_none() {
         let mut settings = ntscrt_engine::ntsc_default_values();
         for key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow",
             "tracking_noise", "ringing", "vhs_settings", "scale_settings"] {
