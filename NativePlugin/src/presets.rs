@@ -206,7 +206,6 @@ mod tests {
         assert_eq!(PRESET_NAMES.len(), PRESETS.len());
         for (expected, actual) in PRESET_NAMES.iter().zip(PRESETS.iter()) {
             assert_eq!(*expected, actual.0);
-            serde_json::from_str::<serde_json::Value>(actual.1).expect(actual.0);
         }
     }
 

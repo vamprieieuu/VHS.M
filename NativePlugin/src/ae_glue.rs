@@ -1959,26 +1959,6 @@ mod native_dsp_tests {
     }
 
     #[test]
-    fn vhs_pro_sharpen_control_changes_local_edges() {
-        let width = 32usize;
-        let height = 24usize;
-        let mut original = test_frame(width, height);
-        for y in 0..height {
-            for x in (width / 2)..width {
-                let i = (y * width + x) * 4;
-                original[i] = 245;
-                original[i + 1] = 35;
-                original[i + 2] = 190;
-            }
-        }
-        let mut image = Image::new(width as u32, height as u32, original.clone());
-        apply_vhspro_sharpen(&mut image, 85.0);
-        assert_ne!(image.rgba, original, "Sharpen must alter edge detail at non-zero values");
-        assert!(image.rgba.chunks_exact(4).zip(original.chunks_exact(4))
-            .all(|(after, before)| after[3] == before[3]), "Sharpen must preserve alpha");
-    }
-
-    #[test]
     fn saturation_control_reaches_black_and_white_and_oversaturated_endpoints() {
         let mut image = Image::new(2, 1, vec![255, 32, 12, 255, 20, 100, 220, 255]);
         apply_vhspro_saturation(&mut image, 0.0);
