@@ -391,7 +391,9 @@ fn ntsc_setting_label(name: &str, original: &str) -> String {
         "head_switching_height" => "Amount / coverage (lines)".into(),
         "head_switching_offset" => "Offset from bottom (lines)".into(),
         "head_switching_horizontal_shift" => "Horizontal row shift".into(),
-        "head_switching_mid_line_position" => "Start position X".into(),
+        "head_switching_position_x" => "Position X (left / right)".into(),
+        "head_switching_position_y" => "Position Y (top / bottom)".into(),
+        "head_switching_mid_line_position" => "Start-line position".into(),
         "head_switching_mid_line_jitter" => "Start jitter".into(),
         _ => original.to_string(),
     }
