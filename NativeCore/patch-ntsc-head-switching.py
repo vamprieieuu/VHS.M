@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Expose X/Y placement and full-frame coverage for ntsc-rs's original Head Switching."""
+"""Patch pinned ntsc-rs with VHS.M-native controls and VHS6RIFT-style effects."""
 from pathlib import Path
 
 def replace_once(source, old, new, label):
@@ -9,8 +9,10 @@ def replace_once(source, old, new, label):
     return source.replace(old, new, 1)
 
 std_path = Path("Vendor/ntsc-rs/crates/ntscrs/src/settings/standard.rs")
+easy_path = Path("Vendor/ntsc-rs/crates/ntscrs/src/settings/easy.rs")
 ntsc_path = Path("Vendor/ntsc-rs/crates/ntscrs/src/ntsc.rs")
 std = std_path.read_text(encoding="utf-8")
+
 std = replace_once(std, '''pub struct HeadSwitchingSettings {
     pub height: i32,
     pub offset: i32,
@@ -21,158 +23,318 @@ std = replace_once(std, '''pub struct HeadSwitchingSettings {
     pub height: i32,
     pub offset: i32,
     pub horiz_shift: f32,
-    /// Negative values select the left side; positive values select the right side.
-    pub position_x: f32,
-    /// 0.0 is the top of the frame; 1.0 is the bottom.
-    pub position_y: f32,
+    pub amount: f32,
     #[settings_block]
     pub mid_line: Option<HeadSwitchingMidLineSettings>,
-}''', "settings fields")
+}''', "head-switching amount field")
 std = replace_once(std, '''            horiz_shift: 72.0,
             mid_line: Some(HeadSwitchingMidLineSettings::default()),''', '''            horiz_shift: 72.0,
-            position_x: 0.0,
-            position_y: 1.0,
-            mid_line: Some(HeadSwitchingMidLineSettings::default()),''', "defaults")
+            amount: 0.65,
+            mid_line: Some(HeadSwitchingMidLineSettings::default()),''', "head-switching amount default")
 std = replace_once(std, '''    pub const HEAD_SWITCHING_HORIZONTAL_SHIFT: NtscSettingID = setting_id!(14, "head_switching_horizontal_shift", head_switching.settings.horiz_shift);''', '''    pub const HEAD_SWITCHING_HORIZONTAL_SHIFT: NtscSettingID = setting_id!(14, "head_switching_horizontal_shift", head_switching.settings.horiz_shift);
-    pub const HEAD_SWITCHING_POSITION_X: NtscSettingID = setting_id!(62, "head_switching_position_x", head_switching.settings.position_x);
-    pub const HEAD_SWITCHING_POSITION_Y: NtscSettingID = setting_id!(63, "head_switching_position_y", head_switching.settings.position_y);''', "setting IDs")
-std = replace_once(std, '''                description: Some(
-                    "Emulate VHS head-switching artifacts at the bottom of the image.",
-                ),''', '''                description: Some(
-                    "Emulate VHS head-switching artifacts in a movable band of the image.",
-                ),''', "description")
-height_block = '''                        SettingDescriptor {
-                            label: "Height",
-                            description: Some("Total height of the head-switching artifact."),
-                            kind: SettingKind::IntRange { range: 0..=24 },
-                            id: setting_id::HEAD_SWITCHING_HEIGHT,
-                        },'''
-std = replace_once(std, height_block, height_block.replace("0..=24", "0..=32768"), "height range")
-horizontal = '''                        SettingDescriptor {
-                            label: "Horizontal shift",
-                            description: Some(
-                                "How much the head-switching artifact shifts rows horizontally.",
-                            ),
-                            kind: SettingKind::FloatRange {
-                                range: -100.0..=100.0,
-                                logarithmic: false,
-                            },
-                            id: setting_id::HEAD_SWITCHING_HORIZONTAL_SHIFT,
-                        },'''
-std = replace_once(std, horizontal, horizontal + '''
-                        SettingDescriptor {
-                            label: "Position X",
-                            description: Some(
-                                "0 affects the full width; positive values favour the right side; negative values favour the left side.",
-                            ),
-                            kind: SettingKind::FloatRange {
-                                range: -1.0..=1.0,
-                                logarithmic: false,
-                            },
-                            id: setting_id::HEAD_SWITCHING_POSITION_X,
+    pub const HEAD_SWITCHING_AMOUNT: NtscSettingID = setting_id!(62, "head_switching_amount", head_switching.settings.amount);''', "head-switching amount ID")
+std = replace_once(std, '''    pub const SCALE_SETTINGS: NtscSettingID = setting_id!(61, "scale_settings", scale.enabled);''', '''    pub const SCALE_SETTINGS: NtscSettingID = setting_id!(61, "scale_settings", scale.enabled);
+    pub const CHROMA_SNOW: NtscSettingID = setting_id!(63, "chroma_snow", chroma_snow.enabled);
+    pub const CHROMA_SNOW_INTENSITY: NtscSettingID = setting_id!(64, "chroma_snow_intensity", chroma_snow.settings.intensity);''', "chroma snow IDs")
+std = replace_once(std, '''impl Default for TrackingNoiseSettings {
+    fn default() -> Self {
+        Self {
+            height: 12,
+            wave_intensity: 15.0,
+            snow_intensity: 0.025,
+            snow_anisotropy: 0.25,
+            noise_intensity: 0.25,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RingingSettings''', '''impl Default for TrackingNoiseSettings {
+    fn default() -> Self {
+        Self {
+            height: 12,
+            wave_intensity: 15.0,
+            snow_intensity: 0.025,
+            snow_anisotropy: 0.25,
+            noise_intensity: 0.25,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChromaSnowSettings {
+    pub intensity: f32,
+}
+
+impl Default for ChromaSnowSettings {
+    fn default() -> Self {
+        Self { intensity: 0.0 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RingingSettings''', "chroma snow struct")
+std = replace_once(std, '''    #[settings_block]
+    pub chroma_noise: Option<FbmNoiseSettings>,
+    pub snow_intensity: f32,''', '''    #[settings_block]
+    pub chroma_noise: Option<FbmNoiseSettings>,
+    #[settings_block]
+    pub chroma_snow: Option<ChromaSnowSettings>,
+    pub snow_intensity: f32,''', "chroma snow field")
+std = replace_once(std, '''            chroma_noise: Some(FbmNoiseSettings {
+                frequency: 0.05,
+                intensity: 0.1,
+                detail: 2,
+            }),
+            chroma_phase_noise_intensity: 0.001,''', '''            chroma_noise: Some(FbmNoiseSettings {
+                frequency: 0.05,
+                intensity: 0.1,
+                detail: 2,
+            }),
+            chroma_snow: Some(ChromaSnowSettings::default()),
+            chroma_phase_noise_intensity: 0.001,''', "chroma snow default")
+std = replace_once(std, '''                            kind: SettingKind::IntRange { range: 0..=24 },
+                            id: setting_id::HEAD_SWITCHING_HEIGHT,''', '''                            kind: SettingKind::IntRange { range: 0..=60 },
+                            id: setting_id::HEAD_SWITCHING_HEIGHT,''', "head-switching height range")
+std = replace_once(std, '''                            id: setting_id::HEAD_SWITCHING_HEIGHT,
                         },
                         SettingDescriptor {
-                            label: "Position Y",
-                            description: Some(
-                                "Move the head-switching band from the top (0%) to the bottom (100%).",
-                            ),
+                            label: "Offset",''', '''                            id: setting_id::HEAD_SWITCHING_HEIGHT,
+                        },
+                        SettingDescriptor {
+                            label: "Amount",
+                            description: Some("Strength of the bottom head-switch distortion and monochrome static."),
                             kind: SettingKind::Percentage { logarithmic: false },
-                            id: setting_id::HEAD_SWITCHING_POSITION_Y,
-                        },''', "X/Y descriptors")
-std_path.write_text(std, encoding="utf-8", newline="\n")
+                            id: setting_id::HEAD_SWITCHING_AMOUNT,
+                        },
+                        SettingDescriptor {
+                            label: "Offset",''', "head-switching amount descriptor")
+std = replace_once(std, '''                            kind: SettingKind::IntRange { range: 0..=120 },
+                            id: setting_id::TRACKING_NOISE_HEIGHT,''', '''                            kind: SettingKind::IntRange { range: 0..=32768 },
+                            id: setting_id::TRACKING_NOISE_HEIGHT,''', "tracking error height range")
+std = replace_once(std, '''            SettingDescriptor {
+                label: "Chroma noise",
+                description: Some("Noise applied to the chrominance (color) signal."),
+                kind: SettingKind::Group {
+                    children: vec![
+                        SettingDescriptor {
+                            label: "Intensity",
+                            description: Some("Intensity of the noise."),
+                            kind: SettingKind::Percentage { logarithmic: true },
+                            id: setting_id::CHROMA_NOISE_INTENSITY,
+                        },
+                        SettingDescriptor {
+                            label: "Frequency",
+                            description: Some("Base wavelength, in pixels, of the noise."),
+                            kind: SettingKind::FloatRange {
+                                range: 0.0..=0.5,
+                                logarithmic: false,
+                            },
+                            id: setting_id::CHROMA_NOISE_FREQUENCY,
+                        },
+                        SettingDescriptor {
+                            label: "Detail",
+                            description: Some("Octaves of noise."),
+                            kind: SettingKind::IntRange { range: 1..=5 },
+                            id: setting_id::CHROMA_NOISE_DETAIL,
+                        },
+                    ],
+                },
+                id: setting_id::CHROMA_NOISE,
+            },''', '''            SettingDescriptor {
+                label: "Chroma noise",
+                description: Some("Noise applied to the chrominance (color) signal."),
+                kind: SettingKind::Group {
+                    children: vec![
+                        SettingDescriptor {
+                            label: "Intensity",
+                            description: Some("Intensity of the noise."),
+                            kind: SettingKind::Percentage { logarithmic: true },
+                            id: setting_id::CHROMA_NOISE_INTENSITY,
+                        },
+                        SettingDescriptor {
+                            label: "Frequency",
+                            description: Some("Base wavelength, in pixels, of the noise."),
+                            kind: SettingKind::FloatRange {
+                                range: 0.0..=0.5,
+                                logarithmic: false,
+                            },
+                            id: setting_id::CHROMA_NOISE_FREQUENCY,
+                        },
+                        SettingDescriptor {
+                            label: "Detail",
+                            description: Some("Octaves of noise."),
+                            kind: SettingKind::IntRange { range: 1..=5 },
+                            id: setting_id::CHROMA_NOISE_DETAIL,
+                        },
+                    ],
+                },
+                id: setting_id::CHROMA_NOISE,
+            },
+            SettingDescriptor {
+                label: "Chroma color static",
+                description: Some("A separate high-intensity colored static layer. Enable it independently from ordinary Chroma Noise."),
+                kind: SettingKind::Group {
+                    children: vec![
+                        SettingDescriptor {
+                            label: "Intensity",
+                            description: Some("Strength of the colored static across the chrominance channels."),
+                            kind: SettingKind::Percentage { logarithmic: false },
+                            id: setting_id::CHROMA_SNOW_INTENSITY,
+                        },
+                    ],
+                },
+                id: setting_id::CHROMA_SNOW,
+            },''', "chroma color static descriptor")
 
-easy_path = Path("Vendor/ntsc-rs/crates/ntscrs/src/settings/easy.rs")
+std = replace_once(std, '''                horiz_shift: 6.0,
+                mid_line: SettingsBlock {''', '''                horiz_shift: 6.0,
+                amount: 0.65,
+                mid_line: SettingsBlock {''', "legacy head-switching initializer")
+std_path.write_text(std, encoding="utf-8", newline="\\n")
+
 easy = easy_path.read_text(encoding="utf-8")
-easy = replace_once(easy,
-'''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
-                    mid_line: SettingsBlock {''',
-'''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
-                    position_x: 0.0,
-                    position_y: 1.0,
-                    mid_line: SettingsBlock {''', "easy preset initializer")
-easy_path.write_text(easy, encoding="utf-8")
-
-std = replace_once(std,
-'''                horiz_shift: 6.0,
-                mid_line: SettingsBlock {''',
-'''                horiz_shift: 6.0,
-                position_x: 0.0,
-                position_y: 1.0,
-                mid_line: SettingsBlock {''', "legacy preset initializer")
-std_path.write_text(std, encoding="utf-8")
+easy = replace_once(easy, '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
+                    mid_line: SettingsBlock {''', '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
+                    amount: 0.65,
+                    mid_line: SettingsBlock {''', "easy head-switching initializer")
+easy_path.write_text(easy, encoding="utf-8", newline="\\n")
 
 ntsc = ntsc_path.read_text(encoding="utf-8")
+ntsc = replace_once(ntsc, '''    pub const VIDEO_CHROMA_I: u64 = 1;
+    pub const VIDEO_CHROMA_Q: u64 = 9;
+    pub const VIDEO_LUMA: u64 = 10;''', '''    pub const VIDEO_CHROMA_I: u64 = 1;
+    pub const VIDEO_CHROMA_Q: u64 = 9;
+    pub const VIDEO_LUMA: u64 = 10;
+    pub const CHROMA_STATIC_I: u64 = 11;
+    pub const CHROMA_STATIC_Q: u64 = 12;''', "chroma static seeds")
+ntsc = replace_once(ntsc, '''            settings.frequency / info.horizontal_scale,
+            settings.intensity,
+            settings.detail.try_into().unwrap_or_default(),''', '''            settings.frequency / info.horizontal_scale,
+            settings.intensity * 4.0,
+            settings.detail.try_into().unwrap_or_default(),''', "luma/chroma plane noise headroom")
+ntsc = replace_once(ntsc, '''    });
+}
+
+/// Emulate timing error in the chrominance carrier for a single line.''', '''    });
+}
+
+/// Apply independent noise to the I/Q planes for a separate saturated color-static layer.
+fn chroma_color_static(yiq: &mut YiqView, info: &CommonInfo, intensity: f32) {
+    if intensity <= 0.0 {
+        return;
+    }
+    let settings = FbmNoiseSettings {
+        frequency: 0.5,
+        intensity,
+        detail: 4,
+    };
+    plane_noise(yiq.i, yiq.dimensions.0, info, &settings, noise_seeds::CHROMA_STATIC_I);
+    plane_noise(yiq.q, yiq.dimensions.0, info, &settings, noise_seeds::CHROMA_STATIC_Q);
+}
+
+/// Emulate timing error in the chrominance carrier for a single line.''', "chroma color static processor")
+ntsc = replace_once(ntsc, '''            snow(yiq, &info, self.snow_intensity * 0.01, self.snow_anisotropy);''', '''            snow(yiq, &info, self.snow_intensity, self.snow_anisotropy);''', "global snow normalization")
 ntsc = replace_once(ntsc, '''    shift: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
 ) {
     let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;''', '''    shift: f32,
-    position_x: f32,
-    position_y: f32,
+    amount: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
 ) {
-    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;''', "function arguments")
-ntsc = replace_once(ntsc, '''    let start_row = height.max(num_affected_rows) - num_affected_rows;
-    let affected_rows = &mut yiq.y[start_row * width..];
-    let scratch = &mut yiq.scratch[start_row * width..];
-    let cut_off_rows = num_affected_rows.saturating_sub(height);''', '''    let start_row = if num_affected_rows >= height {
-        0
-    } else {
-        ((height - num_affected_rows) as f32 * position_y.clamp(0.0, 1.0)).round() as usize
-    };
-    let end_row = start_row.saturating_add(num_affected_rows).min(height);
-    let affected_rows = &mut yiq.y[start_row * width..end_row * width];
-    let scratch = &mut yiq.scratch[start_row * width..end_row * width];
-    let visible_rows = end_row.saturating_sub(start_row);
-    let cut_off_rows = num_affected_rows.saturating_sub(visible_rows);''', "vertical positioning")
-ntsc = replace_once(ntsc, '''        let row_shift = shift * ((index + offset) as f32 / num_rows as f32).powf(1.5);
-        let noisy_shift = (row_shift + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
-            * info.horizontal_scale;
-
-        if index == num_affected_rows
-            && let Some(mid_line) = mid_line
-        {''', '''        let shift_height = num_rows.min(visible_rows.saturating_add(offset)).max(1);
-        let row_shift = shift * ((index + offset) as f32 / shift_height as f32).clamp(0.0, 1.0).powf(1.5);
-        let noisy_shift = (row_shift + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
-            * info.horizontal_scale;
-
-        let x = position_x.clamp(-1.0, 1.0);
-        if x.abs() > 0.000001 {
-            let side_start = if x > 0.0 {
-                (width as f32 * x * 0.5).round() as usize
-            } else {
-                0
-            }.min(width);
-            let side_end = if x < 0.0 {
-                (width as f32 * (1.0 - x.abs() * 0.5)).round() as usize
-            } else {
-                width
-            }.min(width);
-            shift_row_to(
+    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;''', "head-switching amount argument")
+ntsc = replace_once(ntsc, '''        let row_shift = shift * ((index + offset) as f32 / num_rows as f32).powf(1.5);''', '''        let row_shift = shift
+            * amount.clamp(0.0, 1.0)
+            * ((index + offset) as f32 / num_rows.max(1) as f32).powf(1.5);''', "head-switching displacement amount")
+ntsc = replace_once(ntsc, '''        } else {
+            shift_row(
                 row,
-                scratch,
                 noisy_shift,
                 BoundaryHandling::Constant(0.0),
                 info.level,
             );
-            if side_start < side_end {
-                row[side_start..side_end].copy_from_slice(&scratch[side_start..side_end]);
+        }
+    });
+}
+
+/// Helper function for generating "snow"/transient speckles.''', '''        } else {
+            shift_row(
+                row,
+                noisy_shift,
+                BoundaryHandling::Constant(0.0),
+                info.level,
+            );
+        }
+
+        // VHS6RIFT-style head-switch static: monochrome speckles rise toward
+        // the bottom of the affected band instead of rendering as a bare line.
+        let switch_factor =
+            (1.0 - (index + offset) as f32 / num_rows.max(1) as f32).clamp(0.0, 1.0);
+        if amount > 0.0 && switch_factor > 0.0 {
+            let threshold = 1.0 - switch_factor * amount.clamp(0.0, 1.0) * 0.7;
+            let mut static_rng = Xoshiro256PlusPlus::seed_from_u64(
+                seeder.clone().mix(index as u64).mix(0x4845414453574954u64).finalize(),
+            );
+            for sample in row.iter_mut() {
+                let static_value = static_rng.random::<f32>();
+                if static_value > threshold {
+                    *sample = static_value;
+                }
             }
-        } else if index == num_affected_rows
-            && let Some(mid_line) = mid_line
-        {''', "horizontal placement")
-ntsc = replace_once(ntsc, '''            offset,
-            horiz_shift,
+        }
+    });
+}
+
+/// Helper function for generating "snow"/transient speckles.''', "head-switching noise band")
+ntsc = replace_once(ntsc, '''            horiz_shift,
             mid_line,
-        }) = &self.head_switching''', '''            offset,
-            horiz_shift,
-            position_x,
-            position_y,
+        }) = &self.head_switching''', '''            horiz_shift,
+            amount,
             mid_line,
-        }) = &self.head_switching''', "call destructure")
+        }) = &self.head_switching''', "head-switching settings destructure")
 ntsc = replace_once(ntsc, '''                *horiz_shift,
                 mid_line.as_ref(),''', '''                *horiz_shift,
-                *position_x,
-                *position_y,
-                mid_line.as_ref(),''', "call arguments")
-ntsc_path.write_text(ntsc, encoding="utf-8", newline="\n")
-print("Head Switching X/Y and full-frame coverage patched; original NTSC row-shift and seeded-noise routines are retained.")
+                *amount,
+                mid_line.as_ref(),''', "head-switching amount call")
+ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
+            plane_noise(
+                yiq.i,
+                yiq.dimensions.0,
+                &info,
+                chroma_noise_settings,
+                noise_seeds::VIDEO_CHROMA_I,
+            );
+            plane_noise(
+                yiq.q,
+                yiq.dimensions.0,
+                &info,
+                chroma_noise_settings,
+                noise_seeds::VIDEO_CHROMA_Q,
+            );
+        }
+
+        if self.chroma_phase_error > 0.0 {''', '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
+            plane_noise(
+                yiq.i,
+                yiq.dimensions.0,
+                &info,
+                chroma_noise_settings,
+                noise_seeds::VIDEO_CHROMA_I,
+            );
+            plane_noise(
+                yiq.q,
+                yiq.dimensions.0,
+                &info,
+                chroma_noise_settings,
+                noise_seeds::VIDEO_CHROMA_Q,
+            );
+        }
+
+        if let Some(chroma_snow_settings) = &self.chroma_snow {
+            chroma_color_static(yiq, &info, chroma_snow_settings.intensity);
+        }
+
+        if self.chroma_phase_error > 0.0 {''', "render color static")
+
+ntsc_path.write_text(ntsc, encoding="utf-8", newline="\\n")
+print("Patched Head Switching, Tracking Error, global snow and separate Chroma color static.")

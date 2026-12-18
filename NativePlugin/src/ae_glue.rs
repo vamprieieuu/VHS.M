@@ -220,6 +220,7 @@ fn build_controls() -> Result<ControlSet, String> {
     let mut groups = vec![
         ControlGroup { name: "Noise".into(), controls: Vec::new() },
         ControlGroup { name: "Head Switching".into(), controls: Vec::new() },
+        ControlGroup { name: "Tracking Error".into(), controls: Vec::new() },
         ControlGroup { name: "Downscale".into(), controls: Vec::new() },
         ControlGroup { name: "Digital Video".into(), controls: Vec::new() },
         ControlGroup { name: "Signal".into(), controls: Vec::new() },
@@ -232,18 +233,18 @@ fn build_controls() -> Result<ControlSet, String> {
     let mut id = 2u16;
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
-    push_control(&mut groups, &mut all, &mut id, 2, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
-    push_control(&mut groups, &mut all, &mut id, 2, "Output width (px)", Binding::DownscaleWidth,
+    push_control(&mut groups, &mut all, &mut id, 3, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 3, "Output width (px)", Binding::DownscaleWidth,
         ControlKind::Float { min: 16.0, max: 4096.0, default: base.downscale_width.unwrap_or(320) as f64, step: 1.0 });
     let methods = DownscaleMethod::ALL.iter().map(|m| m.display_name().to_string()).collect::<Vec<_>>();
     let method_values = DownscaleMethod::ALL.iter().enumerate().map(|(i, _)| i as f64).collect::<Vec<_>>();
     let method_default = DownscaleMethod::ALL.iter().position(|m| Some(*m) == base.downscale_method).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 2, "Resampling filter", Binding::DownscaleMethod,
+    push_control(&mut groups, &mut all, &mut id, 3, "Resampling filter", Binding::DownscaleMethod,
         ControlKind::Popup { options: methods, values: method_values, default: method_default });
 
     let digital_values = base.digital.as_ref().map(|d| d.1.clone()).unwrap_or_else(DigitalParam::starting_values);
     let digital_enabled = base.digital.as_ref().map(|d| d.0).unwrap_or(false);
-    push_control(&mut groups, &mut all, &mut id, 3, "Enable digital video", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 4, "Enable digital video", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
     let width = base.downscale_width.unwrap_or(320) as usize;
     let matched = DigitalFormat::matching(&digital_values, width);
     let mut format_options = vec!["Custom".to_string()];
@@ -253,7 +254,7 @@ fn build_controls() -> Result<ControlSet, String> {
         format_values.push((i + 1) as f64);
     }
     let format_default = matched.map(|f| DigitalFormat::all().iter().position(|x| x.id == f.id).unwrap_or(0) + 1).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 3, "Camera format", Binding::DigitalFormat,
+    push_control(&mut groups, &mut all, &mut id, 4, "Camera format", Binding::DigitalFormat,
         ControlKind::Popup { options: format_options, values: format_values, default: format_default });
     for p in DigitalParam::all() {
         let default = digital_values.get(p.id).copied().unwrap_or(p.default_value);
@@ -275,10 +276,10 @@ fn build_controls() -> Result<ControlSet, String> {
             },
         };
         let binding = if percent { Binding::DigitalPercent(p.id.to_string()) } else { Binding::Digital(p.id.to_string()) };
-        push_control(&mut groups, &mut all, &mut id, 3, p.label, binding, kind);
+        push_control(&mut groups, &mut all, &mut id, 4, p.label, binding, kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 4, "Enable signal processing", Binding::NtscEnabled,
+    push_control(&mut groups, &mut all, &mut id, 5, "Enable signal processing", Binding::NtscEnabled,
         ControlKind::Toggle { default: base.ntsc_enabled.unwrap_or(true) as u8 as f64 });
     // Preset files may store only the settings they override. Fill the rest
     // from ntsc-rs defaults so group switches and noise controls start in the
@@ -312,10 +313,12 @@ fn build_controls() -> Result<ControlSet, String> {
         let noise_setting = setting.name.contains("noise") || setting.name.contains("snow") || setting.name == "hum";
         let target_group = if setting.name.starts_with("head_switching") {
             1
+        } else if setting.name.starts_with("tracking_noise") {
+            2
         } else if noise_setting {
             0
         } else {
-            4
+            5
         };
         let label = ntsc_setting_label(&setting.name, &setting.label);
         let binding = match &setting.kind {
@@ -327,29 +330,29 @@ fn build_controls() -> Result<ControlSet, String> {
         push_control(&mut groups, &mut all, &mut id, target_group, label, binding, kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 6, "Enable VCR playback", Binding::Glitch("vcr".into()),
+    push_control(&mut groups, &mut all, &mut id, 7, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 5, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
     }
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         let kind = glitch_control_kind(p.kind, p.default);
         push_control(&mut groups, &mut all, &mut id, 6, p.label, Binding::Glitch(p.id.into()), kind);
     }
-    push_control(&mut groups, &mut all, &mut id, 7, "Enable TV reception", Binding::GlitchEnabled,
+    push_control(&mut groups, &mut all, &mut id, 8, "Enable TV reception", Binding::GlitchEnabled,
         ControlKind::Toggle { default: base.glitch_enabled as u8 as f64 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Reception) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 8, p.label, Binding::Glitch(p.id.into()), kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 8, "Enable CRT display", Binding::ShaderEnabled,
+    push_control(&mut groups, &mut all, &mut id, 9, "Enable CRT display", Binding::ShaderEnabled,
         ControlKind::Toggle { default: base.shader_enabled.unwrap_or(true) as u8 as f64 });
     let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| shader_display_name(s.0, s.1)).collect::<Vec<_>>();
     let shader_values = (0..shader_names.len()).map(|i| i as f64).collect::<Vec<_>>();
     let shader_default = ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == base.shader_preset.as_deref()).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 8, "CRT shader", Binding::ShaderPreset,
+    push_control(&mut groups, &mut all, &mut id, 9, "CRT shader", Binding::ShaderPreset,
         ControlKind::Popup { options: shader_names, values: shader_values, default: shader_default });
 
     for (shader_id, _shader_label, relative) in ntscrt_engine::CRT_SHADERS.iter() {
@@ -388,12 +391,19 @@ fn ntsc_setting_label(name: &str, original: &str) -> String {
         "chroma_noise" => "Color noise".into(),
         "snow_intensity" => "Snow intensity".into(),
         "snow_anisotropy" => "Snow clustering".into(),
-        "head_switching_height" => "Amount / coverage (lines)".into(),
+        "chroma_snow" => "Chroma color static".into(),
+        "chroma_snow_intensity" => "Intensity".into(),
+        "head_switching_height" => "Height / Coverage (lines)".into(),
+        "head_switching_amount" => "Amount".into(),
         "head_switching_offset" => "Offset from bottom (lines)".into(),
         "head_switching_horizontal_shift" => "Horizontal row shift".into(),
-        "head_switching_position_x" => "Position X (left / right)".into(),
-        "head_switching_position_y" => "Position Y (top / bottom)".into(),
         "head_switching_mid_line_position" => "Start-line position".into(),
+        "tracking_noise" => "Tracking Error".into(),
+        "tracking_noise_height" => "Height / Coverage (lines)".into(),
+        "tracking_noise_wave_intensity" => "Wave intensity".into(),
+        "tracking_noise_snow_intensity" => "Snow intensity".into(),
+        "tracking_noise_snow_anisotropy" => "Snow clustering".into(),
+        "tracking_noise_noise_intensity" => "Noise intensity".into(),
         "head_switching_mid_line_jitter" => "Start jitter".into(),
         _ => original.to_string(),
     }
