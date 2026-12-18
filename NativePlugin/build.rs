@@ -55,6 +55,17 @@ fn main() {
         return;
     }
 
+    println!("cargo:rerun-if-changed=native/vhs_native.cpp");
+    println!("cargo:rerun-if-changed=native/vhs_tracking_dsp.hpp");
+    println!("cargo:rerun-if-changed=native/vhs_engine.hpp");
+    cc::Build::new()
+        .cpp(true)
+        .std("c++17")
+        .include(manifest.join("native"))
+        .file(manifest.join("native/vhs_native.cpp"))
+        .warnings(false)
+        .compile("vhs_native");
+
     // The after-effects entry-point macro catches Rust panics before they can unwind across the C ABI.
     println!("cargo:rustc-cfg=catch_panics");
 
