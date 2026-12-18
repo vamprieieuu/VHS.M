@@ -1041,8 +1041,6 @@ fn apply_controls(
                     map.insert(key.to_string(), stored.clone());
                     for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), stored.clone()); }
                 }
-                look.noise_enabled = Some(true);
-                look.raw.insert("noise_enabled".into(), Value::Bool(true));
                 look.ntsc_enabled = Some(true);
             }
             Binding::NoiseSnowIntensity => {
