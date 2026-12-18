@@ -656,7 +656,11 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 }))))
             .unwrap_or_else(|| control_default(c)),
         Binding::NtscToggle(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_bool)
-            .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_bool))
+            .or_else(|| match key.as_str() {
+                "luma_noise" => Some(false),
+                "chroma_snow" => Some(true),
+                _ => ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_bool),
+            })
             .map(|v| if v { 1.0 } else { 0.0 }).unwrap_or_else(|| control_default(c)),
         Binding::NtscPercent(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_f64)
             .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_f64))
