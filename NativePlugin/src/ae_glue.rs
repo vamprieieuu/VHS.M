@@ -7,7 +7,6 @@ use std::sync::OnceLock;
 
 use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
-use ntscrt_engine::crop::{Crop, Ratio};
 use ntscrt_engine::glitch::{Group as GlitchGroup, Kind as GlitchKind, PARAMS as GLITCH_PARAMS};
 use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalFormat};
 use ntscrt_engine::{NtscKind, NtscSetting, HIDDEN_FROM_PANEL};
@@ -27,11 +26,6 @@ ae::define_effect!(Plugin, Sequence, ParamID);
 
 #[derive(Clone)]
 enum Binding {
-    CropEnabled,
-    CropRatio,
-    CropX,
-    CropY,
-    CropScale,
     DownscaleEnabled,
     DownscaleWidth,
     DownscaleMethod,
@@ -195,8 +189,10 @@ fn push_control(
 fn flatten_ntsc(items: &[NtscSetting], out: &mut Vec<NtscSetting>) {
     for item in items {
         match &item.kind {
+            NtscKind::Group { .. } | NtscKind::Section { .. }
+                if HIDDEN_FROM_PANEL.contains(&item.name.as_str()) => {}
             NtscKind::Group { children } => {
-                if !HIDDEN_FROM_PANEL.contains(&item.name.as_str()) { out.push(item.clone()); }
+                out.push(item.clone());
                 flatten_ntsc(children, out);
             }
             NtscKind::Section { children } => flatten_ntsc(children, out),
@@ -498,15 +494,8 @@ fn control_default(c: &Control) -> f64 {
 }
 
 fn preset_control_value(look: &Look, c: &Control) -> f64 {
-    let ratios = vec![Ratio::SQUARE].into_iter().chain(Ratio::PORTRAIT).chain(Ratio::LANDSCAPE).collect::<Vec<_>>();
-    let crop = look.crop.unwrap_or_else(|| Crop::new(Ratio::new(16, 9)));
     let digital = look.digital.as_ref().map(|d| &d.1);
     match &c.binding {
-        Binding::CropEnabled => look.crop.is_some() as u8 as f64,
-        Binding::CropRatio => ratios.iter().position(|r| *r == crop.ratio).unwrap_or(7) as f64,
-        Binding::CropX => crop.x,
-        Binding::CropY => crop.y,
-        Binding::CropScale => crop.scale,
         Binding::DownscaleEnabled => look.downscale_enabled.unwrap_or(true) as u8 as f64,
         Binding::DownscaleWidth => look.downscale_width.unwrap_or(320) as f64,
         Binding::DownscaleMethod => DownscaleMethod::ALL.iter().position(|m| Some(*m) == look.downscale_method).unwrap_or(0) as f64,
@@ -666,9 +655,6 @@ fn apply_controls(
     params: &ae::Parameters<ParamID>,
 ) -> Result<(), ae::Error> {
     let preset_baseline = look.clone();
-    let ratios = vec![Ratio::SQUARE].into_iter().chain(Ratio::PORTRAIT).chain(Ratio::LANDSCAPE).collect::<Vec<_>>();
-    let mut crop = look.crop.unwrap_or_else(|| Crop::new(Ratio::new(16, 9)));
-    let mut crop_enabled = look.crop.is_some();
     for c in &set.controls {
         // AE can deliver parameter edits without a reliable sequence-level
         // UserChangedParam callback. Compare against the immutable preset
@@ -677,14 +663,6 @@ fn apply_controls(
         let value = read_control(params, c)?;
         if (value - baseline).abs() <= 1e-7 { continue; }
         match &c.binding {
-            Binding::CropEnabled => crop_enabled = value >= 0.5,
-            Binding::CropRatio => {
-                let i = value.round().clamp(0.0, (ratios.len() - 1) as f64) as usize;
-                crop.ratio = ratios[i];
-            }
-            Binding::CropX => crop.x = value.clamp(0.0, 1.0),
-            Binding::CropY => crop.y = value.clamp(0.0, 1.0),
-            Binding::CropScale => crop.scale = value.clamp(1.0, Crop::MAX_SCALE),
             Binding::DownscaleEnabled => look.downscale_enabled = Some(value >= 0.5),
             Binding::DownscaleWidth => look.downscale_width = Some(DownscaleSpec::clamped_width(value.round().max(0.0) as u32)),
             Binding::DownscaleMethod => {
@@ -750,7 +728,6 @@ fn apply_controls(
             }
         }
     }
-    look.crop = if crop_enabled { Some(crop) } else { None };
     Ok(())
 }
 
