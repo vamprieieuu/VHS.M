@@ -706,7 +706,6 @@ fn apply_controls(
     params: &ae::Parameters<ParamID>,
 ) -> Result<(), ae::Error> {
     let preset_baseline = look.clone();
-    let mut edited_tape_or_deck = false;
     for c in &set.controls {
         // AE can deliver parameter edits without a reliable sequence-level
         // UserChangedParam callback. Compare against the immutable preset
@@ -764,10 +763,6 @@ fn apply_controls(
                     _ => value,
                 };
                 look.glitch_values.values.insert(key.clone(), stored);
-                if key != "vcr" && ntscrt_engine::glitch::params::param(key).is_some_and(|p|
-                    matches!(p.group, GlitchGroup::Tape | GlitchGroup::Deck)) {
-                    edited_tape_or_deck = true;
-                }
             }
             Binding::ShaderEnabled => look.shader_enabled = Some(value >= 0.5),
             Binding::ShaderPreset => {
@@ -783,11 +778,6 @@ fn apply_controls(
                 if active == shader { look.shader_params.insert(key.clone(), (value / 100.0) as f32); }
             }
         }
-    }
-    // Editing any physical Tape/Deck value opts into the VCR playback path.
-    // This handles hosts which don't deliver a reliable parameter-change event.
-    if edited_tape_or_deck {
-        look.glitch_values.values.insert("vcr".into(), 1.0);
     }
     Ok(())
 }

@@ -67,12 +67,16 @@ jobs:
           if (!(Test-Path 'NativePlugin/src/ae_glue.rs')) { throw 'After Effects adapter is missing.' }
           if (!(Test-Path 'Vendor/ntsc-rs/crates/ntscrs/Cargo.toml')) { throw 'Pinned ntsc-rs source is missing.' }
           foreach ($folder in @('crt','blurs','include')) {
-            if (!(Test-Path "Vendor/slang-shaders/$folder")) { throw "Required upstream shader source is missing: $fo      - name: Extend the original NTSC head-switching controls
+            if (!(Test-Path "Vendor/slang-shaders/$folder")) { throw "Required upstream shader source is missing: $folder" }
+          }
+
+      - name: Fetch and patch pinned librashader
+        shell: bash
+        run: bash NativeCore/fetch-librashader.sh
+
+      - name: Extend the original NTSC head-switching controls
         shell: pwsh
         run: python NativeCore/patch-ntsc-head-switching.py
-
-UTF8Encoding]::new($false))
-          Write-Host 'Original head-switching algorithm retained; coverage range extended to full-frame lines.'
 
       - name: Build NTSCRT native core
         shell: pwsh
