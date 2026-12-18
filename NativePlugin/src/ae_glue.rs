@@ -1094,10 +1094,7 @@ impl AdobePluginGlobal for Plugin {
                                 required.push("NtscEnabled");
                             }
                             Binding::NoiseEnabled | Binding::NoiseBlendIn(_) => required.push("NtscEnabled"),
-                            Binding::NoiseSnowIntensity => {
-                                required.push("NtscEnabled");
-                                if read_control(params, control)? > 0.0 { required.push("NoiseEnabled"); }
-                            },
+                            Binding::NoiseSnowIntensity => required.push("NtscEnabled"),
                             _ => {}
                         }
                         for parent in required {
@@ -1223,7 +1220,6 @@ fn apply_controls(
                 map.insert("snow_intensity".into(), stored.clone());
                 for keyframe in &mut look.keys { keyframe.ntsc.insert("snow_intensity".into(), stored.clone()); }
                 look.ntsc_enabled = Some(true);
-                if value > 0.0 { look.noise_enabled = Some(true); look.raw.insert("noise_enabled".into(), Value::Bool(true)); }
             }
             Binding::NtscWidePercent(key) => {
                 look.ntsc_enabled = Some(true);
@@ -1526,6 +1522,22 @@ fn render(
     let shaders = shader_directory()?;
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
+    // The master Noise switch gates Composite, B&W, Color and Chroma Static
+    // inside the main VHS render. Snow remains its own independent section.
+    if look.noise_enabled == Some(false) {
+        if let Some(NtscSettings::Json(json)) = settings.ntsc.as_mut() {
+            let mut values: Map<String, Value> = ntscrt_engine::serde_json::from_str(json)
+                .map_err(|e| { eprintln!("VHS.M Noise gate: {e}"); ae::Error::Generic })?;
+            for key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"] {
+                values.insert(key.into(), Value::Bool(false));
+            }
+            for key in ["composite_noise_intensity", "luma_noise_intensity",
+                "chroma_noise_intensity", "chroma_snow_intensity"] {
+                values.insert(key.into(), Value::from(0.0));
+            }
+            *json = Value::Object(values).to_string();
+        }
+    }
     settings.frame = frame.max(0) as usize;
     if let Some(digital) = settings.digital.as_mut() { digital.frame = frame; }
     if let Some(glitch) = settings.glitch.as_mut() { glitch.time = time; }
