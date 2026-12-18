@@ -27,7 +27,7 @@ extern "C" {
 
 use crate::presets::{
     default_index, glitch_preset_indices, glitch_preset_display_names,
-    tape_preset_indices, tape_preset_display_names, PRESETS,
+    tape_preset_indices, PRESETS,
 };
 
 #[derive(Default)]
@@ -757,12 +757,25 @@ fn enable_original_head_switching(look: &mut Look) {
     look.ntsc_enabled = Some(true);
 }
 
+fn tape_choice_entries() -> Vec<(String, Option<usize>)> {
+    let mut entries = tape_preset_indices().into_iter()
+        .filter_map(|index| PRESETS.get(index).map(|(name, _)| (name.to_string(), Some(index))))
+        .collect::<Vec<_>>();
+    entries.push(("RV Dark Capture".to_string(), None));
+    entries.sort_by(|a, b| {
+        let a_alpha = a.0.chars().next().is_some_and(|c| c.is_alphabetic());
+        let b_alpha = b.0.chars().next().is_some_and(|c| c.is_alphabetic());
+        b_alpha.cmp(&a_alpha).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+    });
+    entries
+}
+
 fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     let tape_choice = params.get(ParamID(1))?.as_popup()?.value();
     let glitch_choice = params.get(ParamID(2))?.as_popup()?.value();
-
-    let rv_dark_capture_choice = tape_preset_indices().len() as i32 + 2;
-    let is_rv_dark_capture = tape_choice == rv_dark_capture_choice;
+    let tape_entries = tape_choice_entries();
+    let tape_entry = if tape_choice >= 2 { tape_entries.get((tape_choice - 2) as usize) } else { None };
+    let is_rv_dark_capture = tape_entry.is_some_and(|(name, index)| name == "RV Dark Capture" && index.is_none());
     let tape = if is_rv_dark_capture {
         let mut standalone = Look::default();
         standalone.ntsc_enabled = Some(false);
@@ -772,8 +785,8 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
         standalone.glitch_enabled = false;
         Some(standalone)
     } else if tape_choice >= 2 {
-        tape_preset_indices().get((tape_choice - 2) as usize)
-            .and_then(|index| PRESETS.get(*index))
+        tape_entry.and_then(|(_, index)| *index)
+            .and_then(|index| PRESETS.get(index))
             .map(|(_, json)| Look::parse(json))
             .transpose()
             .map_err(|e| { eprintln!("VHS.M tape preset: {e:#}"); ae::Error::Generic })?
@@ -1060,15 +1073,14 @@ impl AdobePluginGlobal for Plugin {
     fn params_setup(&self, params: &mut ae::Parameters<ParamID>, in_data: ae::InData, _: ae::OutData) -> Result<(), ae::Error> {
         params.set_in_data(in_data.as_ptr());
         let set = controls()?;
-        let tape_indices = tape_preset_indices();
+        let tape_entries = tape_choice_entries();
         let mut tape_options = vec!["None".to_string()];
-        tape_options.extend(tape_preset_display_names());
-        tape_options.push("RV Dark Capture".to_string());
+        tape_options.extend(tape_entries.iter().map(|(name, _)| name.clone()));
         let mut glitch_options = vec!["None".to_string()];
         glitch_options.extend(glitch_preset_display_names());
         let tape_refs = tape_options.iter().map(String::as_str).collect::<Vec<_>>();
         let glitch_refs = glitch_options.iter().map(String::as_str).collect::<Vec<_>>();
-        let tape_default = tape_indices.iter().position(|index| *index == set.preset_default)
+        let tape_default = tape_entries.iter().position(|(_, index)| *index == Some(set.preset_default))
             .map(|index| index as i32 + 2).unwrap_or(1);
         params.add_group(ParamID(59_980), ParamID(59_981), "Presets", false, |p| {
             p.add_with_flags(ParamID(1), "VHS Tape", ae::PopupDef::setup(|d| {
