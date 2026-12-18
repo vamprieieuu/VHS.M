@@ -682,7 +682,7 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
         settings.insert("head_switching".into(), Value::Bool(true));
     }
-    if look.ntsc_enabled.unwrap_or(false) {
+    if look.ntsc_enabled.unwrap_or(true) {
         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
         settings.entry("luma_noise".into()).or_insert(Value::Bool(false));
         settings.entry("chroma_snow".into()).or_insert(Value::Bool(true));
