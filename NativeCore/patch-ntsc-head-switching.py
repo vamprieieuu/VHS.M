@@ -535,7 +535,8 @@ fn chroma_color_static(yiq: &mut YiqView, info: &CommonInfo, intensity: f32) {
     plane_noise(yiq.q, yiq.dimensions.0, info, &settings, noise_seeds::CHROMA_STATIC_Q);
 }
 
-/// Emulate timing error in the chrominance carrier for a single line.''', "chroma color static processor")ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
+/// Emulate timing error in the chrominance carrier for a single line.''', "chroma color static processor")
+ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
             plane_noise(
                 yiq.i,
                 yiq.dimensions.0,
