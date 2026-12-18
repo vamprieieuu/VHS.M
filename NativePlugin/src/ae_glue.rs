@@ -44,6 +44,11 @@ ae::define_effect!(Plugin, Sequence, ParamID);
 enum Binding {
     NoiseEnabled,
     NoiseBlendIn(String),
+    TrackingBlendIn,
+    TapeWrinkleEnabled,
+    TapeWrinkleScrollSpeed,
+    TapeWrinkleChance,
+    TapeWrinkleRadius,
     NoiseSnowIntensity,
     NativeTrackingPreset,
     NativeTrackingHeight,
@@ -255,7 +260,6 @@ fn build_controls() -> Result<ControlSet, String> {
     // parameters are gathered in the one CRT section below.
     let mut groups = vec![
         ControlGroup { name: "Noise".into(), controls: Vec::new() },
-        ControlGroup { name: "Blend In".into(), controls: Vec::new() },
         ControlGroup { name: "Head Switching".into(), controls: Vec::new() },
         ControlGroup { name: "Tracking Noise".into(), controls: Vec::new() },
         ControlGroup { name: "Downscale".into(), controls: Vec::new() },
@@ -297,22 +301,22 @@ fn build_controls() -> Result<ControlSet, String> {
         Binding::NoiseSnowIntensity,
         ControlKind::Float { min: 0.0, max: 1_000.0, default: snow_default, step: 1.0 });
     // One Blend In switch affects only noise families which are enabled in the selected preset.
-    push_control(&mut groups, &mut all, &mut id, 1, "Blend In", Binding::NoiseBlendIn("all".into()),
+    push_control(&mut groups, &mut all, &mut id, 0, "Blend In", Binding::NoiseBlendIn("all".into()),
         ControlKind::Toggle { default: 1.0 });
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
-    push_control(&mut groups, &mut all, &mut id, 4, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
-    push_control(&mut groups, &mut all, &mut id, 4, "Output width (px)", Binding::DownscaleWidth,
+    push_control(&mut groups, &mut all, &mut id, 3, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 3, "Output width (px)", Binding::DownscaleWidth,
         ControlKind::Float { min: 16.0, max: 4096.0, default: base.downscale_width.unwrap_or(320) as f64, step: 1.0 });
     let methods = DownscaleMethod::ALL.iter().map(|m| m.display_name().to_string()).collect::<Vec<_>>();
     let method_values = DownscaleMethod::ALL.iter().enumerate().map(|(i, _)| i as f64).collect::<Vec<_>>();
     let method_default = DownscaleMethod::ALL.iter().position(|m| Some(*m) == base.downscale_method).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 4, "Resampling filter", Binding::DownscaleMethod,
+    push_control(&mut groups, &mut all, &mut id, 3, "Resampling filter", Binding::DownscaleMethod,
         ControlKind::Popup { options: methods, values: method_values, default: method_default });
 
     let digital_values = base.digital.as_ref().map(|d| d.1.clone()).unwrap_or_else(DigitalParam::starting_values);
     let digital_enabled = base.digital.as_ref().map(|d| d.0).unwrap_or(false);
-    push_control(&mut groups, &mut all, &mut id, 5, "Enable digital video", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 4, "Enable digital video", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
     let width = base.downscale_width.unwrap_or(320) as usize;
     let matched = DigitalFormat::matching(&digital_values, width);
     let mut format_options = vec!["Custom".to_string()];
@@ -322,7 +326,7 @@ fn build_controls() -> Result<ControlSet, String> {
         format_values.push((i + 1) as f64);
     }
     let format_default = matched.map(|f| DigitalFormat::all().iter().position(|x| x.id == f.id).unwrap_or(0) + 1).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 5, "Camera format", Binding::DigitalFormat,
+    push_control(&mut groups, &mut all, &mut id, 4, "Camera format", Binding::DigitalFormat,
         ControlKind::Popup { options: format_options, values: format_values, default: format_default });
     for p in DigitalParam::all() {
         let default = digital_values.get(p.id).copied().unwrap_or(p.default_value);
@@ -344,10 +348,10 @@ fn build_controls() -> Result<ControlSet, String> {
             },
         };
         let binding = if percent { Binding::DigitalPercent(p.id.to_string()) } else { Binding::Digital(p.id.to_string()) };
-        push_control(&mut groups, &mut all, &mut id, 5, p.label, binding, kind);
+        push_control(&mut groups, &mut all, &mut id, 4, p.label, binding, kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 6, "Enable signal processing", Binding::NtscEnabled,
+    push_control(&mut groups, &mut all, &mut id, 5, "Enable signal processing", Binding::NtscEnabled,
         ControlKind::Toggle { default: base.ntsc_enabled.unwrap_or(true) as u8 as f64 });
     // Preset files may store only the settings they override. Fill the rest
     // from ntsc-rs defaults so group switches and noise controls start in the
@@ -394,17 +398,17 @@ fn build_controls() -> Result<ControlSet, String> {
             "head_switching" | "head_switching_height" | "head_switching_offset"
             | "head_switching_horizontal_shift" | "head_switching_position_y"
             | "head_switching_direction" | "head_switching_start_mid_line"
-            | "head_switching_mid_line_position" | "head_switching_mid_line_jitter" => 2,
+            | "head_switching_mid_line_position" | "head_switching_mid_line_jitter" => 1,
             "tracking_noise" | "tracking_noise_height" | "tracking_noise_wave_intensity"
             | "tracking_noise_snow_intensity" | "tracking_noise_snow_anisotropy"
-            | "tracking_noise_noise_intensity" => 3,
+            | "tracking_noise_noise_intensity" => 2,
             "composite_noise" | "composite_noise_intensity"
             | "luma_noise" | "luma_noise_intensity"
             | "chroma_noise" | "chroma_noise_intensity"
             | "chroma_snow" | "chroma_snow_intensity"
             | "snow_intensity" | "snow_anisotropy" => 0,
             _ if noise_setting => 0,
-            _ => 6,
+            _ => 5,
         };
         let label = ntsc_setting_label(&setting.name, &setting.label);
 
@@ -422,60 +426,70 @@ fn build_controls() -> Result<ControlSet, String> {
 
     }
 
-    push_control(&mut groups, &mut all, &mut id, 3, "Tracking Noise Mode", Binding::NativeTrackingPreset,
+    push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
             options: vec!["Off".into(), "Downward Tracking Sweep".into(),
                 "Wide RF Head Drift".into(), "Tape Edge Flutter".into()],
             values: vec![0.0, 1.0, 2.0, 3.0],
             default: 0.0,
         });
-    push_control(&mut groups, &mut all, &mut id, 3, "DSP Height / Coverage", Binding::NativeTrackingHeight,
+    push_control(&mut groups, &mut all, &mut id, 2, "DSP Height / Coverage", Binding::NativeTrackingHeight,
         ControlKind::Float { min: 0.0, max: 100.0, default: 44.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 3, "DSP Wave Intensity", Binding::NativeTrackingWave,
+    push_control(&mut groups, &mut all, &mut id, 2, "DSP Wave Intensity", Binding::NativeTrackingWave,
         ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 3, "DSP Snow Intensity", Binding::NativeTrackingSnow,
+    push_control(&mut groups, &mut all, &mut id, 2, "DSP Snow Intensity", Binding::NativeTrackingSnow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 3, "Stretch", Binding::NativeTrackingStretch,
+    push_control(&mut groups, &mut all, &mut id, 2, "Stretch", Binding::NativeTrackingStretch,
         ControlKind::Float { min: 25.0, max: 300.0, default: 100.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 3, "DSP Direction", Binding::NativeTrackingDirection,
+    push_control(&mut groups, &mut all, &mut id, 2, "DSP Direction", Binding::NativeTrackingDirection,
         ControlKind::Popup {
             options: vec!["Top to Bottom".into(), "Bottom to Top".into(), "Left to Right".into(), "Right to Left".into()],
             values: vec![0.0, 1.0, 2.0, 3.0],
             default: 0.0,
         });
+    push_control(&mut groups, &mut all, &mut id, 2, "Blend In", Binding::TrackingBlendIn,
+        ControlKind::Toggle { default: 1.0 });
 
-    push_control(&mut groups, &mut all, &mut id, 8, "Enable VCR playback", Binding::Glitch("vcr".into()),
+    push_control(&mut groups, &mut all, &mut id, 7, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 6, p.label, Binding::Glitch(p.id.into()), kind);
     }
+    push_control(&mut groups, &mut all, &mut id, 6, "Wrinkle Distortion", Binding::TapeWrinkleEnabled,
+        ControlKind::Toggle { default: 0.0 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Scroll Speed", Binding::TapeWrinkleScrollSpeed,
+        ControlKind::Float { min: 0.1, max: 20.0, default: 5.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Percent Chance", Binding::TapeWrinkleChance,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Wrinkle Radius", Binding::TapeWrinkleRadius,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 40.0, step: 1.0 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         let kind = glitch_control_kind(p.kind, p.default);
         if p.id == "head_switch" {
-            push_control(&mut groups, &mut all, &mut id, 2, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
+            push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
         } else {
-            push_control(&mut groups, &mut all, &mut id, 8, p.label, Binding::Glitch(p.id.into()), kind);
+            push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
         }
     }
-    push_control(&mut groups, &mut all, &mut id, 9, "Enable TV reception", Binding::GlitchEnabled,
+    push_control(&mut groups, &mut all, &mut id, 8, "Enable TV reception", Binding::GlitchEnabled,
         ControlKind::Toggle { default: base.glitch_enabled as u8 as f64 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Reception) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 9, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 8, p.label, Binding::Glitch(p.id.into()), kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 10, "Enable CRT display", Binding::ShaderEnabled,
+    push_control(&mut groups, &mut all, &mut id, 9, "Enable CRT display", Binding::ShaderEnabled,
         ControlKind::Toggle { default: base.shader_enabled.unwrap_or(true) as u8 as f64 });
     let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| shader_display_name(s.0, s.1)).collect::<Vec<_>>();
     let shader_values = (0..shader_names.len()).map(|i| i as f64).collect::<Vec<_>>();
     let shader_default = ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == base.shader_preset.as_deref()).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 10, "CRT shader", Binding::ShaderPreset,
+    push_control(&mut groups, &mut all, &mut id, 9, "CRT shader", Binding::ShaderPreset,
         ControlKind::Popup { options: shader_names, values: shader_values, default: shader_default });
 
     for (shader_id, _shader_label, relative) in ntscrt_engine::CRT_SHADERS.iter() {
         // Keep each original shader's own controls inside this one CRT group.
-        let shader_group = 10;
+        let shader_group = 9;
         let preset_path = shaders.join(*relative);
         for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
             if !keep_crt_parameter(&p.name) { continue; }
@@ -741,10 +755,13 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     let rv_dark_capture_choice = tape_preset_indices().len() as i32 + 2;
     let is_rv_dark_capture = tape_choice == rv_dark_capture_choice;
     let tape = if is_rv_dark_capture {
-        PRESETS.iter().find(|(name, _)| *name == "Medium VHS")
-            .map(|(_, json)| Look::parse(json))
-            .transpose()
-            .map_err(|e| { eprintln!("VHS.M RV Dark Capture base preset: {e:#}"); ae::Error::Generic })?
+        let mut standalone = Look::default();
+        standalone.ntsc_enabled = Some(false);
+        standalone.shader_enabled = Some(false);
+        standalone.downscale_enabled = Some(false);
+        standalone.noise_enabled = Some(false);
+        standalone.glitch_enabled = false;
+        Some(standalone)
     } else if tape_choice >= 2 {
         tape_preset_indices().get((tape_choice - 2) as usize)
             .and_then(|index| PRESETS.get(*index))
@@ -887,6 +904,15 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         }
         Binding::NoiseBlendIn(key) => look.raw.get("noise_blend_in").and_then(Value::as_object)
             .and_then(|m| m.get(key)).and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
+        Binding::TrackingBlendIn => look.raw.get("tracking_blend_in").and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
+        Binding::TapeWrinkleEnabled => look.raw.get("tape_wrinkle").and_then(Value::as_object)
+            .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
+        Binding::TapeWrinkleScrollSpeed => look.raw.get("tape_wrinkle").and_then(Value::as_object)
+            .and_then(|m| m.get("scroll_speed")).and_then(Value::as_f64).unwrap_or(5.0),
+        Binding::TapeWrinkleChance => look.raw.get("tape_wrinkle").and_then(Value::as_object)
+            .and_then(|m| m.get("percent_chance")).and_then(Value::as_f64).unwrap_or(50.0),
+        Binding::TapeWrinkleRadius => look.raw.get("tape_wrinkle").and_then(Value::as_object)
+            .and_then(|m| m.get("wrinkle_radius")).and_then(Value::as_f64).unwrap_or(40.0),
         Binding::NativeTrackingPreset => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("mode")).and_then(Value::as_f64)
             .unwrap_or_else(|| if look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1075,15 +1101,11 @@ impl AdobePluginGlobal for Plugin {
                         match &control.binding {
                             Binding::Digital(_) | Binding::DigitalPercent(_) => required.push("DigitalEnabled"),
                                             Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) | Binding::NtscWidePercent(key) => {
-                                required.extend(ntsc_parent_toggles(key).iter().copied());
-                                let enables_noise_child =
-                                    (matches!(&control.binding, Binding::NtscToggle(_))
-                                        && matches!(key.as_str(), "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")
-                                        && read_control(params, control)? >= 0.5)
-                                    || (matches!(&control.binding, Binding::NtscWidePercent(_))
-                                        && matches!(key.as_str(), "composite_noise_intensity" | "luma_noise_intensity"
-                                            | "chroma_noise_intensity" | "chroma_snow_intensity")
-                                        && read_control(params, control)? > 0.0);
+                                required.extend(ntsc_parent_toggles(key).iter().copied()
+                                    .filter(|parent| !matches!(**parent, "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")));
+                                let enables_noise_child = matches!(&control.binding, Binding::NtscToggle(_))
+                                    && matches!(key.as_str(), "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")
+                                    && read_control(params, control)? >= 0.5;
                                 if enables_noise_child { required.push("NoiseEnabled"); }
                                 required.push("NtscEnabled");
                             }
@@ -1194,6 +1216,24 @@ fn apply_controls(
                 look.raw.insert("noise_blend_in".into(), Value::Object(blend));
                 look.ntsc_enabled = Some(true);
             }
+            Binding::TrackingBlendIn => {
+                look.raw.insert("tracking_blend_in".into(), Value::Bool(value >= 0.5));
+            }
+            Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius => {
+                let mut wrinkle = look.raw.get("tape_wrinkle").and_then(Value::as_object).cloned().unwrap_or_default();
+                match &c.binding {
+                    Binding::TapeWrinkleEnabled => { wrinkle.insert("enabled".into(), Value::Bool(value >= 0.5)); }
+                    Binding::TapeWrinkleScrollSpeed => { wrinkle.insert("scroll_speed".into(), Value::from(value.clamp(0.1, 20.0))); }
+                    Binding::TapeWrinkleChance => { wrinkle.insert("percent_chance".into(), Value::from(value.clamp(0.0, 100.0))); }
+                    Binding::TapeWrinkleRadius => { wrinkle.insert("wrinkle_radius".into(), Value::from(value.clamp(0.0, 100.0))); }
+                    _ => unreachable!(),
+                }
+                wrinkle.entry("enabled").or_insert(Value::Bool(false));
+                wrinkle.entry("scroll_speed").or_insert(Value::from(5.0));
+                wrinkle.entry("percent_chance").or_insert(Value::from(50.0));
+                wrinkle.entry("wrinkle_radius").or_insert(Value::from(40.0));
+                look.raw.insert("tape_wrinkle".into(), Value::Object(wrinkle));
+            }
             Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingWave
             | Binding::NativeTrackingSnow | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection => {
                 let mut native: Map<String, Value> = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
@@ -1232,13 +1272,10 @@ fn apply_controls(
                 let stored = Value::from((value / 1_000.0).clamp(0.0, 1.0));
                 map.insert(key.clone(), stored.clone());
                 for parent in ntsc_parent_toggles(key) {
-                    map.insert((*parent).to_string(), Value::Bool(true));
-                    for keyframe in &mut look.keys { keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true)); }
-                }
-                if matches!(key.as_str(), "composite_noise_intensity" | "luma_noise_intensity"
-                    | "chroma_noise_intensity" | "chroma_snow_intensity") {
-                    look.noise_enabled = Some(true);
-                    look.raw.insert("noise_enabled".into(), Value::Bool(true));
+                    if !matches!(*parent, "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow") {
+                        map.insert((*parent).to_string(), Value::Bool(true));
+                        for keyframe in &mut look.keys { keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true)); }
+                    }
                 }
                 for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
             }
@@ -1283,9 +1320,11 @@ fn apply_controls(
                 let stored = Value::from(value);
                 map.insert(key.clone(), stored.clone());
                 for parent in ntsc_parent_toggles(key) {
-                    map.insert((*parent).to_string(), Value::Bool(true));
-                    for keyframe in &mut look.keys {
-                        keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true));
+                    if !matches!(*parent, "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow") {
+                        map.insert((*parent).to_string(), Value::Bool(true));
+                        for keyframe in &mut look.keys {
+                            keyframe.ntsc.insert((*parent).to_string(), Value::Bool(true));
+                        }
                     }
                 }
                 for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
@@ -1429,6 +1468,94 @@ fn from_rgba8(rgba: &[u8], output: &mut ae::Layer) {
     }
 }
 
+fn noise_master_enabled(look: &Look) -> bool {
+    if look.ntsc_enabled == Some(false) { return false; }
+    look.noise_enabled.unwrap_or_else(|| {
+        ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"].iter().any(|key| {
+            look.ntsc_settings.as_ref().and_then(|m| m.get(*key)).and_then(Value::as_bool).unwrap_or(false)
+        })
+    })
+}
+
+fn apply_vhspro_saturation(image: &mut Image, saturation: f64) {
+    let amount = (saturation.clamp(0.0, 200.0) / 100.0) as f32;
+    if (amount - 1.0).abs() < 1e-6 { return; }
+    for pixel in image.rgba.chunks_exact_mut(4) {
+        let r = pixel[0] as f32;
+        let g = pixel[1] as f32;
+        let b = pixel[2] as f32;
+        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        pixel[0] = (y + (r - y) * amount).round().clamp(0.0, 255.0) as u8;
+        pixel[1] = (y + (g - y) * amount).round().clamp(0.0, 255.0) as u8;
+        pixel[2] = (y + (b - y) * amount).round().clamp(0.0, 255.0) as u8;
+    }
+}
+
+fn wrinkle_hash(mut value: u64) -> u64 {
+    value ^= value >> 30;
+    value = value.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value ^= value >> 27;
+    value = value.wrapping_mul(0x94D0_49BB_1331_11EB);
+    value ^ (value >> 31)
+}
+
+fn sample_wrinkle_channel(src: &[u8], width: usize, height: usize, x: f32, y: f32, channel: usize) -> u8 {
+    let x = x.clamp(0.0, (width - 1) as f32);
+    let y = y.clamp(0.0, (height - 1) as f32);
+    let x0 = x.floor() as usize;
+    let y0 = y.floor() as usize;
+    let x1 = (x0 + 1).min(width - 1);
+    let y1 = (y0 + 1).min(height - 1);
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    let p00 = src[(y0 * width + x0) * 4 + channel] as f32;
+    let p10 = src[(y0 * width + x1) * 4 + channel] as f32;
+    let p01 = src[(y1 * width + x0) * 4 + channel] as f32;
+    let p11 = src[(y1 * width + x1) * 4 + channel] as f32;
+    let top = p00 + (p10 - p00) * fx;
+    let bottom = p01 + (p11 - p01) * fx;
+    (top + (bottom - top) * fy).round().clamp(0.0, 255.0) as u8
+}
+
+fn apply_tape_wrinkle(image: &mut Image, frame: i64, scroll_speed: f64, chance: f64, radius: f64) {
+    let width = image.width as usize;
+    let height = image.height as usize;
+    if width < 2 || height < 2 || chance <= 0.0 || radius <= 0.0 { return; }
+    let speed = scroll_speed.clamp(0.1, 20.0) as f32 * (height as f32 / 480.0).max(0.25);
+    let half = ((radius.clamp(0.0, 100.0) as f32 / 100.0) * height as f32 * 0.05).max(1.0);
+    let duration = (((height as f32 + half * 2.0) / speed).ceil() as i64).max(1);
+    let period = (duration + 45).max(60);
+    let safe_frame = frame.max(0);
+    let cycle = safe_frame / period;
+    let elapsed = safe_frame % period;
+    let roll = (wrinkle_hash((cycle as u64).wrapping_add(0xA076_1D64_78BD_642F)) >> 11) as f64 / ((1u64 << 53) as f64);
+    if roll >= chance.clamp(0.0, 100.0) / 100.0 || elapsed >= duration { return; }
+    let band_y = -half + elapsed as f32 * speed;
+    let original = image.rgba.clone();
+    for y in 0..height {
+        let distance = (y as f32 - band_y).abs();
+        let outer = half * 1.6;
+        if distance >= outer { continue; }
+        let edge = 1.0 - distance / outer;
+        let t = edge * edge * (3.0 - 2.0 * edge);
+        let stretch = 1.0 + (2.2 + radius as f32 * 0.02) * t;
+        let source_y = band_y + (y as f32 - band_y) * stretch;
+        let shear = ((y as f32 - band_y) * 0.11 + frame as f32 * 0.23).sin() * 3.5 * t;
+        let chroma = (1.0 + radius as f32 * 0.055) * t;
+        for x in 0..width {
+            let i = (y * width + x) * 4;
+            let sx = x as f32 + shear;
+            let warped_r = sample_wrinkle_channel(&original, width, height, sx + chroma, source_y, 0);
+            let warped_g = sample_wrinkle_channel(&original, width, height, sx, source_y, 1);
+            let warped_b = sample_wrinkle_channel(&original, width, height, sx - chroma, source_y, 2);
+            let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round().clamp(0.0, 255.0) as u8;
+            image.rgba[i] = mix(original[i], warped_r);
+            image.rgba[i + 1] = mix(original[i + 1], warped_g);
+            image.rgba[i + 2] = mix(original[i + 2], warped_b);
+        }
+    }
+}
+
 fn apply_full_frame_snow(image: &mut Image, frame: usize) {
     // Deterministic per-frame monochrome static. The normal ntsc-rs Snow
     // texture remains untouched below 100%; at the endpoint the user asked
@@ -1456,6 +1583,7 @@ fn apply_post_noise_overlay(
 ) -> Result<(), ae::Error> {
     let blend = look.raw.get("noise_blend_in").and_then(Value::as_object);
     let blend_in = blend.and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
+    if !noise_master_enabled(look) { return Ok(()); }
     let source = look.ntsc_settings.as_ref();
     let snow_intensity = source.and_then(|m| m.get("snow_intensity")).and_then(Value::as_f64).unwrap_or(0.0);
     let snow_full_frame = !blend_in && snow_intensity >= 100.0;
@@ -1551,9 +1679,22 @@ fn render(
     let mut source = look.crop.map(|crop| crop.apply(&source)).unwrap_or(source);
     let blend_in = look.raw.get("noise_blend_in").and_then(Value::as_object)
         .and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
+    let tracking_blend_in = look.raw.get("tracking_blend_in").and_then(Value::as_bool).unwrap_or(true);
+    let noise_enabled = noise_master_enabled(&look);
+    let wrinkle = look.raw.get("tape_wrinkle").and_then(Value::as_object);
+    let wrinkle_enabled = wrinkle.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false);
+    if wrinkle_enabled {
+        apply_tape_wrinkle(
+            &mut source,
+            frame,
+            wrinkle.and_then(|m| m.get("scroll_speed")).and_then(Value::as_f64).unwrap_or(5.0),
+            wrinkle.and_then(|m| m.get("percent_chance")).and_then(Value::as_f64).unwrap_or(50.0),
+            wrinkle.and_then(|m| m.get("wrinkle_radius")).and_then(Value::as_f64).unwrap_or(40.0),
+        );
+    }
     let snow_intensity = look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
         .and_then(Value::as_f64).unwrap_or(0.0);
-    let snow_full_frame = snow_intensity >= 100.0;
+    let snow_full_frame = noise_enabled && snow_intensity >= 100.0;
     if snow_full_frame && blend_in {
         apply_full_frame_snow(&mut source, frame.max(0) as usize);
     }
@@ -1562,7 +1703,7 @@ fn render(
         .unwrap_or_else(|| if tracking.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 })
         .round().clamp(0.0, 3.0) as i32;
     let tracking_enabled = tracking_mode > 0;
-    if tracking_enabled && blend_in {
+    if tracking_enabled && tracking_blend_in {
         if *native_state == 0 {
             let created = unsafe { vhs_native_create() };
             if created.is_null() { return Err(ae::Error::Generic); }
@@ -1582,11 +1723,11 @@ fn render(
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
     // The master Noise switch gates Composite, B&W, Color and Chroma Static
     // inside the main VHS render. Snow remains its own independent section.
-    if look.noise_enabled == Some(false) || !blend_in || (snow_full_frame && blend_in) {
+    if !noise_enabled || !blend_in || (snow_full_frame && blend_in) {
         if let Some(NtscSettings::Json(json)) = settings.ntsc.as_mut() {
             let mut values: Map<String, Value> = ntscrt_engine::serde_json::from_str(json)
                 .map_err(|e| { eprintln!("VHS.M Noise gate: {e}"); ae::Error::Generic })?;
-            if look.noise_enabled == Some(false) || !blend_in {
+            if !noise_enabled || !blend_in {
                 for key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"] {
                     values.insert(key.into(), Value::Bool(false));
                 }
@@ -1645,9 +1786,13 @@ fn render(
         }
     }
 
+    if let Some(profile) = look.raw.get("vhspro").and_then(Value::as_object) {
+        apply_vhspro_saturation(&mut result, profile.get("saturation").and_then(Value::as_f64).unwrap_or(100.0));
+    }
+
     apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
 
-    if tracking_enabled && !blend_in {
+    if tracking_enabled && !tracking_blend_in {
         if *native_state == 0 {
             let created = unsafe { vhs_native_create() };
             if created.is_null() { return Err(ae::Error::Generic); }
