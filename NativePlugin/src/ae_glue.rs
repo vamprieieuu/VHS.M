@@ -407,7 +407,7 @@ fn build_controls() -> Result<ControlSet, String> {
             _ => 6,
         };
         let label = ntsc_setting_label(&setting.name, &setting.label);
-blend key map
+
         let binding = if matches!(setting.name.as_str(), "composite_noise_intensity" | "luma_noise_intensity" | "chroma_noise_intensity" | "chroma_snow_intensity") {
             Binding::NtscWidePercent(setting.name.clone())
         } else {
@@ -419,7 +419,7 @@ blend key map
             }
         };
         push_control(&mut groups, &mut all, &mut id, target_group, label, binding, kind);
-remove per-family blend controls
+
     }
 
     push_control(&mut groups, &mut all, &mut id, 3, "Tracking Noise Mode", Binding::NativeTrackingPreset,
