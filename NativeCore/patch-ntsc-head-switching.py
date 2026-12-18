@@ -249,19 +249,7 @@ ntsc = replace_once(ntsc, '''fn head_switching(
     ZipChunks::new([affected_rows, scratch], width).par_for_each(|index, [row, scratch]| {
         let index = num_affected_rows - (index + cut_off_rows);
         let row_shift = shift * ((index + offset) as f32 / num_rows as f32).powf(1.5);
-        // Preserve the original head-switch displacement and add a moving,
-        // frame-randomized sine wave to the tape edge. The phase and frequency
-        // are re-seeded per frame so the head band wanders instead of wiping
-        // the image along a fixed straight line.
-        let wave_phase = seeder.clone().mix(0x57415645u64).finalize::<f32>()
-            * std::f32::consts::TAU;
-        let wave_rate = 0.75
-            + seeder.clone().mix(0x57415646u64).finalize::<f32>() * 2.25;
-        let wave = ((index as f32 / num_rows.max(1) as f32)
-            * std::f32::consts::TAU * wave_rate + wave_phase).sin()
-            * shift.abs() * 0.22;
-        let noisy_shift = (row_shift + wave
-            + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
+        let noisy_shift = (row_shift + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
             * info.horizontal_scale;
 
         if index == num_affected_rows
@@ -346,7 +334,19 @@ ntsc = replace_once(ntsc, '''fn head_switching(
     ZipChunks::new([affected_rows, scratch], width).par_for_each(|index, [row, scratch]| {
         let index = num_affected_rows - (index + cut_off_rows);
         let row_shift = shift * ((index + offset) as f32 / num_rows as f32).powf(1.5);
-        let noisy_shift = (row_shift + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
+        // Preserve the original head-switch displacement and add a moving,
+        // frame-randomized sine wave to the tape edge. The phase and frequency
+        // are re-seeded per frame so the head band wanders instead of wiping
+        // the image along a fixed straight line.
+        let wave_phase = seeder.clone().mix(0x57415645u64).finalize::<f32>()
+            * std::f32::consts::TAU;
+        let wave_rate = 0.75
+            + seeder.clone().mix(0x57415646u64).finalize::<f32>() * 2.25;
+        let wave = ((index as f32 / num_rows.max(1) as f32)
+            * std::f32::consts::TAU * wave_rate + wave_phase).sin()
+            * shift.abs() * 0.22;
+        let noisy_shift = (row_shift + wave
+            + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
             * info.horizontal_scale;
 
         if index == num_affected_rows
