@@ -582,7 +582,7 @@ fn ntsc_parent_toggles(name: &str) -> &'static [&'static str] {
         "chroma_noise_frequency" | "chroma_noise_detail" => &["chroma_noise"],
         "head_switching_height" | "head_switching_offset" | "head_switching_horizontal_shift"
         | "head_switching_position_y" => &["head_switching"],
-        "head_switching_mid_line_position" => &["head_switching", "head_switching_start_mid_line"],
+        "head_switching_mid_line_position" | "head_switching_mid_line_jitter" => &["head_switching", "head_switching_start_mid_line"],
         "head_switching_start_mid_line" => &["head_switching"],
         "tracking_noise_height" | "tracking_noise_wave_intensity" | "tracking_noise_snow_intensity"
         | "tracking_noise_noise_intensity" | "tracking_noise_snow_anisotropy" => &["tracking_noise"],
