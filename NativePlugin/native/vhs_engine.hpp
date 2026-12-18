@@ -45,8 +45,8 @@ struct Params {
     float grain_len_px   = 1.50f;   // horizontal grain streak length
     float scanline_depth = 0.030f;
     float jitter_px      = 0.60f;   // per-line horizontal jitter
-    float track_band     = 0.05f;   // bottom head-switching band (fraction of height)
-    float track_amount_px= 6.0f;
+    float track_band     = 0.00f;   // disabled in RV Dark Capture to avoid a hard horizontal seam
+    float track_amount_px= 0.0f;
     float dropout_rate   = 1.0f;    // events / frame
     float feedback       = 0.10f;   // temporal ghost (0 = off)
     float mix            = 1.0f;

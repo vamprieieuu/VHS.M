@@ -50,7 +50,6 @@ enum Binding {
     NativeTrackingWave,
     NativeTrackingSnow,
     NativeTrackingDirection,
-    VhsEngineParam(String),
     DownscaleEnabled,
     DownscaleWidth,
     DownscaleMethod,
@@ -268,7 +267,6 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "VCR Deck".into(), controls: Vec::new() },
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
         ControlGroup { name: "CRT".into(), controls: Vec::new() },
-        ControlGroup { name: "VHS Engine".into(), controls: Vec::new() },
     ];
     let mut all = Vec::new();
     let mut id = 3u16;
@@ -294,7 +292,7 @@ fn build_controls() -> Result<ControlSet, String> {
     let noise_enabled_default = ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"]
         .iter().any(|key| noise_values.get(*key).and_then(Value::as_bool).unwrap_or(false));
     let snow_default = noise_values.get("snow_intensity")
-        .and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0) * 1_000.0;
+        .and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 100.0) * 10.0;
     push_control(&mut groups, &mut all, &mut id, 0, "Enable Noise", Binding::NoiseEnabled,
         ControlKind::Toggle { default: noise_enabled_default as u8 as f64 });
     push_control(&mut groups, &mut all, &mut id, 4, "Snow intensity",
@@ -372,6 +370,7 @@ fn build_controls() -> Result<ControlSet, String> {
     let mut flat = Vec::new();
     flatten_ntsc(&ntscrt_engine::ntsc_settings(), &mut flat);
     for setting in flat {
+        if setting.name == "snow_intensity" { continue; } // one 0..1000 Snow control owns this setting
         let value = ntsc_values.get(&setting.name).cloned().unwrap_or(Value::from(0));
         let default = value.as_f64().or_else(|| value.as_bool().map(|b| if b { 1.0 } else { 0.0 })).unwrap_or(0.0);
         let kind = match &setting.kind {
@@ -436,7 +435,7 @@ fn build_controls() -> Result<ControlSet, String> {
 
     push_control(&mut groups, &mut all, &mut id, 6, "Tracking Noise Preset", Binding::NativeTrackingPreset,
         ControlKind::Popup {
-            options: vec!["Off".into(), "Signal Collapse — Top Down".into()],
+            options: vec!["Off".into(), "Downward Tracking Sweep".into()],
             values: vec![0.0, 1.0],
             default: 0.0,
         });
@@ -484,7 +483,7 @@ fn build_controls() -> Result<ControlSet, String> {
 
     for (shader_id, _shader_label, relative) in ntscrt_engine::CRT_SHADERS.iter() {
         // Keep each original shader's own controls inside this one CRT group.
-        let shader_group = 9;
+        let shader_group = 13;
         let preset_path = shaders.join(*relative);
         for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
             if !keep_crt_parameter(&p.name) { continue; }
@@ -509,35 +508,6 @@ fn build_controls() -> Result<ControlSet, String> {
         }
     }
 
-    // Calibration controls from the supplied RF Direct Capture engine.
-    for (key, label, min, max, default, step) in [
-        ("black_lift", "Black lift", 0.0, 0.2, 0.018, 0.001),
-        ("white_ceiling", "White ceiling", 0.4, 1.0, 0.93, 0.001),
-        ("knee", "Highlight knee", 0.1, 0.9, 0.55, 0.001),
-        ("saturation", "Saturation", 0.0, 3.0, 1.50, 0.01),
-        ("bias_i", "Chroma bias I", -0.2, 0.2, -0.012, 0.001),
-        ("bias_q", "Chroma bias Q", -0.2, 0.2, 0.010, 0.001),
-        ("luma_soft_px", "Luma softness", 0.0, 6.0, 0.70, 0.01),
-        ("edge_amount", "Edge amount", 0.0, 3.0, 0.60, 0.01),
-        ("edge_radius_px", "Edge radius", 0.3, 8.0, 1.60, 0.01),
-        ("chroma_soft_px", "Chroma softness", 0.0, 20.0, 3.50, 0.01),
-        ("chroma_shift_px", "Chroma delay", -10.0, 10.0, 1.50, 0.01),
-        ("chroma_vblur", "Vertical chroma blur", 0.0, 1.0, 0.50, 0.01),
-        ("luma_noise", "Luma noise", 0.0, 0.2, 0.012, 0.001),
-        ("chroma_noise", "Chroma noise", 0.0, 0.2, 0.010, 0.001),
-        ("grain_len_px", "Grain length", 1.0, 16.0, 1.50, 0.01),
-        ("scanline_depth", "Scanline depth", 0.0, 0.5, 0.030, 0.001),
-        ("jitter_px", "Horizontal jitter", 0.0, 10.0, 0.60, 0.01),
-        ("track_band", "Tracking band", 0.0, 0.3, 0.05, 0.001),
-        ("track_amount_px", "Tracking amount", 0.0, 60.0, 6.0, 0.1),
-        ("dropout_rate", "Dropouts per frame", 0.0, 30.0, 1.0, 0.1),
-        ("feedback", "Temporal feedback", 0.0, 0.9, 0.10, 0.001),
-        ("mix", "Effect mix", 0.0, 1.0, 1.0, 0.001),
-    ] {
-        push_control(&mut groups, &mut all, &mut id, 14, label, Binding::VhsEngineParam(key.into()),
-            ControlKind::Float { min, max, default, step });
-    }
-
     Ok(ControlSet { preset_default, groups, controls: all })
 }
 
@@ -555,6 +525,7 @@ fn ntsc_setting_label(name: &str, original: &str) -> String {
         "head_switching_horizontal_shift" => "Wave / shift strength".into(),
         "head_switching_mid_line_position" => "Position X".into(),
         "head_switching_position_y" => "Position Y".into(),
+        "head_switching_direction" => "DSP Direction".into(),
         "tracking_noise" => "Tracking Error".into(),
         "tracking_noise_height" => "Height / Coverage (lines)".into(),
         "tracking_noise_wave_intensity" => "Wave intensity".into(),
@@ -706,7 +677,7 @@ fn ntsc_parent_toggles(name: &str) -> &'static [&'static str] {
         "luma_noise_frequency" | "luma_noise_detail" | "luma_noise_intensity" => &["luma_noise"],
         "chroma_noise_frequency" | "chroma_noise_detail" | "chroma_noise_intensity" => &["chroma_noise"],
         "head_switching_height" | "head_switching_offset" | "head_switching_horizontal_shift"
-        | "head_switching_position_y" => &["head_switching"],
+        | "head_switching_position_y" | "head_switching_direction" => &["head_switching"],
         "chroma_snow_intensity" => &["chroma_snow"],
         "head_switching_mid_line_position" | "head_switching_mid_line_jitter" => &["head_switching", "head_switching_start_mid_line"],
         "head_switching_start_mid_line" => &["head_switching"],
@@ -772,9 +743,14 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     let tape_choice = params.get(ParamID(1))?.as_popup()?.value();
     let glitch_choice = params.get(ParamID(2))?.as_popup()?.value();
 
-    let vhs_engine_choice = tape_preset_indices().len() as i32 + 2;
-    let is_vhs_engine_preset = tape_choice == vhs_engine_choice;
-    let tape = if tape_choice >= 2 && !is_vhs_engine_preset {
+    let rv_dark_capture_choice = tape_preset_indices().len() as i32 + 2;
+    let is_rv_dark_capture = tape_choice == rv_dark_capture_choice;
+    let tape = if is_rv_dark_capture {
+        PRESETS.iter().find(|(name, _)| *name == "Medium VHS")
+            .map(|(_, json)| Look::parse(json))
+            .transpose()
+            .map_err(|e| { eprintln!("VHS.M RV Dark Capture base preset: {e:#}"); ae::Error::Generic })?
+    } else if tape_choice >= 2 {
         tape_preset_indices().get((tape_choice - 2) as usize)
             .and_then(|index| PRESETS.get(*index))
             .map(|(_, json)| Look::parse(json))
@@ -817,12 +793,9 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             empty
         }
     };
-    if is_vhs_engine_preset {
-        look.ntsc_enabled = Some(false);
-        look.shader_enabled = Some(false);
-        look.downscale_enabled = Some(false);
-        look.noise_enabled = Some(false);
-        look.raw.insert("vhs_engine_preset".into(), Value::Bool(true));
+    if is_rv_dark_capture {
+        // Native RF Direct Capture is integrated after the original Medium VHS chain.
+        look.raw.insert("rv_dark_capture_preset".into(), Value::Bool(true));
     }
     if let Some(glitch) = glitch {
         // The Glitch selector contributes only the VCR/TV glitch stage.
@@ -942,13 +915,11 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NativeTrackingDirection => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("direction")).and_then(Value::as_f64).unwrap_or(0.0),
-        Binding::VhsEngineParam(key) => look.raw.get("vhs_engine_params").and_then(Value::as_object)
-            .and_then(|m| m.get(key)).and_then(Value::as_f64).unwrap_or_else(|| control_default(c)),
         Binding::NoiseSnowIntensity => {
             let defaults = ntscrt_engine::ntsc_default_values();
             look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
                 .or_else(|| defaults.get("snow_intensity")).and_then(Value::as_f64)
-                .unwrap_or(0.0) * 1_000.0
+                .unwrap_or(0.0) * 10.0
         }
         Binding::DownscaleEnabled => look.downscale_enabled.unwrap_or(true) as u8 as f64,
         Binding::DownscaleWidth => look.downscale_width.unwrap_or(320) as f64,
@@ -1052,7 +1023,7 @@ impl AdobePluginGlobal for Plugin {
         let tape_indices = tape_preset_indices();
         let mut tape_options = vec!["None".to_string()];
         tape_options.extend(tape_preset_display_names());
-        tape_options.push("VHS Engine — RF Direct Capture".to_string());
+        tape_options.push("RV Dark Capture".to_string())
         let mut glitch_options = vec!["None".to_string()];
         glitch_options.extend(glitch_preset_display_names());
         let tape_refs = tape_options.iter().map(String::as_str).collect::<Vec<_>>();
@@ -1136,7 +1107,10 @@ impl AdobePluginGlobal for Plugin {
                                 required.push("NtscEnabled");
                             }
                             Binding::NoiseEnabled | Binding::NoiseBlendIn(_) => required.push("NtscEnabled"),
-                            Binding::NoiseSnowIntensity => required.push("NtscEnabled"),
+                            Binding::NoiseSnowIntensity => {
+                                required.push("NtscEnabled");
+                                if read_control(params, control)? > 0.0 { required.push("NoiseEnabled"); }
+                            },
                             _ => {}
                         }
                         for parent in required {
@@ -1237,11 +1211,6 @@ fn apply_controls(
                 look.raw.insert("noise_blend_in".into(), Value::Object(blend));
                 look.ntsc_enabled = Some(true);
             }
-            Binding::VhsEngineParam(key) => {
-                let mut values: Map<String, Value> = look.raw.get("vhs_engine_params").and_then(Value::as_object).cloned().unwrap_or_default();
-                values.insert(key.clone(), Value::from(value));
-                look.raw.insert("vhs_engine_params".into(), Value::Object(values));
-            }
             Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingWave
             | Binding::NativeTrackingSnow | Binding::NativeTrackingDirection => {
                 let mut native: Map<String, Value> = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
@@ -1263,10 +1232,11 @@ fn apply_controls(
             }
             Binding::NoiseSnowIntensity => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                let stored = Value::from((value / 1_000.0).clamp(0.0, 1.0));
+                let stored = Value::from((value / 10.0).clamp(0.0, 100.0));
                 map.insert("snow_intensity".into(), stored.clone());
                 for keyframe in &mut look.keys { keyframe.ntsc.insert("snow_intensity".into(), stored.clone()); }
                 look.ntsc_enabled = Some(true);
+                if value > 0.0 { look.noise_enabled = Some(true); look.raw.insert("noise_enabled".into(), Value::Bool(true)); }
             }
             Binding::NtscWidePercent(key) => {
                 look.ntsc_enabled = Some(true);
@@ -1572,7 +1542,7 @@ fn render(
     settings.frame = frame.max(0) as usize;
     if let Some(digital) = settings.digital.as_mut() { digital.frame = frame; }
     if let Some(glitch) = settings.glitch.as_mut() { glitch.time = time; }
-    let is_vhs_engine_preset = look.raw.get("vhs_engine_preset").and_then(Value::as_bool).unwrap_or(false);
+    let is_rv_dark_capture = look.raw.get("rv_dark_capture_preset").and_then(Value::as_bool).unwrap_or(false);
     if engine_slot.is_none() {
         let engine = Engine::new().map_err(|e| { eprintln!("VHS.M GPU init: {e:#}"); ae::Error::Generic })?;
         *engine_slot = Some(SharedEngine { engine, active_look: None, last_frame: None });
@@ -1593,9 +1563,8 @@ fn render(
     shared.last_frame = Some(frame);
     apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
 
-    // The VHS Engine preset is an additional native stage. It runs after the
-    // original Tape/Glitch chain so the existing VHS.M effects remain usable.
-    if is_vhs_engine_preset {
+    // RV Dark Capture is integrated after the original Medium VHS Tape/Glitch/CRT chain.
+    if is_rv_dark_capture {
         if *native_state == 0 {
             let created = unsafe { vhs_native_create() };
             if created.is_null() { return Err(ae::Error::Generic); }
@@ -1603,7 +1572,7 @@ fn render(
         }
         let defaults: [f64; 22] = [
             0.018, 0.93, 0.55, 1.50, -0.012, 0.010, 0.70, 0.60, 1.60, 3.50, 1.50,
-            0.50, 0.012, 0.010, 1.50, 0.030, 0.60, 0.05, 6.0, 1.0, 0.10, 1.0,
+            0.50, 0.012, 0.010, 1.50, 0.030, 0.60, 0.00, 0.0, 1.0, 0.10, 1.0,
         ];
         let keys: [&str; 22] = [
             "black_lift", "white_ceiling", "knee", "saturation", "bias_i", "bias_q",
@@ -1612,10 +1581,7 @@ fn render(
             "grain_len_px", "scanline_depth", "jitter_px", "track_band",
             "track_amount_px", "dropout_rate", "feedback", "mix",
         ];
-        let saved = look.raw.get("vhs_engine_params").and_then(Value::as_object);
-        let native_params: [f32; 22] = std::array::from_fn(|i| {
-            saved.and_then(|m| m.get(keys[i])).and_then(Value::as_f64).unwrap_or(defaults[i]) as f32
-        });
+        let native_params: [f32; 22] = std::array::from_fn(|i| defaults[i] as f32);
         unsafe {
             vhs_native_engine(
                 *native_state as *mut std::ffi::c_void, result.rgba.as_mut_ptr(),

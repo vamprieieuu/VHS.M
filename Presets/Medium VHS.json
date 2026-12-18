@@ -15,7 +15,7 @@
       "chroma_demodulation": 1,
       "chroma_lowpass_in": 2,
       "chroma_lowpass_out": 2,
-      "chroma_noise": true,
+      "chroma_noise": false,
       "chroma_noise_detail": 2,
       "chroma_noise_frequency": 0.0777,
       "chroma_noise_intensity": 0.05181623931623932,
@@ -72,8 +72,8 @@
       "vhs_tape_speed": 3,
       "video_scanline_phase_shift": 2,
       "video_scanline_phase_shift_offset": 3,
-      "chroma_snow": true,
-      "chroma_snow_intensity": 0.204
+      "chroma_snow": false,
+      "chroma_snow_intensity": 0
     }
   },
   "shader": {
