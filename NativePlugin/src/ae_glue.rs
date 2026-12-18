@@ -300,7 +300,7 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Toggle { default: noise_enabled_default as u8 as f64 });
     push_control(&mut groups, &mut all, &mut id, 4, "Snow intensity",
         Binding::NoiseSnowIntensity,
-        ControlKind::Float { min: 0.0, max: 100_000.0, default: snow_default, step: 1.0 });
+        ControlKind::Float { min: 0.0, max: 1_000.0, default: snow_default, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 4, "Snow — Blend In",
         Binding::NoiseBlendIn("snow".into()), ControlKind::Toggle { default: 1.0 });
 
@@ -378,7 +378,7 @@ fn build_controls() -> Result<ControlSet, String> {
         let kind = match &setting.kind {
             NtscKind::Boolean | NtscKind::Group { .. } => ControlKind::Toggle { default },
             NtscKind::Percentage { .. } if matches!(setting.name.as_str(), "composite_noise_intensity" | "luma_noise_intensity" | "chroma_noise_intensity" | "chroma_snow_intensity") =>
-                ControlKind::Float { min: 0.0, max: 100_000.0, default: default * 1_000.0, step: 1.0 },
+                ControlKind::Float { min: 0.0, max: 1_000.0, default: default * 1_000.0, step: 1.0 },
             NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 100.0, default: default * 100.0, step: 1.0 },
             NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
             NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => ControlKind::Float {
