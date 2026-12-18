@@ -1248,13 +1248,13 @@ fn apply_controls(
                 look.ntsc_enabled = Some(true);
             }
             Binding::VhsEngineParam(key) => {
-                let mut values = look.raw.get("vhs_engine_params").and_then(Value::as_object).cloned().unwrap_or_default();
+                let mut values: Map<String, Value> = look.raw.get("vhs_engine_params").and_then(Value::as_object).cloned().unwrap_or_default();
                 values.insert(key.clone(), Value::from(value));
                 look.raw.insert("vhs_engine_params".into(), Value::Object(values));
             }
             Binding::NativeTrackingEnabled | Binding::NativeTrackingHeight
             | Binding::NativeTrackingWave | Binding::NativeTrackingSnow | Binding::NativeTrackingDirection => {
-                let mut native = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
+                let mut native: Map<String, Value> = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
                 let (key, stored) = match &c.binding {
                     Binding::NativeTrackingEnabled => ("enabled", Value::Bool(value >= 0.5)),
                     Binding::NativeTrackingHeight => ("height", Value::from(value.clamp(0.0, 100.0))),
