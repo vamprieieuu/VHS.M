@@ -1585,7 +1585,6 @@ fn render(
         .map_err(|e| { eprintln!("VHS.M render: {e:#}"); ae::Error::Generic })?;
     shared.active_look = Some(selected);
     shared.last_frame = Some(frame);
-    apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
 
     // RV Dark Capture is integrated after the original Medium VHS Tape/Glitch/CRT chain.
     if is_rv_dark_capture {
@@ -1607,6 +1606,8 @@ fn render(
             );
         }
     }
+
+    apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
 
     if tracking_enabled && !blend_in {
         if *native_state == 0 {
