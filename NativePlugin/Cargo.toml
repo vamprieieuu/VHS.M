@@ -15,3 +15,4 @@ ntscrt-engine = { path = "../NativeCore/engine" }
 
 [build-dependencies]
 pipl = { git = "https://github.com/virtualritz/after-effects", rev = "0e0b197" }
+cc = "1"
