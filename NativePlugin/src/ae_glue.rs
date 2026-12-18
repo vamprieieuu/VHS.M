@@ -1458,7 +1458,7 @@ fn apply_post_noise_overlay(
     let blend_in = blend.and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     let source = look.ntsc_settings.as_ref();
     let snow_intensity = source.and_then(|m| m.get("snow_intensity")).and_then(Value::as_f64).unwrap_or(0.0);
-    if !blend_in && snow_intensity >= 99.9 {
+    if !blend_in && snow_intensity >= 100.0 {
         apply_full_frame_snow(image, frame);
         return Ok(());
     }
@@ -1492,7 +1492,7 @@ fn apply_post_noise_overlay(
         if intensity > 0.0 {
             with_noise.insert("snow_intensity".into(), Value::from(intensity));
             without_noise.insert("snow_intensity".into(), Value::from(0.0));
-            full_frame_static |= intensity >= 99.9;
+            full_frame_static |= intensity >= 100.0;
             has_post_noise = true;
         }
     }
@@ -1553,7 +1553,7 @@ fn render(
         .and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     let snow_intensity = look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
         .and_then(Value::as_f64).unwrap_or(0.0);
-    let snow_full_frame = snow_intensity >= 99.9;
+    let snow_full_frame = snow_intensity >= 100.0;
     if snow_full_frame && blend_in {
         apply_full_frame_snow(&mut source, frame.max(0) as usize);
     }
