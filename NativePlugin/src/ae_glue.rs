@@ -1107,7 +1107,7 @@ impl AdobePluginGlobal for Plugin {
                             Binding::Digital(_) | Binding::DigitalPercent(_) => required.push("DigitalEnabled"),
                                             Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) | Binding::NtscWidePercent(key) => {
                                 required.extend(ntsc_parent_toggles(key).iter().copied()
-                                    .filter(|parent| !matches!(**parent, "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")));
+                                    .filter(|parent| !matches!(*parent, "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")));
                                 let enables_noise_child = matches!(&control.binding, Binding::NtscToggle(_))
                                     && matches!(key.as_str(), "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")
                                     && read_control(params, control)? >= 0.5;
