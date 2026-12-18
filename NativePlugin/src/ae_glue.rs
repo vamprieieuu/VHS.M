@@ -317,13 +317,13 @@ fn build_controls() -> Result<ControlSet, String> {
         } else {
             4
         };
+        let label = ntsc_setting_label(&setting.name, &setting.label);
         let binding = match &setting.kind {
             NtscKind::Boolean | NtscKind::Group { .. } => Binding::NtscToggle(setting.name),
             NtscKind::Percentage { .. } => Binding::NtscPercent(setting.name),
             NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => Binding::NtscPercent(setting.name),
             _ => Binding::Ntsc(setting.name),
         };
-        let label = ntsc_setting_label(&setting.name, &setting.label);
         push_control(&mut groups, &mut all, &mut id, target_group, label, binding, kind);
     }
 
