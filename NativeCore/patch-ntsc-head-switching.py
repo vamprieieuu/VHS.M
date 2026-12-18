@@ -325,7 +325,7 @@ ntsc = replace_once(ntsc, '''fn head_switching(
     let start_row = if num_affected_rows >= height {
         0
     } else {
-        ((height - num_affected_rows) as f32 * (1.0 - position_y.clamp(0.0, 1.0))).round() as usize
+        ((height - num_affected_rows) as f32 * position_y.clamp(0.0, 1.0)).round() as usize
     };
     let end_row = (start_row + num_affected_rows).min(height);
     let start = start_row * width;
@@ -575,6 +575,45 @@ ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.
         }
 
         if self.chroma_phase_error > 0.0 {''', "render color static")
+
+
+# At 100%, each selected noise family can fully replace the visible frame.
+# The seeds remain distinct and all sub-maximum paths retain their upstream
+# composite/luma/chroma algorithms.
+ntsc = replace_once(ntsc, '''fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {
+    let width = yiq.dimensions.0;''', '''fn composite_noise(yiq: &mut YiqView, info: &CommonInfo, noise_settings: &FbmNoiseSettings) {
+    let width = yiq.dimensions.0;
+    if noise_settings.intensity >= 0.999 {
+        full_frame_static(yiq.y, width, info, noise_seeds::VIDEO_COMPOSITE, true);
+        return;
+    }''', "Composite Noise full-frame maximum")
+
+ntsc = replace_once(ntsc, '''fn plane_noise(
+    plane: &mut [f32],
+    width: usize,
+    info: &CommonInfo,
+    settings: &FbmNoiseSettings,
+    noise_seed: u64,
+) {
+    let seeder = Seeder::new(info.seed).mix(noise_seed).mix(info.frame_num);''', '''fn plane_noise(
+    plane: &mut [f32],
+    width: usize,
+    info: &CommonInfo,
+    settings: &FbmNoiseSettings,
+    noise_seed: u64,
+) {
+    if settings.intensity >= 0.999 {
+        full_frame_static(plane, width, info, noise_seed, noise_seed == noise_seeds::VIDEO_LUMA);
+        return;
+    }
+    let seeder = Seeder::new(info.seed).mix(noise_seed).mix(info.frame_num);''', "Plane Noise full-frame maximum")
+
+ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
+            plane_noise(''', '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
+            if chroma_noise_settings.intensity >= 0.999 {
+                full_frame_static(yiq.y, yiq.dimensions.0, &info, noise_seeds::VIDEO_LUMA, true);
+            }
+            plane_noise(''', "Color Noise full-frame maximum")
 
 ntsc_path.write_text(ntsc, encoding="utf-8", newline="\n")
 print("Patched Head Switching, Tracking Error, global snow and separate Chroma color static.")

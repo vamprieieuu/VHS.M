@@ -12,7 +12,10 @@ use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalFormat};
 use ntscrt_engine::{NtscKind, NtscSetting, HIDDEN_FROM_PANEL};
 use ntscrt_engine::serde_json::Value;
 
-use crate::presets::{default_index, PRESETS, PRESET_NAMES};
+use crate::presets::{
+    default_index, glitch_preset_indices, glitch_preset_display_names,
+    tape_preset_indices, tape_preset_display_names, PRESETS,
+};
 
 #[derive(Default)]
 struct Plugin {}
@@ -26,6 +29,8 @@ ae::define_effect!(Plugin, Sequence, ParamID);
 
 #[derive(Clone)]
 enum Binding {
+    NoiseMasterIntensity,
+    NoiseSnowEnabled,
     DownscaleEnabled,
     DownscaleWidth,
     DownscaleMethod,
@@ -230,7 +235,22 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "CRT".into(), controls: Vec::new() },
     ];
     let mut all = Vec::new();
-    let mut id = 2u16;
+    let mut id = 3u16;
+
+    let noise_values = base.ntsc_settings.clone().unwrap_or_else(ntscrt_engine::ntsc_default_values);
+    let noise_master_default = [
+        "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
+        "chroma_snow_intensity", "snow_intensity",
+    ].iter().filter_map(|key| noise_values.get(*key).and_then(Value::as_f64))
+      .fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100.0;
+    let snow_default = noise_values.get("snow_intensity")
+        .and_then(Value::as_f64).unwrap_or(0.0) > 0.0;
+    push_control(&mut groups, &mut all, &mut id, 0, "Noise intensity",
+        Binding::NoiseMasterIntensity,
+        ControlKind::Float { min: 0.0, max: 100.0, default: noise_master_default, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 0, "Snow",
+        Binding::NoiseSnowEnabled,
+        ControlKind::Toggle { default: snow_default as u8 as f64 });
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
     push_control(&mut groups, &mut all, &mut id, 3, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
@@ -360,6 +380,7 @@ fn build_controls() -> Result<ControlSet, String> {
         let shader_group = 9;
         let preset_path = shaders.join(*relative);
         for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
+            if !keep_crt_parameter(&p.name) { continue; }
             let default = if base.shader_preset.as_deref().unwrap_or("glow_gauss") == *shader_id {
                 base.shader_params.get(&p.name).copied()
                     .or_else(|| ntscrt_engine::app_shader_defaults(shader_id).iter().find(|(name, _)| name == &p.name).map(|(_, v)| *v))
@@ -397,7 +418,8 @@ fn ntsc_setting_label(name: &str, original: &str) -> String {
         "head_switching_amount" => "Amount".into(),
         "head_switching_offset" => "Offset from bottom (lines)".into(),
         "head_switching_horizontal_shift" => "Horizontal row shift".into(),
-        "head_switching_mid_line_position" => "Start-line position".into(),
+        "head_switching_mid_line_position" => "Position X".into(),
+        "head_switching_position_y" => "Position Y".into(),
         "tracking_noise" => "Tracking Error".into(),
         "tracking_noise_height" => "Height / Coverage (lines)".into(),
         "tracking_noise_wave_intensity" => "Wave intensity".into(),
@@ -453,6 +475,16 @@ fn shader_parameter_label(name: &str) -> String {
         let mut chars = w.chars();
         chars.next().map(|c| c.to_ascii_uppercase().to_string() + chars.as_str()).unwrap_or_default()
     }).collect::<Vec<_>>().join(" ")
+}
+
+fn keep_crt_parameter(name: &str) -> bool {
+    // Keep a small set of meaningful display controls; omit pass-specific
+    // implementation parameters and repeated controls from inactive shaders.
+    matches!(name,
+        "BOOST" | "GLOW_ROLLOFF" | "BLOOM_STRENGTH" |
+        "cornersize" | "cornersmooth" | "maskDark" | "maskLight" |
+        "shadowMask" | "noise_amt" | "warpX" | "warpY"
+    )
 }
 
 fn glitch_control_kind(kind: GlitchKind, default: f64) -> ControlKind {
@@ -533,9 +565,42 @@ fn control_default(c: &Control) -> f64 {
     }
 }
 
+fn selected_preset_index(
+    params: &ae::Parameters<ParamID>,
+    set: &ControlSet,
+) -> Result<usize, ae::Error> {
+    let tape_choice = params.get(ParamID(1))?.as_popup()?.value();
+    if tape_choice >= 2 {
+        return Ok(tape_preset_indices().get((tape_choice - 2) as usize)
+            .copied().unwrap_or(set.preset_default));
+    }
+    let glitch_choice = params.get(ParamID(2))?.as_popup()?.value();
+    if glitch_choice >= 2 {
+        return Ok(glitch_preset_indices().get((glitch_choice - 2) as usize)
+            .copied().unwrap_or(set.preset_default));
+    }
+    Ok(set.preset_default)
+}
+
 fn preset_control_value(look: &Look, c: &Control) -> f64 {
     let digital = look.digital.as_ref().map(|d| &d.1);
     match &c.binding {
+        Binding::NoiseMasterIntensity => {
+            let defaults = ntscrt_engine::ntsc_default_values();
+            [
+                "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
+                "chroma_snow_intensity", "snow_intensity",
+            ].iter().filter_map(|key| {
+                look.ntsc_settings.as_ref().and_then(|m| m.get(*key))
+                    .or_else(|| defaults.get(*key)).and_then(Value::as_f64)
+            }).fold(0.0_f64, f64::max).clamp(0.0, 1.0) * 100.0
+        }
+        Binding::NoiseSnowEnabled => {
+            let defaults = ntscrt_engine::ntsc_default_values();
+            let intensity = look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
+                .or_else(|| defaults.get("snow_intensity")).and_then(Value::as_f64).unwrap_or(0.0);
+            if intensity > 0.0 { 1.0 } else { 0.0 }
+        }
         Binding::DownscaleEnabled => look.downscale_enabled.unwrap_or(true) as u8 as f64,
         Binding::DownscaleWidth => look.downscale_width.unwrap_or(320) as f64,
         Binding::DownscaleMethod => DownscaleMethod::ALL.iter().position(|m| Some(*m) == look.downscale_method).unwrap_or(0) as f64,
@@ -628,11 +693,28 @@ impl AdobePluginGlobal for Plugin {
     fn params_setup(&self, params: &mut ae::Parameters<ParamID>, in_data: ae::InData, _: ae::OutData) -> Result<(), ae::Error> {
         params.set_in_data(in_data.as_ptr());
         let set = controls()?;
-        params.add_with_flags(ParamID(1), "Preset", ae::PopupDef::setup(|d| {
-            d.set_options(PRESET_NAMES);
-            d.set_default(set.preset_default as i32 + 1);
-            d.set_value(d.default());
-        }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+        let tape_indices = tape_preset_indices();
+        let mut tape_options = vec!["Choose VHS Tape preset".to_string()];
+        tape_options.extend(tape_preset_display_names());
+        let mut glitch_options = vec!["Choose VHS Glitch preset".to_string()];
+        glitch_options.extend(glitch_preset_display_names());
+        let tape_refs = tape_options.iter().map(String::as_str).collect::<Vec<_>>();
+        let glitch_refs = glitch_options.iter().map(String::as_str).collect::<Vec<_>>();
+        let tape_default = tape_indices.iter().position(|index| *index == set.preset_default)
+            .map(|index| index as i32 + 2).unwrap_or(1);
+        params.add_group(ParamID(59_980), ParamID(59_981), "Presets", false, |p| {
+            p.add_with_flags(ParamID(1), "VHS Tape", ae::PopupDef::setup(|d| {
+                d.set_options(&tape_refs);
+                d.set_default(tape_default);
+                d.set_value(d.default());
+            }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+            p.add_with_flags(ParamID(2), "VHS Glitches", ae::PopupDef::setup(|d| {
+                d.set_options(&glitch_refs);
+                d.set_default(1);
+                d.set_value(d.default());
+            }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+            Ok(())
+        })?;
         for (i, group) in set.groups.iter().enumerate() {
             let start = ParamID(60_000 + (i as u16) * 2);
             let end = ParamID(60_001 + (i as u16) * 2);
@@ -654,14 +736,27 @@ impl AdobePluginGlobal for Plugin {
         match command {
             ae::Command::About => out_data.set_return_msg("VHS.M — NTSCRT native processing engine"),
             ae::Command::UserChangedParam { param_index } => {
-                if params.index(ParamID(1)) == Some(param_index) {
-                    let selected = (params.get(ParamID(1))?.as_popup()?.value() - 1)
-                        .clamp(0, PRESETS.len() as i32 - 1) as usize;
+                let tape_changed = params.index(ParamID(1)) == Some(param_index);
+                let glitch_changed = params.index(ParamID(2)) == Some(param_index);
+                if tape_changed || glitch_changed {
+                    let active_id = if tape_changed { ParamID(1) } else { ParamID(2) };
+                    let selected_value = params.get(active_id)?.as_popup()?.value();
+                    if selected_value >= 2 {
+                        let other_id = if tape_changed { ParamID(2) } else { ParamID(1) };
+                        let mut other = params.get_mut(other_id)?;
+                        {
+                            let mut popup = other.as_popup_mut()?;
+                            popup.set_default(1);
+                            popup.set_value(1);
+                        }
+                        other.set_change_flag(ae::ChangeFlag::CHANGED_VALUE, true);
+                    }
+                    let set = controls()?;
+                    let selected = selected_preset_index(params, set)?;
                     let look = Look::parse(PRESETS[selected].1).map_err(|e| {
                         eprintln!("VHS.M preset selection: {e:#}");
                         ae::Error::Generic
                     })?;
-                    let set = controls()?;
                     for control in &set.controls {
                         let value = preset_control_value(&look, control);
                         set_control_value(params, control, value)?;
@@ -671,6 +766,24 @@ impl AdobePluginGlobal for Plugin {
                     // even when the selected look was marked Digital-only.
                     let set = controls()?;
                     let changed = set.controls.iter().find(|c| params.index(ParamID(c.id)) == Some(param_index));
+                    if changed.is_some_and(|control| matches!(&control.binding, Binding::ShaderPreset)) {
+                        let set = controls()?;
+                        let selected = selected_preset_index(params, set)?;
+                        let mut look = Look::parse(PRESETS[selected].1).map_err(|_| ae::Error::Generic)?;
+                        if let Some(control) = changed {
+                            let shader_index = read_control(params, control)?.round()
+                                .clamp(0.0, (ntscrt_engine::CRT_SHADERS.len() - 1) as f64) as usize;
+                            look.shader_preset = Some(ntscrt_engine::CRT_SHADERS[shader_index].0.to_string());
+                        }
+                        for control in &set.controls {
+                            if matches!(&control.binding,
+                                Binding::Shader(shader, _) | Binding::ShaderPercent(shader, _)
+                                if look.shader_preset.as_deref() == Some(shader.as_str())) {
+                                let value = preset_control_value(&look, control);
+                                set_control_value(params, control, value)?;
+                            }
+                        }
+                    }
                     let should_start_vcr = if let Some(control) = changed {
                         match &control.binding {
                             Binding::Glitch(key) if key == "vcr" => read_control(params, control)? >= 0.5,
@@ -716,6 +829,8 @@ fn apply_controls(
     params: &ae::Parameters<ParamID>,
 ) -> Result<(), ae::Error> {
     let preset_baseline = look.clone();
+    let mut noise_master_changed = false;
+    let mut snow_enabled_override = None;
     for c in &set.controls {
         // AE can deliver parameter edits without a reliable sequence-level
         // UserChangedParam callback. Compare against the immutable preset
@@ -724,6 +839,8 @@ fn apply_controls(
         let value = read_control(params, c)?;
         if (value - baseline).abs() <= 1e-7 { continue; }
         match &c.binding {
+            Binding::NoiseMasterIntensity => noise_master_changed = true,
+            Binding::NoiseSnowEnabled => snow_enabled_override = Some(value >= 0.5),
             Binding::DownscaleEnabled => look.downscale_enabled = Some(value >= 0.5),
             Binding::DownscaleWidth => look.downscale_width = Some(DownscaleSpec::clamped_width(value.round().max(0.0) as u32)),
             Binding::DownscaleMethod => {
@@ -748,23 +865,32 @@ fn apply_controls(
             Binding::Digital(key) => {
                 let d = look.digital.get_or_insert_with(|| (false, DigitalParam::starting_values()));
                 d.1.insert(key.clone(), value);
+                for keyframe in &mut look.keys { keyframe.digital.insert(key.clone(), Value::from(value)); }
             }
             Binding::DigitalPercent(key) => {
                 let d = look.digital.get_or_insert_with(|| (false, DigitalParam::starting_values()));
-                d.1.insert(key.clone(), value / 100.0);
+                let stored = value / 100.0;
+                d.1.insert(key.clone(), stored);
+                for keyframe in &mut look.keys { keyframe.digital.insert(key.clone(), Value::from(stored)); }
             }
             Binding::NtscEnabled => look.ntsc_enabled = Some(value >= 0.5),
             Binding::Ntsc(key) => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                map.insert(key.clone(), Value::from(value));
+                let stored = Value::from(value);
+                map.insert(key.clone(), stored.clone());
+                for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
             }
             Binding::NtscToggle(key) => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                map.insert(key.clone(), Value::from(value >= 0.5));
+                let stored = Value::from(value >= 0.5);
+                map.insert(key.clone(), stored.clone());
+                for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
             }
             Binding::NtscPercent(key) => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                map.insert(key.clone(), Value::from(value / 100.0));
+                let stored = Value::from(value / 100.0);
+                map.insert(key.clone(), stored.clone());
+                for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
             }
             Binding::GlitchEnabled => look.glitch_enabled = value >= 0.5,
             Binding::Glitch(key) => {
@@ -773,6 +899,7 @@ fn apply_controls(
                     _ => value,
                 };
                 look.glitch_values.values.insert(key.clone(), stored);
+                for keyframe in &mut look.keys { keyframe.glitch.insert(key.clone(), Value::from(stored)); }
             }
             Binding::ShaderEnabled => look.shader_enabled = Some(value >= 0.5),
             Binding::ShaderPreset => {
@@ -781,13 +908,40 @@ fn apply_controls(
             }
             Binding::Shader(shader, key) => {
                 let active = look.shader_preset.as_deref().unwrap_or("glow_gauss");
-                if active == shader { look.shader_params.insert(key.clone(), value as f32); }
+                if active == shader {
+                    look.shader_params.insert(key.clone(), value as f32);
+                    for keyframe in &mut look.keys { keyframe.shader.insert(key.clone(), value as f32); }
+                }
             }
             Binding::ShaderPercent(shader, key) => {
                 let active = look.shader_preset.as_deref().unwrap_or("glow_gauss");
-                if active == shader { look.shader_params.insert(key.clone(), (value / 100.0) as f32); }
+                if active == shader {
+                    look.shader_params.insert(key.clone(), (value / 100.0) as f32);
+                    for keyframe in &mut look.keys { keyframe.shader.insert(key.clone(), (value / 100.0) as f32); }
+                }
             }
         }
+    }
+
+    let master_control = set.controls.iter().find(|control|
+        matches!(&control.binding, Binding::NoiseMasterIntensity));
+    let master = master_control.map(|control| read_control(params, control))
+        .transpose()?.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
+    if noise_master_changed || snow_enabled_override.is_some() {
+        let baseline_snow = preset_baseline.ntsc_settings.as_ref()
+            .and_then(|map| map.get("snow_intensity")).and_then(Value::as_f64).unwrap_or(0.0) > 0.0;
+        let snow_enabled = snow_enabled_override.unwrap_or(baseline_snow);
+        let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+        if noise_master_changed {
+            for key in ["composite_noise_intensity", "luma_noise_intensity",
+                "chroma_noise_intensity", "chroma_snow_intensity"] {
+                map.insert(key.to_string(), Value::from(master));
+                for keyframe in &mut look.keys { keyframe.ntsc.insert(key.to_string(), Value::from(master)); }
+            }
+        }
+        let snow_value = if snow_enabled { master } else { 0.0 };
+        map.insert("snow_intensity".into(), Value::from(snow_value));
+        for keyframe in &mut look.keys { keyframe.ntsc.insert("snow_intensity".into(), Value::from(snow_value)); }
     }
     Ok(())
 }
@@ -866,8 +1020,7 @@ fn render(
     engine_slot: &mut Option<SharedEngine>,
  ) -> Result<(), ae::Error> {
     let set = controls()?;
-    let selected = (params.get(ParamID(1))?.as_popup()?.value() - 1)
-        .clamp(0, PRESETS.len() as i32 - 1) as usize;
+    let selected = selected_preset_index(params, set)?;
     let (preset_name, preset_json) = PRESETS[selected];
     let (w, h) = (output.width(), output.height());
     if w == 0 || h == 0 { return Ok(()); }

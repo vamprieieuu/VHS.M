@@ -184,58 +184,86 @@ impl Look {
 }
 
 impl Look {
-    /// What the Windows pipeline renders for this look on a picture of
-    /// `source` size, as the Mac app shows it right after loading: the
-    /// shader's starting values (preset plus the Mac's tweaks) under the
-    /// look's, and with keyframes, the first key's values on top.
+    /// Render this look at the requested frame. When its timeline is active,
+    /// the same per-setting interpolation is applied to NTSC, Digital Video,
+    /// Glitch and shader values; otherwise the base look remains authoritative.
     pub fn render_settings(&self, source: (u32, u32), shaders: &std::path::Path, frame: usize) -> Result<crate::Settings> {
-        let digital = self.digital.as_ref().filter(|d| d.0).map(|d| ntscrt_codec::DigitalSettings::new(d.1.clone()));
+        let fps = self.timeline_fps.unwrap_or(30).max(1) as f64;
+        let duration = self.timeline_duration.unwrap_or(2.0).max(0.1);
+        let timeline_active = self.timeline_enabled.unwrap_or(false) && !self.keys.is_empty();
+        let t = if timeline_active {
+            (frame as f64 / fps / duration).clamp(0.0, 1.0)
+        } else { 0.0 };
+
+        let shader_id = self.shader_preset.as_deref().unwrap_or("glow_gauss");
+        let (_, _, relative) = crate::CRT_SHADERS.iter().find(|s| s.0 == shader_id).context("unknown shader")?;
+        let preset = shaders.join(relative);
+        let shader_parameters = crate::preset_parameters(&preset)?;
+        let shader_meta: HashMap<String, crate::timeline::ShaderMeta> = shader_parameters.iter()
+            .map(|p| (p.name.clone(), crate::timeline::ShaderMeta {
+                minimum: p.minimum, maximum: p.maximum, step: p.step,
+            })).collect();
+        let evaluator = if timeline_active {
+            crate::timeline::Evaluator::new(&self.keys, shader_meta, &crate::ntsc_settings())
+        } else { None };
+
+        let mut ntsc = self.ntsc_settings.clone().unwrap_or_else(crate::ntsc_default_values);
+        if let Some(evaluator) = &evaluator {
+            for (key, value) in evaluator.ntsc(t) { ntsc.insert(key, value); }
+        }
+
+        let digital_values = self.digital.as_ref().filter(|d| d.0).map(|d| {
+            let mut values = d.1.clone();
+            if let Some(evaluator) = &evaluator {
+                for (key, value) in evaluator.digital(t) {
+                    if let Some(number) = value.as_f64() { values.insert(key, number); }
+                }
+            }
+            ntscrt_codec::DigitalSettings::new(values)
+        });
         let downscale = match (self.downscale_enabled.unwrap_or(true), self.downscale_width) {
             (true, Some(w)) => {
                 let d = crate::DownscaleSpec::for_width(w, source, self.downscale_method.unwrap_or(DownscaleMethod::Nearest));
-                Some(if digital.as_ref().is_some_and(|s| s.fields() == ntscrt_codec::FieldMode::OneField) { d.one_field() } else { d })
+                Some(if digital_values.as_ref().is_some_and(|s| s.fields() == ntscrt_codec::FieldMode::OneField) { d.one_field() } else { d })
             }
             _ => None,
         };
-        let mut ntsc = self.ntsc_settings.clone().unwrap_or_else(crate::ntsc_default_values);
-        let first = self.keys.first();
-        if let Some(k) = first.filter(|k| !k.ntsc.is_empty()) {
-            ntsc = k.ntsc.clone();
-        }
+
         let shader = if self.shader_enabled.unwrap_or(true) {
-            let id = self.shader_preset.as_deref().unwrap_or("glow_gauss");
-            let (_, _, rel) = crate::CRT_SHADERS.iter().find(|s| s.0 == id).context("unknown shader")?;
-            let preset = shaders.join(rel);
-            let mut values: HashMap<String, f32> = crate::preset_parameters(&preset)?.into_iter().map(|p| (p.name, p.initial)).collect();
-            values.extend(crate::app_shader_defaults(id));
-            values.extend(self.shader_params.iter().map(|(k, v)| (k.clone(), *v)));
-            if let Some(k) = first {
-                values.extend(k.shader.iter().map(|(k, v)| (k.clone(), *v)));
-            }
+            let mut values: HashMap<String, f32> = shader_parameters.into_iter().map(|p| (p.name, p.initial)).collect();
+            values.extend(crate::app_shader_defaults(shader_id));
+            values.extend(self.shader_params.iter().map(|(key, value)| (key.clone(), *value)));
+            if let Some(evaluator) = &evaluator { values.extend(evaluator.shader(t)); }
             let mut params: Vec<(String, f32)> = values.into_iter().collect();
             params.sort_by(|a, b| a.0.cmp(&b.0));
             Some(crate::ShaderSpec { preset, params })
-        } else {
-            None
-        };
+        } else { None };
+
+        let mut glitch_values = self.glitch_values.clone();
+        if let Some(evaluator) = &evaluator {
+            for (key, value) in evaluator.glitch(t) {
+                if let Some(number) = value.as_f64() { glitch_values.values.insert(key, number); }
+            }
+        }
+        let glitch = crate::glitch::GlitchSettings::for_stage(self.glitch_enabled, &glitch_values)
+            .map(|settings| crate::glitch::GlitchFrame { settings, time: 0.0, history: None });
+
         Ok(crate::Settings {
             ntsc: self.ntsc_enabled.unwrap_or(true).then(|| crate::NtscSettings::Json(crate::ntsc_values_json(&ntsc))),
             downscale,
             shader,
             frame,
-            // The receiver at time zero (a look's first moment).
-            glitch: crate::glitch::GlitchSettings::for_stage(self.glitch_enabled, &self.glitch_values)
-                .map(|settings| crate::glitch::GlitchFrame { settings, time: 0.0, history: None }),
-            // Frame 0 of a still at the timeline's rate.
-            digital: digital.map(|settings| crate::DigitalFrame {
+            glitch,
+            digital: digital_values.map(|settings| crate::DigitalFrame {
                 settings,
                 frame: frame as i64,
-                source_fps: self.timeline_fps.unwrap_or(30).max(1) as f64,
+                source_fps: fps,
                 capture: crate::DigitalFrame::capture_size(source, downscale.map(|d| (d.width, d.picture_height()))),
                 history: None,
             }),
         })
     }
+
 }
 
 /// The part of a look this version owns.

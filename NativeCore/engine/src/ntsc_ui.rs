@@ -119,9 +119,12 @@ fn house_layout(settings: Vec<NtscSetting>) -> Vec<NtscSetting> {
 /// dot-crawl pattern, the filters change fine color detail too subtly to
 /// judge by eye). Not shown in the panel; looks, keyframes, the command line
 /// and the MCP server still read and apply them. Mac: hiddenFromPanel.
-pub const HIDDEN_FROM_PANEL: [&str; 8] = [
+pub const HIDDEN_FROM_PANEL: [&str; 14] = [
     "random_seed", "input_luma_filter", "chroma_lowpass_in", "video_scanline_phase_shift",
     "video_scanline_phase_shift_offset", "chroma_demodulation", "vhs_chroma_vert_blend", "chroma_lowpass_out",
+    // Individual noise amplitudes are controlled by VHS.M's shared Noise slider.
+    "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
+    "chroma_snow_intensity", "snow_intensity", "head_switching_mid_line_jitter",
 ];
 
 /// ntsc-rs's names for choices the app renames, still accepted from the
@@ -160,7 +163,7 @@ pub fn ntsc_default_values() -> Map<String, Value> {
         "head_switching": false,
         "head_switching_position_y": 1.0,
         "tracking_noise": false,
-        "chroma_snow": true,
+        "chroma_snow": false,
         "chroma_snow_intensity": 0,
         "composite_noise": true,
         "luma_noise": false,

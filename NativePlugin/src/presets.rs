@@ -105,7 +105,7 @@ pub fn default_index() -> usize {
 
 
 const VHS_GLITCH_PRESETS: [&str; 6] = [
-    "2 second dirty VCR loop", // kept as tape despite its dirty signal
+    "2 second dirty VCR loop", // explicitly grouped under VHS Glitches
     "90s VHS bootleg",
     "Damaged VHS - strong",
     "Dirty VCR + CRT (vertical)",
@@ -129,6 +129,11 @@ pub fn glitch_preset_indices() -> Vec<usize> {
 
 fn preset_display_name(name: &str) -> &str {
     match name {
+        "2 second dirty VCR loop" => "Dirty VCR Loop (2s)",
+        "90s VHS bootleg" => "90s Bootleg Glitch",
+        "Damaged VHS - strong" => "Severe VHS Damage",
+        "Dirty VCR + CRT (vertical)" => "Dirty VCR + CRT (Vertical)",
+        "V Hold glitch" => "V-Hold Signal Break",
         "2 second glitch" => "VHS Hold & Roll (2s)",
         "2 second glitches" => "Rapid VHS Signal Failures",
         "2 second mild glitch" => "Gentle VHS Roll",
