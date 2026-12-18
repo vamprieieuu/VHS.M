@@ -194,10 +194,26 @@ std = replace_once(std, '''                horiz_shift: 6.0,
 std_path.write_text(std, encoding="utf-8", newline="\n")
 
 easy = easy_path.read_text(encoding="utf-8")
+easy = replace_once(easy,
+'''        ChromaDemodulationFilter, ChromaLowpass, FbmNoiseSettings, FilterType,''',
+'''        ChromaDemodulationFilter, ChromaLowpass, ChromaSnowSettings, FbmNoiseSettings, FilterType,''',
+"easy ChromaSnowSettings import")
 easy = replace_once(easy, '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     mid_line: SettingsBlock {''', '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     amount: 0.65,
                     mid_line: SettingsBlock {''', "easy head-switching initializer")
+easy = replace_once(easy,
+'''            luma_noise: easy_settings.luma_noise.clone(),
+            chroma_noise: easy_settings.chroma_noise.clone(),
+            snow_intensity: easy_settings.snow,''',
+'''            luma_noise: easy_settings.luma_noise.clone(),
+            chroma_noise: easy_settings.chroma_noise.clone(),
+            chroma_snow: SettingsBlock {
+                enabled: false,
+                settings: ChromaSnowSettings { intensity: 0.0 },
+            },
+            snow_intensity: easy_settings.snow,''',
+"easy Chroma color static initializer")
 easy_path.write_text(easy, encoding="utf-8", newline="\n")
 
 ntsc = ntsc_path.read_text(encoding="utf-8")
