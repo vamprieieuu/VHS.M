@@ -10,7 +10,7 @@ use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
 use ntscrt_engine::crop::{Crop, Ratio};
 use ntscrt_engine::glitch::{Group as GlitchGroup, Kind as GlitchKind, PARAMS as GLITCH_PARAMS};
-use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalGroup, DigitalFormat};
+use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalFormat};
 use ntscrt_engine::{NtscKind, NtscSetting, HIDDEN_FROM_PANEL};
 use ntscrt_engine::serde_json::Value;
 
@@ -533,7 +533,7 @@ impl AdobePluginGlobal for Plugin {
         command: ae::Command,
         in_data: ae::InData,
         mut out_data: ae::OutData,
-        _: &mut ae::Parameters<ParamID>,
+        params: &mut ae::Parameters<ParamID>,
     ) -> Result<(), ae::Error> {
         match command {
             ae::Command::About => out_data.set_return_msg("VHS.M — NTSCRT native processing engine"),
