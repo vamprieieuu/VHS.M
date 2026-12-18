@@ -519,7 +519,7 @@ fn apply_controls(
                 }
             }
             Binding::Digital(key) => {
-                let d = look.digital.get_or_insert_with(|| (true, DigitalParam::starting_values()));
+                let d = look.digital.get_or_insert_with(|| (false, DigitalParam::starting_values()));
                 d.1.insert(key.clone(), value);
             }
             Binding::NtscEnabled => look.ntsc_enabled = Some(value >= 0.5),
