@@ -114,17 +114,14 @@ fn house_layout(settings: Vec<NtscSetting>) -> Vec<NtscSetting> {
     out
 }
 
-/// Signal-path details that read as doing nothing in the panel (the noise
-/// seed only reshuffles the same noise, the phase shifts only move the
-/// dot-crawl pattern, the filters change fine color detail too subtly to
-/// judge by eye). Not shown in the panel; looks, keyframes, the command line
-/// and the MCP server still read and apply them. Mac: hiddenFromPanel.
-pub const HIDDEN_FROM_PANEL: [&str; 14] = [
-    "random_seed", "input_luma_filter", "chroma_lowpass_in", "video_scanline_phase_shift",
-    "video_scanline_phase_shift_offset", "chroma_demodulation", "vhs_chroma_vert_blend", "chroma_lowpass_out",
-    // Individual noise amplitudes are controlled by VHS.M's shared Noise slider.
+/// Only implementation-only noise seeds and per-type amplitudes are hidden:
+/// VHS.M exposes one shared Noise intensity and a separate Snow intensity.
+/// Signal filters, chroma demodulation, scanline phase and head-switch jitter
+/// remain visible because each changes the rendered picture.
+pub const HIDDEN_FROM_PANEL: [&str; 6] = [
+    "random_seed",
     "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
-    "chroma_snow_intensity", "snow_intensity", "head_switching_mid_line_jitter",
+    "chroma_snow_intensity", "snow_intensity",
 ];
 
 /// ntsc-rs's names for choices the app renames, still accepted from the
