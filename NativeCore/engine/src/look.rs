@@ -349,6 +349,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn noise_master_gate_disables_noise_without_changing_child_or_signal_settings() {
+        let json = r#"{
+            "noise_enabled": false,
+            "ntsc": { "enabled": true, "settings": {
+                "composite_noise": true, "luma_noise": true,
+                "chroma_noise": true, "chroma_snow": true,
+                "head_switching": true
+            }},
+            "shader": { "enabled": false }
+        }"#;
+        let look = Look::parse(json).unwrap();
+        let settings = look.render_settings((320, 240), std::path::Path::new("."), 0).unwrap();
+        let values = match settings.ntsc {
+            Some(crate::NtscSettings::Json(json)) => serde_json::from_str::<Map<String, Value>>(&json).unwrap(),
+            _ => panic!("NTSC settings should remain enabled"),
+        };
+        for key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"] {
+            assert_eq!(values.get(key), Some(&Value::Bool(false)), "{key}");
+        }
+        assert_eq!(values.get("head_switching"), Some(&Value::Bool(true)),
+            "the Noise master gate must not disable unrelated Signal effects");
+    }
+
+    #[test]
     fn reads_every_bundled_preset() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../presets");
         let mut n = 0;
