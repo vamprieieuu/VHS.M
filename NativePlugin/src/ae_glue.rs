@@ -320,7 +320,7 @@ fn build_controls() -> Result<ControlSet, String> {
     for (shader_index, (shader_id, shader_label, relative)) in ntscrt_engine::CRT_SHADERS.iter().enumerate() {
         groups.push(ControlGroup { name: shader_label.trim_start_matches("CRT ").to_string(), controls: Vec::new() });
         let shader_group = 8 + shader_index;
-        let preset_path = shaders.join(relative);
+        let preset_path = shaders.join(*relative);
         for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
             let default = if base.shader_preset.as_deref().unwrap_or("glow_gauss") == *shader_id {
                 base.shader_params.get(&p.name).copied()
