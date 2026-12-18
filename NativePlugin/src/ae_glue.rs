@@ -238,6 +238,10 @@ fn build_controls() -> Result<ControlSet, String> {
     let mut id = 3u16;
 
     let mut noise_values = ntscrt_engine::ntsc_default_values();
+    // VHS.M's panel defaults differ from ntsc-rs/Mac defaults; explicit
+    // preset values still win over these plugin-only starting switches.
+    noise_values.insert("luma_noise".into(), Value::Bool(false));
+    noise_values.insert("chroma_snow".into(), Value::Bool(true));
     if let Some(saved) = &base.ntsc_settings {
         for (key, value) in saved {
             noise_values.insert(key.clone(), value.clone());
@@ -310,6 +314,8 @@ fn build_controls() -> Result<ControlSet, String> {
     // from ntsc-rs defaults so group switches and noise controls start in the
     // same state the renderer actually uses, rather than appearing disabled.
     let mut ntsc_values = ntscrt_engine::ntsc_default_values();
+    ntsc_values.insert("luma_noise".into(), Value::Bool(false));
+    ntsc_values.insert("chroma_snow".into(), Value::Bool(true));
     if let Some(saved) = &base.ntsc_settings {
         for (key, value) in saved {
             ntsc_values.insert(key.clone(), value.clone());
