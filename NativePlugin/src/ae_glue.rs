@@ -1458,9 +1458,9 @@ fn apply_post_noise_overlay(
     let blend_in = blend.and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     let source = look.ntsc_settings.as_ref();
     let snow_intensity = source.and_then(|m| m.get("snow_intensity")).and_then(Value::as_f64).unwrap_or(0.0);
-    if !blend_in && snow_intensity >= 100.0 {
+    let snow_full_frame = !blend_in && snow_intensity >= 100.0;
+    if snow_full_frame {
         apply_full_frame_snow(image, frame);
-        return Ok(());
     }
     let Some(NtscSettings::Json(json)) = settings.ntsc.as_ref() else { return Ok(()); };
     let mut with_noise: Map<String, Value> = ntscrt_engine::serde_json::from_str(json)
@@ -1468,7 +1468,7 @@ fn apply_post_noise_overlay(
     let mut without_noise = with_noise.clone();
     let defaults = ntscrt_engine::ntsc_default_values();
     let mut has_post_noise = false;
-    let mut full_frame_static = false;
+    let mut full_frame_static = snow_full_frame;
 
     if !blend_in && look.noise_enabled != Some(false) {
         for setting_key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"] {
@@ -1489,7 +1489,7 @@ fn apply_post_noise_overlay(
     if !blend_in {
         let intensity = source.and_then(|m| m.get("snow_intensity")).and_then(Value::as_f64)
             .or_else(|| defaults.get("snow_intensity").and_then(Value::as_f64)).unwrap_or(0.0);
-        if intensity > 0.0 {
+        if intensity > 0.0 && !snow_full_frame {
             with_noise.insert("snow_intensity".into(), Value::from(intensity));
             without_noise.insert("snow_intensity".into(), Value::from(0.0));
             full_frame_static |= intensity >= 100.0;
