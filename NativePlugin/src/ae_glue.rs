@@ -1583,13 +1583,29 @@ fn render(
     if let Some(digital) = settings.digital.as_mut() { digital.frame = frame; }
     if let Some(glitch) = settings.glitch.as_mut() { glitch.time = time; }
     let is_vhs_engine_preset = look.raw.get("vhs_engine_preset").and_then(Value::as_bool).unwrap_or(false);
-    let mut result = if is_vhs_engine_preset {
-        if let Some(shared) = engine_slot.as_mut() {
-            shared.active_look = None;
-            shared.last_frame = None;
-            shared.engine.restart_glitch();
-            shared.engine.put_digital(ntscrt_engine::codec::DigitalVideoRenderer::new());
-        }
+    if engine_slot.is_none() {
+        let engine = Engine::new().map_err(|e| { eprintln!("VHS.M GPU init: {e:#}"); ae::Error::Generic })?;
+        *engine_slot = Some(SharedEngine { engine, active_look: None, last_frame: None });
+    }
+    let shared = engine_slot.as_mut().expect("engine initialized");
+    if shared.active_look != Some(selected) || shared.last_frame.is_some_and(|last| frame <= last) {
+        shared.engine.restart_glitch();
+        shared.engine.put_digital(ntscrt_engine::codec::DigitalVideoRenderer::new());
+    }
+    shared.engine.set_source(source);
+    // render() deliberately returns the downscaled chain input when the
+    // CRT shader is disabled. An AE effect must always return the requested
+    // output dimensions, so use the export path's shader-bypass enlargement
+    // (nearest integer upscale followed by the final area fit) as well.
+    let mut result = shared.engine.render_export(&settings, (w as u32, h as u32), None)
+        .map_err(|e| { eprintln!("VHS.M render: {e:#}"); ae::Error::Generic })?;
+    shared.active_look = Some(selected);
+    shared.last_frame = Some(frame);
+    apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
+
+    // The VHS Engine preset is an additional native stage. It runs after the
+    // original Tape/Glitch chain so the existing VHS.M effects remain usable.
+    if is_vhs_engine_preset {
         if *native_state == 0 {
             let created = unsafe { vhs_native_create() };
             if created.is_null() { return Err(ae::Error::Generic); }
@@ -1610,37 +1626,14 @@ fn render(
         let native_params: [f32; 22] = std::array::from_fn(|i| {
             saved.and_then(|m| m.get(keys[i])).and_then(Value::as_f64).unwrap_or(defaults[i]) as f32
         });
-        let mut image = source.clone();
         unsafe {
             vhs_native_engine(
-                *native_state as *mut std::ffi::c_void, image.rgba.as_mut_ptr(),
-                image.width as i32, image.height as i32,
+                *native_state as *mut std::ffi::c_void, result.rgba.as_mut_ptr(),
+                result.width as i32, result.height as i32,
                 frame.clamp(0, i32::MAX as i64) as i32, native_params.as_ptr(),
             );
         }
-        image
-    } else {
-        if engine_slot.is_none() {
-            let engine = Engine::new().map_err(|e| { eprintln!("VHS.M GPU init: {e:#}"); ae::Error::Generic })?;
-            *engine_slot = Some(SharedEngine { engine, active_look: None, last_frame: None });
-        }
-        let shared = engine_slot.as_mut().expect("engine initialized");
-        if shared.active_look != Some(selected) || shared.last_frame.is_some_and(|last| frame <= last) {
-            shared.engine.restart_glitch();
-            shared.engine.put_digital(ntscrt_engine::codec::DigitalVideoRenderer::new());
-        }
-        shared.engine.set_source(source);
-        // render() deliberately returns the downscaled chain input when the
-        // CRT shader is disabled. An AE effect must always return the requested
-        // output dimensions, so use the export path's shader-bypass enlargement
-        // (nearest integer upscale followed by the final area fit) as well.
-        let image = shared.engine.render_export(&settings, (w as u32, h as u32), None)
-            .map_err(|e| { eprintln!("VHS.M render: {e:#}"); ae::Error::Generic })?;
-        shared.active_look = Some(selected);
-        shared.last_frame = Some(frame);
-        image
-    };
-    apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
+    }
 
     if let Some(native) = look.raw.get("native_tracking").and_then(Value::as_object) {
         if native.get("enabled").and_then(Value::as_bool).unwrap_or(false) {
@@ -1662,8 +1655,6 @@ fn render(
             }
         }
     }
-    shared.active_look = Some(selected);
-    shared.last_frame = Some(frame);
     from_rgba8(&result.rgba, &mut output);
     Ok(())
 }
