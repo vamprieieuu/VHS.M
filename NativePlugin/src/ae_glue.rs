@@ -1184,6 +1184,8 @@ fn apply_controls(
                     if height <= 8.0 {
                         map.insert("head_switching_height".into(), Value::from(32));
                     }
+                    map.insert("head_switching_start_mid_line".into(), Value::Bool(true));
+                    map.entry("head_switching_mid_line_position").or_insert(Value::from(0.95));
                 }
                 for parent in ntsc_parent_toggles(key) {
                     map.insert((*parent).to_string(), Value::Bool(true));
