@@ -1572,6 +1572,12 @@ fn render(
     if let Some(glitch) = settings.glitch.as_mut() { glitch.time = time; }
     let is_vhs_engine_preset = look.raw.get("vhs_engine_preset").and_then(Value::as_bool).unwrap_or(false);
     let mut result = if is_vhs_engine_preset {
+        if let Some(shared) = engine_slot.as_mut() {
+            shared.active_look = None;
+            shared.last_frame = None;
+            shared.engine.restart_glitch();
+            shared.engine.put_digital(ntscrt_engine::codec::DigitalVideoRenderer::new());
+        }
         if *native_state == 0 {
             let created = unsafe { vhs_native_create() };
             if created.is_null() { return Err(ae::Error::Generic); }
