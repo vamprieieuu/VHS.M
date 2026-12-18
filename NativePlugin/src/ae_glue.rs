@@ -260,7 +260,7 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "Chroma Color Static".into(), controls: Vec::new() },
         ControlGroup { name: "Snow".into(), controls: Vec::new() },
         ControlGroup { name: "Head Switching".into(), controls: Vec::new() },
-        ControlGroup { name: "Tracking Error".into(), controls: Vec::new() },
+        ControlGroup { name: "Tracking Noise".into(), controls: Vec::new() },
         ControlGroup { name: "Downscale".into(), controls: Vec::new() },
         ControlGroup { name: "Digital Video".into(), controls: Vec::new() },
         ControlGroup { name: "Signal".into(), controls: Vec::new() },
@@ -430,13 +430,13 @@ fn build_controls() -> Result<ControlSet, String> {
         }
     }
 
-    push_control(&mut groups, &mut all, &mut id, 6, "DSP Tracking — Enable", Binding::NativeTrackingEnabled,
+    push_control(&mut groups, &mut all, &mut id, 6, "Additional Tracking Noise", Binding::NativeTrackingEnabled,
         ControlKind::Toggle { default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 6, "DSP Tracking — Height", Binding::NativeTrackingHeight,
+    push_control(&mut groups, &mut all, &mut id, 6, "Height / Coverage", Binding::NativeTrackingHeight,
         ControlKind::Float { min: 0.0, max: 100.0, default: 44.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 6, "DSP Tracking — Wave intensity", Binding::NativeTrackingWave,
+    push_control(&mut groups, &mut all, &mut id, 6, "Wave intensity", Binding::NativeTrackingWave,
         ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 6, "DSP Tracking — Snow intensity", Binding::NativeTrackingSnow,
+    push_control(&mut groups, &mut all, &mut id, 6, "Snow intensity", Binding::NativeTrackingSnow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 0.1 });
 
     push_control(&mut groups, &mut all, &mut id, 11, "Enable VCR playback", Binding::Glitch("vcr".into()),
