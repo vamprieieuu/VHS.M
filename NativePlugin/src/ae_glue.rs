@@ -277,7 +277,15 @@ fn build_controls() -> Result<ControlSet, String> {
 
     push_control(&mut groups, &mut all, &mut id, 2, "Enable signal processing", Binding::NtscEnabled,
         ControlKind::Toggle { default: base.ntsc_enabled.unwrap_or(true) as u8 as f64 });
-    let ntsc_values = base.ntsc_settings.clone().unwrap_or_else(ntscrt_engine::ntsc_default_values);
+    // Preset files may store only the settings they override. Fill the rest
+    // from ntsc-rs defaults so group switches and noise controls start in the
+    // same state the renderer actually uses, rather than appearing disabled.
+    let mut ntsc_values = ntscrt_engine::ntsc_default_values();
+    if let Some(saved) = &base.ntsc_settings {
+        for (key, value) in saved {
+            ntsc_values.insert(key.clone(), value.clone());
+        }
+    }
     let mut flat = Vec::new();
     flatten_ntsc(&ntscrt_engine::ntsc_settings(), &mut flat);
     for setting in flat {
