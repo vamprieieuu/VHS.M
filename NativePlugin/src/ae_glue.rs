@@ -632,11 +632,20 @@ fn enable_original_head_switching(look: &mut Look) {
     // original ntsc-rs algorithm or enabling unrelated default noise.
     if look.ntsc_settings.is_none() {
         let mut settings = ntscrt_engine::ntsc_default_values();
-        for key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow",
-            "tracking_noise", "ringing", "vhs_settings", "scale_settings"] {
+        // Keep the plugin's intended child defaults available behind the
+        // master gate, so enabling Noise later restores Composite/Color/Static.
+        settings.insert("composite_noise".into(), Value::Bool(true));
+        settings.insert("luma_noise".into(), Value::Bool(false));
+        settings.insert("chroma_noise".into(), Value::Bool(true));
+        settings.insert("chroma_snow".into(), Value::Bool(true));
+        for key in ["tracking_noise", "ringing", "vhs_settings", "scale_settings"] {
             settings.insert(key.into(), Value::Bool(false));
         }
         settings.insert("snow_intensity".into(), Value::from(0.0));
+        for key in ["composite_noise_intensity", "luma_noise_intensity",
+            "chroma_noise_intensity", "chroma_snow_intensity"] {
+            settings.insert(key.into(), Value::from(0.20));
+        }
         look.ntsc_settings = Some(settings);
     }
     let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
