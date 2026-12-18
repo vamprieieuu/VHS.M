@@ -55,7 +55,7 @@
       "tracking_noise_snow_anisotropy" : 0.25,
       "tracking_noise_snow_intensity" : 0.025000000000000001,
       "tracking_noise_wave_intensity" : 15,
-      "use_field" : 4,
+      "use_field" : 3,
       "version" : 1,
       "vertical_scale" : 0.29999999999999999,
       "vhs_chroma_loss" : 0.008283943965517241,
