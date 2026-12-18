@@ -225,12 +225,8 @@ ntsc = replace_once(ntsc, '''fn head_switching(
     num_rows: usize,
     offset: usize,
     shift: f32,
-    position_y: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
 ) {
-    // Keep ntsc-rs's original row-count, offset, jitter and horizontal-shift
-    // algorithm byte-for-byte in behavior. Position Y only translates the
-    // original band within the available vertical space.
     let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
     let offset = (offset as f32 * info.vertical_scale).round() as usize;
     if offset > num_rows {
@@ -240,6 +236,86 @@ ntsc = replace_once(ntsc, '''fn head_switching(
 
     let width = yiq.dimensions.0;
     let height = yiq.num_rows();
+    // Handle cases where the number of affected rows exceeds the number of actual rows in the image
+    let start_row = height.max(num_affected_rows) - num_affected_rows;
+    let affected_rows = &mut yiq.y[start_row * width..];
+    let scratch = &mut yiq.scratch[start_row * width..];
+    let cut_off_rows = num_affected_rows.saturating_sub(height);
+
+    let seeder = Seeder::new(info.seed)
+        .mix(noise_seeds::HEAD_SWITCHING)
+        .mix(info.frame_num);
+
+    ZipChunks::new([affected_rows, scratch], width).par_for_each(|index, [row, scratch]| {
+        let index = num_affected_rows - (index + cut_off_rows);
+        let row_shift = shift * ((index + offset) as f32 / num_rows as f32).powf(1.5);
+        let noisy_shift = (row_shift + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
+            * info.horizontal_scale;
+
+        if index == num_affected_rows
+            && let Some(mid_line) = mid_line
+        {
+            // Shift the entire row, but only copy back a portion of it.
+            shift_row_to(
+                row,
+                scratch,
+                noisy_shift,
+                BoundaryHandling::Constant(0.0),
+                info.level,
+            );
+
+            let seeder = Seeder::new(info.seed)
+                .mix(noise_seeds::HEAD_SWITCHING_MID_LINE_JITTER)
+                .mix(info.frame_num);
+
+            // Average two random numbers to bias the result towards the middle
+            let jitter_rand = (seeder.clone().mix(0).finalize::<f32>()
+                + seeder.clone().mix(1).finalize::<f32>())
+                * 0.5;
+            let jitter = (jitter_rand - 0.5) * mid_line.jitter;
+
+            let copy_start = (width as f32 * (mid_line.position + jitter)) as usize;
+            if copy_start > width {
+                return;
+            }
+            row[copy_start..].copy_from_slice(&scratch[copy_start..]);
+
+            // Add a transient where the head switch is supposed to start
+            let transient_intensity = (seeder.clone().mix(0).finalize::<f32>() + 0.5) * 0.5;
+            let transient_len = 16.0 * info.horizontal_scale;
+
+            for i in copy_start..(copy_start + transient_len.ceil() as usize).min(width) {
+                let x = (i - copy_start) as f32;
+                row[i] += (1.0 - (x / transient_len)).powi(3) * transient_intensity;
+            }
+        } else {
+            shift_row(
+                row,
+                noisy_shift,
+                BoundaryHandling::Constant(0.0),
+                info.level,
+            );
+        }
+    });
+}''', '''fn head_switching(
+    yiq: &mut YiqView,
+    info: &CommonInfo,
+    num_rows: usize,
+    offset: usize,
+    shift: f32,
+    position_y: f32,
+    mid_line: Option<&HeadSwitchingMidLineSettings>,
+) {
+    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
+    let offset = (offset as f32 * info.vertical_scale).round() as usize;
+    if offset > num_rows {
+        return;
+    }
+    let num_affected_rows = num_rows - offset;
+
+    let width = yiq.dimensions.0;
+    let height = yiq.num_rows();
+    // Handle cases where the number of affected rows exceeds the number of actual rows in the image
     let original_start_row = height.max(num_affected_rows) - num_affected_rows;
     let vertical_room = height.saturating_sub(num_affected_rows.min(height));
     let y_offset = (vertical_room as f32 * (1.0 - position_y.clamp(0.0, 1.0))).round() as usize;
@@ -306,7 +382,7 @@ ntsc = replace_once(ntsc, '''fn head_switching(
             );
         }
     });
-}''', "Original Head Switching with Y positioning")
+}''', "Original Head Switching with independent Y positioning")
 ntsc = replace_once(ntsc, '''            horiz_shift,
             mid_line,
         }) = &self.head_switching''', '''            horiz_shift,
