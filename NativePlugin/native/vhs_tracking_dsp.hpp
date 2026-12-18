@@ -119,7 +119,7 @@ struct TrackingParams {
     // ---- كروما ولوما ----
     float chroma_smear_px    = 14.f;   // ثابت زمن الـ one-pole للكروما (px)
     float luma_lag_px        = 0.9f;   // نطاق لوما محدود (soft VHS bandwidth)
-    float green_bias_i       = -0.18f; // انحياز YIQ (أخضر/سماوي)
+    float green_bias_i       =  0.00f; // neutral chroma bias; prevents a global blue/cyan cast
     float green_bias_q       = 0.12f;
     float global_jitter_x    = 4.0f;   // px عند reference_width
     float global_jitter_y    = 2.0f;
