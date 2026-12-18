@@ -1,22 +1,71 @@
-//! After Effects boundary adapter. All image processing is delegated to
-//! the original NTSCRT Windows engine; this file only maps AE pixels, time,
-//! preset selection and render callbacks.
+//! After Effects adapter for the original NTSCRT engine.
+//! The Rust processing pipeline is left intact. This layer only exposes the
+//! source program's settings as native AE parameters and maps their values
+//! back into the existing Look/Settings model.
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use after_effects as ae;
-use ntscrt_engine::{Engine, Image, Look};
-use ntscrt_engine::glitch::{GlitchFrame, GlitchSettings};
+use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
+use ntscrt_engine::glitch::{GlitchSettings, Group as GlitchGroup, Kind as GlitchKind, PARAMS as GLITCH_PARAMS};
+use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalGroup, DigitalFormat};
+use ntscrt_engine::{NtscKind, NtscSetting, HIDDEN_FROM_PANEL};
+use ntscrt_engine::serde_json::{self, Value, Map};
 
 use crate::presets::{default_index, PRESETS, PRESET_NAMES};
 
 #[derive(Default)]
 struct Plugin {}
 
-#[repr(C)]
+/// A numeric parameter key lets the adapter build the AE parameter list from
+/// the engine's own schemas instead of maintaining a second hand-written list.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-enum ParamID { Look, ColorBleed, ColorBleedAmount }
+struct ParamID(u16);
 
 ae::define_effect!(Plugin, Sequence, ParamID);
+
+#[derive(Clone)]
+enum Binding {
+    DownscaleEnabled,
+    DownscaleWidth,
+    DownscaleMethod,
+    DigitalEnabled,
+    DigitalFormat,
+    Digital(String),
+    NtscEnabled,
+    Ntsc(String),
+    GlitchEnabled,
+    Glitch(String),
+    ShaderEnabled,
+    ShaderPreset,
+    Shader(String, String),
+}
+
+#[derive(Clone)]
+enum ControlKind {
+    Toggle { default: f64 },
+    Float { min: f64, max: f64, default: f64, step: f64 },
+    Popup { options: Vec<String>, values: Vec<f64>, default: f64 },
+}
+
+#[derive(Clone)]
+struct Control {
+    id: u16,
+    label: String,
+    binding: Binding,
+    kind: ControlKind,
+}
+
+struct ControlGroup {
+    name: String,
+    controls: Vec<Control>,
+}
+
+struct ControlSet {
+    preset_default: usize,
+    groups: Vec<ControlGroup>,
+    controls: Vec<Control>,
+}
 
 struct SharedEngine {
     engine: Engine,
@@ -24,8 +73,6 @@ struct SharedEngine {
     last_frame: Option<i64>,
 }
 
-/// Per-effect-instance state. AE owns and serializes this sequence handle,
-/// so separate layers/effect instances never share a temporal codec stream.
 #[derive(Default)]
 struct Sequence {
     engine: Option<SharedEngine>,
@@ -33,7 +80,6 @@ struct Sequence {
 
 impl AdobePluginInstance for Sequence {
     fn flatten(&self) -> Result<(u16, Vec<u8>), ae::Error> {
-        // GPU and codec state are runtime-only; a restored project starts clean.
         Ok((0, Vec::new()))
     }
 
@@ -55,140 +101,303 @@ impl AdobePluginInstance for Sequence {
         plugin: &mut PluginState<'_, '_, '_, '_>,
         command: ae::Command,
     ) -> Result<(), ae::Error> {
-        match command {
-            ae::Command::SmartRender { extra } => {
-                let callbacks = extra.callbacks();
-                let input = callbacks.checkout_layer_pixels(0)?;
-                let output = callbacks.checkout_output();
-                let result = (|| -> Result<(), ae::Error> {
-                    match (input, output) {
-                        (Some(input), Ok(Some(output))) => {
-                            if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
-                                eprintln!("VHS.M currently accepts the 8-bpc ARGB32 render path.");
-                                Err(ae::Error::BadCallbackParameter)
-                            } else {
-                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine)
-                            }
+        if let ae::Command::SmartRender { extra } = command {
+            let callbacks = extra.callbacks();
+            let input = callbacks.checkout_layer_pixels(0)?;
+            let output = callbacks.checkout_output();
+            let result = (|| -> Result<(), ae::Error> {
+                match (input, output) {
+                    (Some(input), Ok(Some(output))) => {
+                        if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
+                            eprintln!("VHS.M: this adapter currently renders the 8-bpc ARGB32 path.");
+                            Err(ae::Error::BadCallbackParameter)
+                        } else {
+                            render(&plugin.in_data, plugin.params, &input, output, &mut self.engine)
                         }
-                        (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
-                        (_, Err(error)) => Err(error),
                     }
-                })();
-                let checkin = callbacks.checkin_layer_pixels(0);
-                result?;
-                checkin?;
-            }
-            _ => {}
+                    (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
+                    (_, Err(error)) => Err(error),
+                }
+            })();
+            let checkin = callbacks.checkin_layer_pixels(0);
+            result?;
+            checkin?;
         }
         Ok(())
     }
 }
 
-/// Extract the upstream shader files once into the per-user cache. This keeps
-/// the distributed AEX self-contained and never writes beside the plugin DLL.
+/// Extract the upstream shader files once into the per-user cache. The AEX
+/// remains a single-file install; original shader assets are embedded at build.
 fn shader_directory() -> Result<PathBuf, ae::Error> {
-    use std::sync::OnceLock;
     static SHADER_DIR: OnceLock<Result<PathBuf, String>> = OnceLock::new();
-
     let result = SHADER_DIR.get_or_init(|| {
         let base = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join("VHS.M")
-            .join("ShaderCache");
+            .join("VHS.M").join("ShaderCache");
         let final_dir = base.join(crate::SHADER_ASSET_REVISION);
-        let marker = final_dir.join(".complete");
-        if marker.is_file() {
-            return Ok(final_dir);
-        }
-
+        if final_dir.join(".complete").is_file() { return Ok(final_dir); }
         std::fs::create_dir_all(&base).map_err(|e| format!("Cannot create shader cache: {e}"))?;
         let staging = base.join(format!("{}.tmp-{}", crate::SHADER_ASSET_REVISION, std::process::id()));
-        if staging.exists() {
-            std::fs::remove_dir_all(&staging).map_err(|e| format!("Cannot clear incomplete shader cache: {e}"))?;
-        }
-        std::fs::create_dir_all(&staging).map_err(|e| format!("Cannot create shader staging directory: {e}"))?;
-
+        if staging.exists() { std::fs::remove_dir_all(&staging).map_err(|e| e.to_string())?; }
+        std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
         for (relative, bytes) in crate::SHADER_ASSETS {
-            let relative_path = std::path::Path::new(relative);
-            if relative_path.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
+            let rel = std::path::Path::new(relative);
+            if rel.components().any(|p| !matches!(p, std::path::Component::Normal(_))) {
                 let _ = std::fs::remove_dir_all(&staging);
-                return Err(format!("Unsafe embedded shader path: {relative}"));
+                return Err(format!("Unsafe shader path: {relative}"));
             }
-            let destination = staging.join(relative_path);
-            if let Some(parent) = destination.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| format!("Cannot create shader folder: {e}"))?;
-            }
-            std::fs::write(&destination, bytes).map_err(|e| format!("Cannot extract shader {relative}: {e}"))?;
+            let dest = staging.join(rel);
+            if let Some(parent) = dest.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+            std::fs::write(dest, bytes).map_err(|e| e.to_string())?;
         }
-
-        std::fs::write(staging.join(".complete"), crate::SHADER_ASSET_REVISION)
-            .map_err(|e| format!("Cannot finalize shader cache: {e}"))?;
-
-        if final_dir.exists() {
-            if marker.is_file() {
-                let _ = std::fs::remove_dir_all(&staging);
-                return Ok(final_dir);
-            }
-            std::fs::remove_dir_all(&final_dir).map_err(|e| format!("Cannot replace incomplete shader cache: {e}"))?;
-        }
-
-        match std::fs::rename(&staging, &final_dir) {
-            Ok(()) => Ok(final_dir),
-            Err(error) if marker.is_file() => {
-                let _ = std::fs::remove_dir_all(&staging);
-                Ok(final_dir)
-            }
-            Err(error) => {
-                let _ = std::fs::remove_dir_all(&staging);
-                Err(format!("Cannot publish embedded shader cache: {error}"))
-            }
-        }
+        std::fs::write(staging.join(".complete"), crate::SHADER_ASSET_REVISION).map_err(|e| e.to_string())?;
+        if final_dir.exists() { std::fs::remove_dir_all(&final_dir).map_err(|e| e.to_string())?; }
+        std::fs::rename(&staging, &final_dir).map_err(|e| e.to_string())?;
+        Ok(final_dir)
     });
+    result.clone().map_err(|e| { eprintln!("VHS.M shader assets: {e}"); ae::Error::Generic })
+}
 
-    result.clone().map_err(|error| {
-        eprintln!("VHS.M shader assets: {error}");
-        ae::Error::Generic
-    })
+fn push_control(
+    groups: &mut [ControlGroup],
+    controls: &mut Vec<Control>,
+    next_id: &mut u16,
+    group: usize,
+    label: impl Into<String>,
+    binding: Binding,
+    kind: ControlKind,
+) {
+    let c = Control { id: *next_id, label: label.into(), binding, kind };
+    *next_id += 1;
+    groups[group].controls.push(c.clone());
+    controls.push(c);
+}
+
+fn flatten_ntsc(items: &[NtscSetting], out: &mut Vec<NtscSetting>) {
+    for item in items {
+        match &item.kind {
+            NtscKind::Group { children } | NtscKind::Section { children } => flatten_ntsc(children, out),
+            _ if HIDDEN_FROM_PANEL.contains(&item.name.as_str()) => {},
+            _ => out.push(item.clone()),
+        }
+    }
+}
+
+fn controls() -> Result<&'static ControlSet, ae::Error> {
+    static SET: OnceLock<Result<ControlSet, String>> = OnceLock::new();
+    match SET.get_or_init(|| build_controls().map_err(|e| format!("{e:#}"))) {
+        Ok(set) => Ok(set),
+        Err(error) => { eprintln!("VHS.M parameter schema: {error}"); Err(ae::Error::Generic) }
+    }
+}
+
+fn build_controls() -> anyhow::Result<ControlSet> {
+    let preset_default = default_index().min(PRESETS.len().saturating_sub(1));
+    let base = Look::parse(PRESETS[preset_default].1)?;
+    let shaders = shader_directory().map_err(|_| anyhow::anyhow!("shader extraction failed"))?;
+
+    let mut groups = vec![
+        ControlGroup { name: "Crop / Downscale".into(), controls: Vec::new() },
+        ControlGroup { name: "Digital Camera / Codec".into(), controls: Vec::new() },
+        ControlGroup { name: "NTSC".into(), controls: Vec::new() },
+        ControlGroup { name: "VCR / VHS — Tape".into(), controls: Vec::new() },
+        ControlGroup { name: "VCR / VHS — Deck".into(), controls: Vec::new() },
+        ControlGroup { name: "TV Glitch / Reception".into(), controls: Vec::new() },
+        ControlGroup { name: "CRT".into(), controls: Vec::new() },
+    ];
+    let mut all = Vec::new();
+    let mut id = 2u16;
+
+    let down_enabled = base.downscale_enabled.unwrap_or(true);
+    push_control(&mut groups, &mut all, &mut id, 0, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 0, "Output width", Binding::DownscaleWidth,
+        ControlKind::Float { min: 16.0, max: 4096.0, default: base.downscale_width.unwrap_or(320) as f64, step: 1.0 });
+    let methods = DownscaleMethod::ALL.iter().map(|m| m.display_name().to_string()).collect::<Vec<_>>();
+    let method_values = DownscaleMethod::ALL.iter().enumerate().map(|(i, _)| i as f64).collect::<Vec<_>>();
+    let method_default = DownscaleMethod::ALL.iter().position(|m| Some(*m) == base.downscale_method).unwrap_or(0) as f64;
+    push_control(&mut groups, &mut all, &mut id, 0, "Resampling method", Binding::DownscaleMethod,
+        ControlKind::Popup { options: methods, values: method_values, default: method_default });
+
+    let digital_values = base.digital.as_ref().map(|d| d.1.clone()).unwrap_or_else(DigitalParam::starting_values);
+    let digital_enabled = base.digital.as_ref().map(|d| d.0).unwrap_or(false);
+    push_control(&mut groups, &mut all, &mut id, 1, "Enable digital camera / codec", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
+    let width = base.downscale_width.unwrap_or(320) as usize;
+    let matched = DigitalFormat::matching(&digital_values, width);
+    let mut format_options = vec!["Custom".to_string()];
+    let mut format_values = vec![0.0];
+    for (i, f) in DigitalFormat::all().iter().enumerate() {
+        format_options.push(f.name.to_string());
+        format_values.push((i + 1) as f64);
+    }
+    let format_default = matched.map(|f| DigitalFormat::all().iter().position(|x| x.id == f.id).unwrap_or(0) + 1).unwrap_or(0) as f64;
+    push_control(&mut groups, &mut all, &mut id, 1, "Camera format", Binding::DigitalFormat,
+        ControlKind::Popup { options: format_options, values: format_values, default: format_default });
+    for p in DigitalParam::all() {
+        let default = digital_values.get(p.id).copied().unwrap_or(p.default_value);
+        let (kind, values) = match p.kind {
+            DigitalParamKind::Slider { min, max, .. } => (ControlKind::Float { min, max, default, step: p.step.unwrap_or(0.01) }, None),
+            DigitalParamKind::Choice(options) => (ControlKind::Popup {
+                options: options.iter().map(|s| s.to_string()).collect(),
+                values: (0..options.len()).map(|i| i as f64).collect(),
+                default,
+            }, None),
+        };
+        let _ = values;
+        push_control(&mut groups, &mut all, &mut id, 1, p.label, Binding::Digital(p.id.to_string()), kind);
+    }
+
+    push_control(&mut groups, &mut all, &mut id, 2, "Enable NTSC signal processing", Binding::NtscEnabled,
+        ControlKind::Toggle { default: base.ntsc_enabled.unwrap_or(true) as u8 as f64 });
+    let ntsc_values = base.ntsc_settings.clone().unwrap_or_else(ntscrt_engine::ntsc_default_values);
+    let mut flat = Vec::new();
+    flatten_ntsc(&ntscrt_engine::ntsc_settings(), &mut flat);
+    for setting in flat {
+        let value = ntsc_values.get(&setting.name).cloned().unwrap_or(Value::from(0));
+        let default = value.as_f64().or_else(|| value.as_bool().map(|b| if b { 1.0 } else { 0.0 })).unwrap_or(0.0);
+        let kind = match &setting.kind {
+            NtscKind::Boolean => ControlKind::Toggle { default },
+            NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 1.0, default, step: 0.01 },
+            NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
+            NtscKind::Float { min, max, .. } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 0.01 },
+            NtscKind::Enumeration { options } => ControlKind::Popup {
+                options: options.iter().map(|o| o.0.clone()).collect(),
+                values: options.iter().map(|o| o.1 as f64).collect(),
+                default,
+            },
+            NtscKind::Group { .. } | NtscKind::Section { .. } => continue,
+        };
+        push_control(&mut groups, &mut all, &mut id, 2, setting.label, Binding::Ntsc(setting.name), kind);
+    }
+
+    push_control(&mut groups, &mut all, &mut id, 3, "Enable VCR / VHS tape", Binding::Glitch("vcr".into()),
+        ControlKind::Toggle { default: base.glitch_values.get("vcr") });
+    for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
+        let kind = glitch_control_kind(p.kind, p.default);
+        push_control(&mut groups, &mut all, &mut id, 3, p.label, Binding::Glitch(p.id.into()), kind);
+    }
+    for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
+        let kind = glitch_control_kind(p.kind, p.default);
+        push_control(&mut groups, &mut all, &mut id, 4, p.label, Binding::Glitch(p.id.into()), kind);
+    }
+    push_control(&mut groups, &mut all, &mut id, 5, "Enable TV reception / glitch stage", Binding::GlitchEnabled,
+        ControlKind::Toggle { default: base.glitch_enabled as u8 as f64 });
+    for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Reception) {
+        let kind = glitch_control_kind(p.kind, p.default);
+        push_control(&mut groups, &mut all, &mut id, 5, p.label, Binding::Glitch(p.id.into()), kind);
+    }
+
+    push_control(&mut groups, &mut all, &mut id, 6, "Enable CRT", Binding::ShaderEnabled,
+        ControlKind::Toggle { default: base.shader_enabled.unwrap_or(true) as u8 as f64 });
+    let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| s.1.to_string()).collect::<Vec<_>>();
+    let shader_values = (0..shader_names.len()).map(|i| i as f64).collect::<Vec<_>>();
+    let shader_default = ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == base.shader_preset.as_deref()).unwrap_or(0) as f64;
+    push_control(&mut groups, &mut all, &mut id, 6, "CRT shader", Binding::ShaderPreset,
+        ControlKind::Popup { options: shader_names, values: shader_values, default: shader_default });
+
+    for (shader_id, shader_label, relative) in ntscrt_engine::CRT_SHADERS {
+        let preset_path = shaders.join(relative);
+        for p in ntscrt_engine::preset_parameters(&preset_path)? {
+            let default = base.shader_params.get(&p.name).copied().unwrap_or(p.initial) as f64;
+            let kind = ControlKind::Float {
+                min: p.minimum as f64, max: p.maximum as f64,
+                default, step: if p.step > 0.0 { p.step as f64 } else { 0.01 },
+            };
+            let label = format!("{} · {}", shader_label, p.name);
+            push_control(&mut groups, &mut all, &mut id, 6, label, Binding::Shader(shader_id.into(), p.name), kind);
+        }
+    }
+
+    Ok(ControlSet { preset_default, groups, controls: all })
+}
+
+fn glitch_control_kind(kind: GlitchKind, default: f64) -> ControlKind {
+    match kind {
+        GlitchKind::Toggle => ControlKind::Toggle { default },
+        GlitchKind::Seed => ControlKind::Float { min: 0.0, max: 1_000_000.0, default, step: 1.0 },
+        GlitchKind::Slider { min, max, .. } => ControlKind::Float { min, max, default, step: 0.01 },
+        GlitchKind::Choice(options) => ControlKind::Popup {
+            options: options.iter().map(|s| s.to_string()).collect(),
+            values: (0..options.len()).map(|i| i as f64).collect(),
+            default,
+        },
+    }
+}
+
+fn short_label(s: &str) -> String {
+    if s.len() <= 31 { return s.to_string(); }
+    let mut end = 31;
+    while !s.is_char_boundary(end) { end -= 1; }
+    s[..end].to_string()
+}
+
+fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<(), ae::Error> {
+    let id = ParamID(c.id);
+    let label = short_label(&c.label);
+    match &c.kind {
+        ControlKind::Toggle { default } => {
+            params.add(id, &label, ae::CheckBoxDef::setup(|d| {
+                d.set_default(*default >= 0.5);
+                d.set_label("Enable");
+                d.set_value(d.default());
+            }))?;
+        }
+        ControlKind::Float { min, max, default, step } => {
+            let precision = if *step >= 1.0 { ae::Precision::Integer } else if *step >= 0.1 { ae::Precision::Tenths } else if *step >= 0.01 { ae::Precision::Hundredths } else { ae::Precision::Thousandths };
+            params.add(id, &label, ae::FloatSliderDef::setup(|d| {
+                d.set_valid_min(*min as f32);
+                d.set_valid_max(*max as f32);
+                d.set_slider_min(*min as f32);
+                d.set_slider_max(*max as f32);
+                d.set_default(*default);
+                d.set_precision(precision);
+                d.set_value(d.default());
+            }))?;
+        }
+        ControlKind::Popup { options, values, default } => {
+            let choices = options.iter().map(|s| short_label(s)).collect::<Vec<_>>();
+            let refs = choices.iter().map(String::as_str).collect::<Vec<_>>();
+            let index = values.iter().position(|v| (*v - *default).abs() < 1e-7).unwrap_or(0) as i32 + 1;
+            params.add(id, &label, ae::PopupDef::setup(|d| {
+                d.set_options(&refs);
+                d.set_default(index);
+                d.set_value(d.default());
+            }))?;
+        }
+    }
+    Ok(())
+}
+
+fn read_control(params: &ae::Parameters<'_, ParamID>, c: &Control) -> Result<f64, ae::Error> {
+    let p = params.get(ParamID(c.id))?;
+    match &c.kind {
+        ControlKind::Toggle { .. } => Ok(if p.as_checkbox()?.value() { 1.0 } else { 0.0 }),
+        ControlKind::Float { .. } => Ok(p.as_float_slider()?.value()),
+        ControlKind::Popup { values, .. } => {
+            let i = (p.as_popup()?.value() - 1).max(0) as usize;
+            Ok(values.get(i).copied().unwrap_or_else(|| values.first().copied().unwrap_or(0.0)))
+        }
+    }
 }
 
 impl AdobePluginGlobal for Plugin {
-    fn params_setup(&self, params: &mut ae::Parameters<ParamID>, _: ae::InData, _: ae::OutData) -> Result<(), ae::Error> {
-        let default = default_index() as i32 + 1;
-        params.add_customized(
-            ParamID::Look,
-            "NTSCRT Look",
-            ae::PopupDef::setup(|d| {
-                d.set_options(PRESET_NAMES);
-                d.set_default(default);
-                d.set_value(default);
-            }),
-            |d: &mut ae::ParamDef| { d.set_id(1); -1 },
-        )?;
-        params.add_customized(
-            ParamID::ColorBleed,
-            "Color Bleed",
-            ae::CheckBoxDef::setup(|d| {
-                d.set_default(false);
-                d.set_label("Enable VHS tape color bleed");
-                d.set_value(d.default());
-            }),
-            |d: &mut ae::ParamDef| { d.set_id(2); -1 },
-        )?;
-        params.add_customized(
-            ParamID::ColorBleedAmount,
-            "Bleed Amount",
-            ae::FloatSliderDef::setup(|d| {
-                d.set_valid_min(0.0);
-                d.set_valid_max(1.0);
-                d.set_slider_min(0.0);
-                d.set_slider_max(1.0);
-                d.set_default(0.5);
-                d.set_precision(ae::Precision::Hundredths);
-                d.set_value(d.default());
-            }),
-            |d: &mut ae::ParamDef| { d.set_id(3); -1 },
-        )?;
+    fn params_setup(&self, params: &mut ae::Parameters<ParamID>, in_data: ae::InData, _: ae::OutData) -> Result<(), ae::Error> {
+        params.set_in_data(in_data.as_ptr());
+        let set = controls()?;
+        params.add(ParamID(1), "NTSCRT Preset", ae::PopupDef::setup(|d| {
+            d.set_options(PRESET_NAMES);
+            d.set_default(set.preset_default as i32 + 1);
+            d.set_value(d.default());
+        }))?;
+        for (i, group) in set.groups.iter().enumerate() {
+            let start = ParamID(60_000 + (i as u16) * 2);
+            let end = ParamID(60_001 + (i as u16) * 2);
+            params.add_group(start, end, &group.name, false, |p| {
+                for c in &group.controls { add_control(p, c)?; }
+                Ok(())
+            })?;
+        }
         Ok(())
     }
 
@@ -197,12 +406,10 @@ impl AdobePluginGlobal for Plugin {
         command: ae::Command,
         in_data: ae::InData,
         mut out_data: ae::OutData,
-        params: &mut ae::Parameters<ParamID>,
+        _: &mut ae::Parameters<ParamID>,
     ) -> Result<(), ae::Error> {
         match command {
-            ae::Command::About => {
-                out_data.set_return_msg("VHS.M — NTSCRT native processing engine");
-            }
+            ae::Command::About => out_data.set_return_msg("VHS.M — NTSCRT native processing engine"),
             ae::Command::SmartPreRender { mut extra } => {
                 let mut req = extra.output_request();
                 req.preserve_rgb_of_zero_alpha = 1;
@@ -210,12 +417,9 @@ impl AdobePluginGlobal for Plugin {
                 req.rect.top = 0;
                 req.rect.right = ceil_mul(in_data.width(), in_data.downsample_x());
                 req.rect.bottom = ceil_mul(in_data.height(), in_data.downsample_y());
-                let res = extra.callbacks().checkout_layer(
-                    0, 0, &req, in_data.current_time(), in_data.time_step(), in_data.time_scale()
-                )?;
+                let res = extra.callbacks().checkout_layer(0, 0, &req, in_data.current_time(), in_data.time_step(), in_data.time_scale())?;
                 let rect = ae::Rect {
-                    left: 0,
-                    top: 0,
+                    left: 0, top: 0,
                     right: ceil_mul(res.ref_width, in_data.downsample_x()),
                     bottom: ceil_mul(res.ref_height, in_data.downsample_y()),
                 };
@@ -229,48 +433,66 @@ impl AdobePluginGlobal for Plugin {
     }
 }
 
-
-/// Apply the independent Color Bleed control through NTSCRT's existing
-/// VCR color-under playback filter: narrow chroma bandwidth while keeping
-/// the luminance path unchanged. This reuses the native Rust tape model.
-fn apply_color_bleed(glitch: &mut Option<GlitchFrame>, enabled: bool, amount: f64, time: f64) {
-    if !enabled {
-        return;
+fn apply_controls(
+    look: &mut Look,
+    set: &ControlSet,
+    params: &ae::Parameters<ParamID>,
+) -> Result<(), ae::Error> {
+    let preset = (params.get(ParamID(1))?.as_popup()?.value() - 1)
+        .clamp(0, PRESETS.len() as i32 - 1) as usize;
+    let _ = preset;
+    for c in &set.controls {
+        let value = read_control(params, c)?;
+        let default = match &c.kind {
+            ControlKind::Toggle { default } | ControlKind::Float { default, .. } | ControlKind::Popup { default, .. } => *default,
+        };
+        if (value - default).abs() < 1e-7 { continue; }
+        match &c.binding {
+            Binding::DownscaleEnabled => look.downscale_enabled = Some(value >= 0.5),
+            Binding::DownscaleWidth => look.downscale_width = Some(DownscaleSpec::clamped_width(value.round().max(0.0) as u32)),
+            Binding::DownscaleMethod => {
+                let i = value.round().clamp(0.0, (DownscaleMethod::ALL.len() - 1) as f64) as usize;
+                look.downscale_method = Some(DownscaleMethod::ALL[i]);
+            }
+            Binding::DigitalEnabled => {
+                let d = look.digital.get_or_insert_with(|| (false, DigitalParam::starting_values()));
+                d.0 = value >= 0.5;
+            }
+            Binding::DigitalFormat => {
+                let index = value.round() as usize;
+                if index > 0 {
+                    if let Some(format) = DigitalFormat::all().get(index - 1) {
+                        let d = look.digital.get_or_insert_with(|| (true, DigitalParam::starting_values()));
+                        d.0 = true;
+                        d.1 = format.values_map();
+                        look.downscale_width = Some(DownscaleSpec::clamped_width(format.width as u32));
+                    }
+                }
+            }
+            Binding::Digital(key) => {
+                let d = look.digital.get_or_insert_with(|| (true, DigitalParam::starting_values()));
+                d.1.insert(key.clone(), value);
+            }
+            Binding::NtscEnabled => look.ntsc_enabled = Some(value >= 0.5),
+            Binding::Ntsc(key) => {
+                let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+                map.insert(key.clone(), Value::from(value));
+            }
+            Binding::GlitchEnabled => look.glitch_enabled = value >= 0.5,
+            Binding::Glitch(key) => { look.glitch_values.values.insert(key.clone(), value); }
+            Binding::ShaderEnabled => look.shader_enabled = Some(value >= 0.5),
+            Binding::ShaderPreset => {
+                let i = value.round().clamp(0.0, (ntscrt_engine::CRT_SHADERS.len() - 1) as f64) as usize;
+                look.shader_preset = Some(ntscrt_engine::CRT_SHADERS[i].0.to_string());
+            }
+            Binding::Shader(shader, key) => {
+                let active = look.shader_preset.as_deref().unwrap_or("glow_gauss");
+                if active == shader { look.shader_params.insert(key.clone(), value as f32); }
+            }
+        }
     }
-    let frame = glitch.get_or_insert_with(|| GlitchFrame {
-        settings: GlitchSettings::default(),
-        time,
-        history: None,
-    });
-    frame.settings.values.insert("vcr".to_string(), 1.0);
-    frame.settings.values.insert("tape_chroma_bleed".to_string(), amount.clamp(0.0, 1.0));
+    Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn color_bleed_is_off_by_default_and_uses_the_native_chroma_path() {
-        let mut glitch = None;
-        apply_color_bleed(&mut glitch, false, 0.75, 2.0);
-        assert!(glitch.is_none());
-
-        apply_color_bleed(&mut glitch, true, 0.75, 2.0);
-        let frame = glitch.expect("enabled Color Bleed creates the receiver stage");
-        assert!(frame.settings.vcr());
-        assert!((frame.settings.get("tape_chroma_bleed") - 0.75).abs() < 1e-9);
-        assert_eq!(frame.time, 2.0);
-    }
-
-    #[test]
-    fn color_bleed_amount_is_clamped_to_the_native_control_range() {
-        let mut glitch = None;
-        apply_color_bleed(&mut glitch, true, 5.0, 0.0);
-        assert_eq!(glitch.unwrap().settings.get("tape_chroma_bleed"), 1.0);
-    }
-}
-
 
 fn ceil_mul(n: i32, s: ae::RationalScale) -> i32 {
     let v = n as i64 * s.num as i64;
@@ -326,9 +548,8 @@ fn render(
     mut output: ae::Layer,
     engine_slot: &mut Option<SharedEngine>,
 ) -> Result<(), ae::Error> {
-    let color_bleed_enabled = params.get(ParamID::ColorBleed)?.as_checkbox()?.value();
-    let color_bleed_amount = params.get(ParamID::ColorBleedAmount)?.as_float_slider()?.value().clamp(0.0, 1.0);
-    let selected = (params.get(ParamID::Look)?.as_popup()?.value() - 1)
+    let set = controls()?;
+    let selected = (params.get(ParamID(1))?.as_popup()?.value() - 1)
         .clamp(0, PRESETS.len() as i32 - 1) as usize;
     let (preset_name, preset_json) = PRESETS[selected];
     let (w, h) = (output.width(), output.height());
@@ -338,6 +559,8 @@ fn render(
         eprintln!("VHS.M preset {preset_name}: {e:#}");
         ae::Error::Generic
     })?;
+    apply_controls(&mut look, set, params)?;
+
     let frame = if in_data.time_step() > 0 {
         (in_data.current_time() / in_data.time_step()).max(0) as i64
     } else { 0 };
@@ -346,7 +569,6 @@ fn render(
     let mut settings = look.render_settings((input.width() as u32, input.height() as u32), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
     settings.frame = frame.max(0) as usize;
-    apply_color_bleed(&mut settings.glitch, color_bleed_enabled, color_bleed_amount, time);
     if let Some(digital) = settings.digital.as_mut() { digital.frame = frame; }
     if let Some(glitch) = settings.glitch.as_mut() { glitch.time = time; }
 
