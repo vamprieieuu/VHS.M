@@ -267,16 +267,8 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 0, "Snow intensity",
         Binding::NoiseSnowIntensity,
         ControlKind::Float { min: 0.0, max: 100.0, default: snow_default, step: 1.0 });
-    for (label, key) in [
-        ("Composite Noise — Blend In", "composite_noise"),
-        ("Black & White Noise — Blend In", "black_white_noise"),
-        ("Color Noise — Blend In", "color_noise"),
-        ("Chroma Color Static — Blend In", "chroma_static"),
-        ("Snow — Blend In", "snow"),
-    ] {
-        push_control(&mut groups, &mut all, &mut id, 0, label,
-            Binding::NoiseBlendIn(key.into()), ControlKind::Toggle { default: 1.0 });
-    }
+    push_control(&mut groups, &mut all, &mut id, 0, "Snow — Blend In",
+        Binding::NoiseBlendIn("snow".into()), ControlKind::Toggle { default: 1.0 });
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
     push_control(&mut groups, &mut all, &mut id, 3, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
@@ -369,13 +361,25 @@ fn build_controls() -> Result<ControlSet, String> {
             5
         };
         let label = ntsc_setting_label(&setting.name, &setting.label);
+        let blend_key = match setting.name.as_str() {
+            "composite_noise" => Some("composite_noise"),
+            "luma_noise" => Some("black_white_noise"),
+            "chroma_noise" => Some("color_noise"),
+            "chroma_snow" => Some("chroma_static"),
+            _ => None,
+        };
         let binding = match &setting.kind {
-            NtscKind::Boolean | NtscKind::Group { .. } => Binding::NtscToggle(setting.name),
-            NtscKind::Percentage { .. } => Binding::NtscPercent(setting.name),
-            NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => Binding::NtscPercent(setting.name),
-            _ => Binding::Ntsc(setting.name),
+            NtscKind::Boolean | NtscKind::Group { .. } => Binding::NtscToggle(setting.name.clone()),
+            NtscKind::Percentage { .. } => Binding::NtscPercent(setting.name.clone()),
+            NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => Binding::NtscPercent(setting.name.clone()),
+            _ => Binding::Ntsc(setting.name.clone()),
         };
         push_control(&mut groups, &mut all, &mut id, target_group, label, binding, kind);
+        if let Some(key) = blend_key {
+            push_control(&mut groups, &mut all, &mut id, 0,
+                format!("{} — Blend In", ntsc_setting_label(key, key)),
+                Binding::NoiseBlendIn(key.into()), ControlKind::Toggle { default: 1.0 });
+        }
     }
 
     push_control(&mut groups, &mut all, &mut id, 7, "Enable VCR playback", Binding::Glitch("vcr".into()),
