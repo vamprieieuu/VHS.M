@@ -1708,9 +1708,9 @@ mod native_dsp_tests {
         let settings = NtscSettings::Json(Value::Object(values).to_string());
         ntscrt_engine::apply_ntsc(&mut image, &settings, 0)
             .expect("maximum Snow render should succeed");
-        let changed = image.rgba.iter().zip(original.iter())
-            .filter(|(after, before)| after != before).count();
-        assert!(changed > original.len() * 9 / 10,
+        let changed_pixels = image.rgba.chunks_exact(4).zip(original.chunks_exact(4))
+            .filter(|(after, before)| after[..3] != before[..3]).count();
+        assert!(changed_pixels > width * height * 9 / 10,
             "maximum Snow must replace almost the entire image with static");
     }
 }
