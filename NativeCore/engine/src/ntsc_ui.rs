@@ -118,9 +118,8 @@ fn house_layout(settings: Vec<NtscSetting>) -> Vec<NtscSetting> {
 /// VHS.M exposes independent Chroma Static and Snow intensity controls.
 /// Signal filters, chroma demodulation, scanline phase and head-switch jitter
 /// remain visible because each changes the rendered picture.
-pub const HIDDEN_FROM_PANEL: [&str; 5] = [
+pub const HIDDEN_FROM_PANEL: [&str; 2] = [
     "random_seed",
-    "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
     "snow_intensity",
 ];
 
@@ -163,8 +162,8 @@ pub fn ntsc_default_values() -> Map<String, Value> {
         "chroma_snow": false,
         "chroma_snow_intensity": 0,
         "composite_noise": true,
-        "luma_noise": true,
-        "chroma_noise": true,
+        "luma_noise": false,
+        "chroma_noise": false,
         "chroma_snow": false,
         "snow_intensity": 0,
         "video_scanline_phase_shift_offset": 3,
