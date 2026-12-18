@@ -1549,6 +1549,8 @@ fn render(
     let time = in_data.current_timestamp();
     let source = Image::new(w as u32, h as u32, to_rgba8(input, w, h));
     let mut source = look.crop.map(|crop| crop.apply(&source)).unwrap_or(source);
+    let blend_in = look.raw.get("noise_blend_in").and_then(Value::as_object)
+        .and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     let snow_intensity = look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
         .and_then(Value::as_f64).unwrap_or(0.0);
     let snow_full_frame = snow_intensity >= 99.9;
@@ -1560,8 +1562,6 @@ fn render(
         .unwrap_or_else(|| if tracking.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 })
         .round().clamp(0.0, 4.0) as i32;
     let tracking_enabled = tracking_mode > 0;
-    let blend_in = look.raw.get("noise_blend_in").and_then(Value::as_object)
-        .and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     if tracking_enabled && blend_in {
         if *native_state == 0 {
             let created = unsafe { vhs_native_create() };
