@@ -410,6 +410,16 @@ ntsc = replace_once(ntsc, '''fn row_speckles(
     full_coverage: bool,
 ) {''', "Snow full-coverage argument")
 
+ntsc = replace_once(ntsc, '''    const TRANSIENT_LEN_RANGE: RangeInclusive<f32> = 8.0..=64.0;''', '''    const TRANSIENT_LEN_RANGE: RangeInclusive<f32> = 8.0..=64.0;
+    // At 100%, Snow is full-frame monochrome static rather than sparse
+    // horizontal speckles. Tracking Error snow keeps the original behavior.
+    if full_coverage {
+        for sample in row.iter_mut() {
+            *sample = rng.random::<f32>();
+        }
+        return;
+    }''', "Snow full-frame static");
+
 ntsc = replace_once(ntsc, '''    line_snow_intensity *= 0.125;
     line_snow_intensity = line_snow_intensity.clamp(0.0, 1.0);''', '''    line_snow_intensity *= if full_coverage { 1.0 } else { 0.125 };
     line_snow_intensity = line_snow_intensity.clamp(0.0, 1.0);''', "Snow transient density")
@@ -484,11 +494,15 @@ fn full_frame_static(
     ZipChunks::new([plane], width).par_for_each(|index, [row]| {
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(seeder.clone().mix(index).finalize());
         for sample in row.iter_mut() {
-            *sample = if luma_plane {
-                rng.random::<f32>()
+            // Add independent full-strength components instead of replacing
+            // the previous one, so enabled Noise families combine on Y or I/Q.
+            let noise = if luma_plane {
+                rng.random_range(-1.0..1.0)
             } else {
                 rng.random_range(-0.5..0.5)
             };
+            *sample = (*sample + noise).clamp(if luma_plane { 0.0 } else { -0.5 },
+                                               if luma_plane { 1.0 } else { 0.5 });
         }
     });
 }
