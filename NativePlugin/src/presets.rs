@@ -2,12 +2,6 @@
 //! Screen Loop presets are intentionally excluded: they are camera-feedback
 //! compositions, not a single-frame source effect.
 pub const PRESET_NAMES: &[&str] = &[
-    "2 second dirty VCR loop",
-    "2 second glitch",
-    "2 second glitches",
-    "2 second mild glitch",
-    "5 second blips",
-    "90s VHS bootleg",
     "Bad Tracking",
     "Broadcast",
     "Broadcast Dropout Burst",
@@ -56,15 +50,15 @@ pub const PRESET_NAMES: &[&str] = &[
     "Webcam (low quality)",
     "Webcam Glitchy Dataloss",
     "Worn Out",
+    "2 second dirty VCR loop",
+    "2 second glitch",
+    "2 second glitches",
+    "2 second mild glitch",
+    "5 second blips",
+    "90s VHS bootleg",
 ];
 
 pub const PRESETS: &[(&str, &str)] = &[
-    ("2 second dirty VCR loop", include_str!(concat!("../../Presets/", "2 second dirty VCR loop.json"))),
-    ("2 second glitch", include_str!(concat!("../../Presets/", "2 second glitch.json"))),
-    ("2 second glitches", include_str!(concat!("../../Presets/", "2 second glitches.json"))),
-    ("2 second mild glitch", include_str!(concat!("../../Presets/", "2 second mild glitch.json"))),
-    ("5 second blips", include_str!(concat!("../../Presets/", "5 second blips.json"))),
-    ("90s VHS bootleg", include_str!(concat!("../../Presets/", "90s VHS bootleg.json"))),
     ("Bad Tracking", include_str!(concat!("../../Presets/VHS Pro/", "Bad Tracking.json"))),
     ("Broadcast", include_str!(concat!("../../Presets/VHS Pro/", "Broadcast.json"))),
     ("Broadcast Dropout Burst", include_str!(concat!("../../Presets/VHS Glitches/", "Broadcast Dropout Burst.json"))),
@@ -113,6 +107,12 @@ pub const PRESETS: &[(&str, &str)] = &[
     ("Webcam (low quality)", include_str!(concat!("../../Presets/", "Webcam (low quality).json"))),
     ("Webcam Glitchy Dataloss", include_str!(concat!("../../Presets/", "Webcam Glitchy Dataloss.json"))),
     ("Worn Out", include_str!(concat!("../../Presets/VHS Pro/", "Worn Out.json"))),
+    ("2 second dirty VCR loop", include_str!(concat!("../../Presets/", "2 second dirty VCR loop.json"))),
+    ("2 second glitch", include_str!(concat!("../../Presets/", "2 second glitch.json"))),
+    ("2 second glitches", include_str!(concat!("../../Presets/", "2 second glitches.json"))),
+    ("2 second mild glitch", include_str!(concat!("../../Presets/", "2 second mild glitch.json"))),
+    ("5 second blips", include_str!(concat!("../../Presets/", "5 second blips.json"))),
+    ("90s VHS bootleg", include_str!(concat!("../../Presets/", "90s VHS bootleg.json"))),
 ];
 
 pub fn default_index() -> usize {
@@ -197,7 +197,11 @@ mod tests {
     #[test]
     fn preset_names_are_sorted_and_match_embedded_presets() {
         let mut sorted = PRESET_NAMES.to_vec();
-        sorted.sort_by_key(|name| name.to_lowercase());
+        sorted.sort_by(|a, b| {
+            let a_alpha = a.chars().next().is_some_and(|c| c.is_alphabetic());
+            let b_alpha = b.chars().next().is_some_and(|c| c.is_alphabetic());
+            b_alpha.cmp(&a_alpha).then_with(|| a.to_lowercase().cmp(&b.to_lowercase()))
+        });
         assert_eq!(PRESET_NAMES, sorted.as_slice());
         assert_eq!(PRESET_NAMES.len(), PRESETS.len());
         for (expected, actual) in PRESET_NAMES.iter().zip(PRESETS.iter()) {

@@ -430,7 +430,7 @@ fn build_controls() -> Result<ControlSet, String> {
     let sharpen_default = base.ntsc_settings.as_ref()
         .filter(|m| m.get("vhs_settings").and_then(Value::as_bool).unwrap_or(false)
             && m.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false))
-        .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0) * 20.0;
+        .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0) * 100.0;
     push_control(&mut groups, &mut all, &mut id, 5, "Sharpen", Binding::VhsProSharpen,
         ControlKind::Float { min: 0.0, max: 100.0, default: sharpen_default, step: 1.0 });
 
@@ -1254,11 +1254,15 @@ fn apply_controls(
                 look.raw.insert(key.into(), Value::Object(profile));
             }
             Binding::VhsProSharpen => {
-                let amount = value.clamp(0.0, 100.0) / 20.0;
+                let amount = value.clamp(0.0, 100.0) / 100.0;
                 let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 settings.insert("vhs_sharpen".into(), Value::from(amount));
                 settings.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
                 if amount > 0.0 { settings.insert("vhs_settings".into(), Value::Bool(true)); }
+                if let Some(mut profile) = look.raw.get("vhspro").and_then(Value::as_object).cloned() {
+                    profile.insert("sharpen".into(), Value::from(value.clamp(0.0, 100.0)));
+                    look.raw.insert("vhspro".into(), Value::Object(profile));
+                }
             }
             Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius => {
                 let mut wrinkle = look.raw.get("tape_wrinkle").and_then(Value::as_object).cloned().unwrap_or_default();

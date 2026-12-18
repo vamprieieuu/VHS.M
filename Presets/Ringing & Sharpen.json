@@ -66,7 +66,7 @@
       "vhs_edge_wave_frequency": 0.05,
       "vhs_edge_wave_speed": 4,
       "vhs_settings": true,
-      "vhs_sharpen": 1.65,
+      "vhs_sharpen": 0.95,
       "vhs_sharpen_enabled": true,
       "vhs_sharpen_frequency": 1.25,
       "vhs_tape_speed": 2,

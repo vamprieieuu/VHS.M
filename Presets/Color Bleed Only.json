@@ -39,7 +39,7 @@
       "luma_noise_detail": 1,
       "luma_noise_frequency": 0.5,
       "luma_noise_intensity": 0,
-      "luma_smear": 0.12,
+      "luma_smear": 0,
       "random_seed": 0,
       "ringing": false,
       "ringing_frequency": 0.45,
