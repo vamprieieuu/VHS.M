@@ -94,7 +94,7 @@ std = replace_once(std, '''            chroma_noise: Some(FbmNoiseSettings {
             chroma_snow: Some(ChromaSnowSettings::default()),
             chroma_phase_noise_intensity: 0.001,''', "chroma snow default")
 std = replace_once(std, '''                            kind: SettingKind::IntRange { range: 0..=24 },
-                            id: setting_id::HEAD_SWITCHING_HEIGHT,''', '''                            kind: SettingKind::IntRange { range: 0..=32768 },
+                            id: setting_id::HEAD_SWITCHING_HEIGHT,''', '''                            kind: SettingKind::IntRange { range: 0..=8192 },
                             id: setting_id::HEAD_SWITCHING_HEIGHT,''', "head-switching height range")
 std = replace_once(std, '''                            id: setting_id::HEAD_SWITCHING_HEIGHT,
                         },
