@@ -813,6 +813,7 @@ impl AdobePluginGlobal for Plugin {
                                 required.push("NtscEnabled");
                             }
                             Binding::Shader(_, _) | Binding::ShaderPercent(_, _) => required.push("ShaderEnabled"),
+                            Binding::NoiseMasterIntensity | Binding::NoiseSnowIntensity => required.push("NtscEnabled"),
                             _ => {}
                         }
                         for parent in required {
