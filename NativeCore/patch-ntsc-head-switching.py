@@ -13,6 +13,18 @@ easy_path = Path("Vendor/ntsc-rs/crates/ntscrs/src/settings/easy.rs")
 ntsc_path = Path("Vendor/ntsc-rs/crates/ntscrs/src/ntsc.rs")
 std = std_path.read_text(encoding="utf-8")
 
+std = replace_once(std, '''impl SettingsEnum for UseField {}''', '''impl SettingsEnum for UseField {}
+
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, TryFromPrimitive, IntoPrimitive)]
+pub enum HeadSwitchingDirection {
+    BottomToTop = 0,
+    TopToBottom,
+    LeftToRight,
+    RightToLeft,
+}
+impl SettingsEnum for HeadSwitchingDirection {}''', "head-switching direction enum")
+
 std = replace_once(std, '''pub struct HeadSwitchingSettings {
     pub height: i32,
     pub offset: i32,
@@ -24,14 +36,14 @@ std = replace_once(std, '''pub struct HeadSwitchingSettings {
     pub offset: i32,
     pub horiz_shift: f32,
     pub position_y: f32,
-    pub direction: u32,
+    pub direction: HeadSwitchingDirection,
     #[settings_block]
     pub mid_line: Option<HeadSwitchingMidLineSettings>,
 }''', "head-switching amount field")
 std = replace_once(std, '''            horiz_shift: 72.0,
             mid_line: Some(HeadSwitchingMidLineSettings::default()),''', '''            horiz_shift: 72.0,
             position_y: 1.0,
-            direction: 0,
+            direction: HeadSwitchingDirection::BottomToTop,
             mid_line: Some(HeadSwitchingMidLineSettings::default()),''', "head-switching amount default")
 std = replace_once(std, '''    pub const HEAD_SWITCHING_HORIZONTAL_SHIFT: NtscSettingID = setting_id!(14, "head_switching_horizontal_shift", head_switching.settings.horiz_shift);''', '''    pub const HEAD_SWITCHING_HORIZONTAL_SHIFT: NtscSettingID = setting_id!(14, "head_switching_horizontal_shift", head_switching.settings.horiz_shift);
     pub const HEAD_SWITCHING_POSITION_Y: NtscSettingID = setting_id!(65, "head_switching_position_y", head_switching.settings.position_y);
@@ -206,7 +218,7 @@ std = replace_once(std, '''            SettingDescriptor {
 std = replace_once(std, '''                horiz_shift: 6.0,
                 mid_line: SettingsBlock {''', '''                horiz_shift: 6.0,
                 position_y: 1.0,
-                direction: 0,
+                direction: HeadSwitchingDirection::BottomToTop,
                 mid_line: SettingsBlock {''', "legacy head-switching initializer")
 std_path.write_text(std, encoding="utf-8", newline="\n")
 
@@ -218,7 +230,7 @@ easy = replace_once(easy,
 easy = replace_once(easy, '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     mid_line: SettingsBlock {''', '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     position_y: 1.0,
-                    direction: 0,
+                    direction: HeadSwitchingDirection::BottomToTop,
                     mid_line: SettingsBlock {''', "easy head-switching initializer")
 easy = replace_once(easy,
 '''            luma_noise: easy_settings.luma_noise.clone(),
@@ -323,14 +335,15 @@ ntsc = replace_once(ntsc, '''fn head_switching(
     shift: f32,
     position_y: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
-    direction: u32,
+    direction: HeadSwitchingDirection,
 ) {
     // Rotate/flip only the signal entering this original Head Switching pass.
     // All other Tape, Glitch and CRT processing keeps the normal frame orientation.
-    if direction != 0 && yiq.field == YiqField::Both {
+    if direction != HeadSwitchingDirection::BottomToTop && yiq.field == YiqField::Both {
         let width = yiq.dimensions.0;
         let height = yiq.num_rows();
-        let (rot_width, rot_height) = if direction >= 2 { (height, width) } else { (width, height) };
+        let horizontal = matches!(direction, HeadSwitchingDirection::LeftToRight | HeadSwitchingDirection::RightToLeft);
+        let (rot_width, rot_height) = if horizontal { (height, width) } else { (width, height) };
         let count = width * height;
         let mut rotated_y = vec![0.0f32; count];
         let mut rotated_i = vec![0.0f32; count];
@@ -339,10 +352,10 @@ ntsc = replace_once(ntsc, '''fn head_switching(
         for y in 0..height {
             for x in 0..width {
                 let (rx, ry) = match direction {
-                    1 => (x, height - 1 - y),
-                    2 => (height - 1 - y, x),
-                    3 => (y, width - 1 - x),
-                    _ => (x, y),
+                    HeadSwitchingDirection::TopToBottom => (x, height - 1 - y),
+                    HeadSwitchingDirection::LeftToRight => (height - 1 - y, x),
+                    HeadSwitchingDirection::RightToLeft => (y, width - 1 - x),
+                    HeadSwitchingDirection::BottomToTop => (x, y),
                 };
                 let src = y * width + x;
                 let dst = ry * rot_width + rx;
@@ -363,22 +376,22 @@ ntsc = replace_once(ntsc, '''fn head_switching(
             level: info.level,
             seed: info.seed,
             frame_num: info.frame_num,
-            horizontal_scale: if direction >= 2 { info.vertical_scale } else { info.horizontal_scale },
-            vertical_scale: if direction >= 2 { info.horizontal_scale } else { info.vertical_scale },
+            horizontal_scale: if horizontal { info.vertical_scale } else { info.horizontal_scale },
+            vertical_scale: if horizontal { info.horizontal_scale } else { info.vertical_scale },
         };
         head_switching(
             &mut rotated_view, &rotated_info, num_rows, offset, shift,
-            if direction == 1 { 1.0 - position_y } else { position_y },
-            mid_line, 0,
+            if direction == HeadSwitchingDirection::TopToBottom { 1.0 - position_y } else { position_y },
+            mid_line, HeadSwitchingDirection::BottomToTop,
         );
         drop(rotated_view);
         for y in 0..height {
             for x in 0..width {
                 let (rx, ry) = match direction {
-                    1 => (x, height - 1 - y),
-                    2 => (height - 1 - y, x),
-                    3 => (y, width - 1 - x),
-                    _ => (x, y),
+                    HeadSwitchingDirection::TopToBottom => (x, height - 1 - y),
+                    HeadSwitchingDirection::LeftToRight => (height - 1 - y, x),
+                    HeadSwitchingDirection::RightToLeft => (y, width - 1 - x),
+                    HeadSwitchingDirection::BottomToTop => (x, y),
                 };
                 yiq.y[y * width + x] = rotated_y[ry * rot_width + rx];
             }
