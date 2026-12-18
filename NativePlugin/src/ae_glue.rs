@@ -40,6 +40,7 @@ enum Binding {
     Digital(String),
     NtscEnabled,
     Ntsc(String),
+    NtscPercent(String),
     GlitchEnabled,
     Glitch(String),
     ShaderEnabled,
@@ -271,7 +272,7 @@ fn build_controls() -> Result<ControlSet, String> {
         let default = value.as_f64().or_else(|| value.as_bool().map(|b| if b { 1.0 } else { 0.0 })).unwrap_or(0.0);
         let kind = match &setting.kind {
             NtscKind::Boolean => ControlKind::Toggle { default },
-            NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 1.0, default, step: 0.01 },
+            NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 100.0, default: default * 100.0, step: 1.0 },
             NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
             NtscKind::Float { min, max, .. } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 0.01 },
             NtscKind::Enumeration { options } => ControlKind::Popup {
@@ -283,10 +284,15 @@ fn build_controls() -> Result<ControlSet, String> {
         };
         let noise_setting = setting.name.contains("noise") || setting.name.contains("snow") || setting.name == "hum";
         let target_group = if noise_setting { 3 } else { 2 };
-        push_control(&mut groups, &mut all, &mut id, target_group, setting.label, Binding::Ntsc(setting.name), kind);
+        let binding = if matches!(setting.kind, NtscKind::Percentage { .. }) {
+            Binding::NtscPercent(setting.name)
+        } else {
+            Binding::Ntsc(setting.name)
+        };
+        push_control(&mut groups, &mut all, &mut id, target_group, setting.label, binding, kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 4, "Enable VCR", Binding::Glitch("vcr".into()),
+    push_control(&mut groups, &mut all, &mut id, 5, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
         let kind = glitch_control_kind(p.kind, p.default);
@@ -305,16 +311,18 @@ fn build_controls() -> Result<ControlSet, String> {
 
     push_control(&mut groups, &mut all, &mut id, 7, "Enable CRT display", Binding::ShaderEnabled,
         ControlKind::Toggle { default: base.shader_enabled.unwrap_or(true) as u8 as f64 });
-    let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| s.1.to_string()).collect::<Vec<_>>();
+    let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| s.1.trim_start_matches("CRT ").to_string()).collect::<Vec<_>>();
     let shader_values = (0..shader_names.len()).map(|i| i as f64).collect::<Vec<_>>();
     let shader_default = ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == base.shader_preset.as_deref()).unwrap_or(0) as f64;
     push_control(&mut groups, &mut all, &mut id, 7, "CRT shader", Binding::ShaderPreset,
         ControlKind::Popup { options: shader_names, values: shader_values, default: shader_default });
 
-    for (shader_id, shader_label, relative) in ntscrt_engine::CRT_SHADERS {
+    for (shader_index, (shader_id, shader_label, relative)) in ntscrt_engine::CRT_SHADERS.iter().enumerate() {
+        groups.push(ControlGroup { name: shader_label.trim_start_matches("CRT ").to_string(), controls: Vec::new() });
+        let shader_group = 8 + shader_index;
         let preset_path = shaders.join(relative);
         for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
-            let default = if base.shader_preset.as_deref().unwrap_or("glow_gauss") == shader_id {
+            let default = if base.shader_preset.as_deref().unwrap_or("glow_gauss") == *shader_id {
                 base.shader_params.get(&p.name).copied()
                     .or_else(|| ntscrt_engine::app_shader_defaults(shader_id).iter().find(|(name, _)| name == &p.name).map(|(_, v)| *v))
                     .unwrap_or(p.initial) as f64
@@ -323,8 +331,8 @@ fn build_controls() -> Result<ControlSet, String> {
                 min: p.minimum as f64, max: p.maximum as f64,
                 default, step: if p.step > 0.0 { p.step as f64 } else { 0.01 },
             };
-            let label = format!("{} · {}", shader_label.trim_start_matches("CRT "), p.name.replace('_', " "));
-            push_control(&mut groups, &mut all, &mut id, 7, label, Binding::Shader(shader_id.into(), p.name), kind);
+            let label = p.name.replace('_', " ");
+            push_control(&mut groups, &mut all, &mut id, shader_group, label, Binding::Shader((*shader_id).into(), p.name), kind);
         }
     }
 
@@ -436,6 +444,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 })))
             .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 }))))
             .unwrap_or_else(|| control_default(c)),
+        Binding::NtscPercent(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_f64)
+            .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_f64))
+            .map(|v| v * 100.0).unwrap_or_else(|| control_default(c)),
         Binding::GlitchEnabled => look.glitch_enabled as u8 as f64,
         Binding::Glitch(key) => {
             let value = look.glitch_values.get(key);
@@ -616,6 +627,10 @@ fn apply_controls(
             Binding::Ntsc(key) => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 map.insert(key.clone(), Value::from(value));
+            }
+            Binding::NtscPercent(key) => {
+                let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+                map.insert(key.clone(), Value::from(value / 100.0));
             }
             Binding::GlitchEnabled => look.glitch_enabled = value >= 0.5,
             Binding::Glitch(key) => {
