@@ -652,16 +652,29 @@ fn row_start(layer: &ae::Layer, y: usize) -> usize {
     if layer.row_bytes() < 0 { (layer.height() - 1 - y) * stride } else { y * stride }
 }
 
+// AE buffers are not guaranteed to be tightly packed to width * 4. Some
+// hosts also expose a final row whose padding differs from the nominal stride.
+// Treat every row/pixel access as a checked slice: malformed or short host
+// buffers must never panic across the Adobe plug-in boundary.
 fn to_rgba8(input: &ae::Layer, out_w: usize, out_h: usize) -> Vec<u8> {
-    let mut rgba = vec![0u8; out_w * out_h * 4];
-    for px in rgba.chunks_mut(4) { px[3] = 255; }
+    let pixel_count = out_w.checked_mul(out_h).unwrap_or(0);
+    let byte_count = pixel_count.checked_mul(4).unwrap_or(0);
+    let mut rgba = vec![0u8; byte_count];
+    for px in rgba.chunks_exact_mut(4) { px[3] = 255; }
+
     let origin = input.origin();
     let (ox, oy) = (origin.h.max(0) as usize, origin.v.max(0) as usize);
     let src = input.buffer();
-    for y in 0..input.height().min(out_h.saturating_sub(oy)) {
+    let copy_w = input.width().min(out_w.saturating_sub(ox));
+    let copy_h = input.height().min(out_h.saturating_sub(oy));
+    for y in 0..copy_h {
         let row = row_start(input, y);
-        for x in 0..input.width().min(out_w.saturating_sub(ox)) {
-            let p = row + x * 4;
+        if row >= src.len() { continue; }
+        for x in 0..copy_w {
+            let p = match row.checked_add(x.saturating_mul(4)) {
+                Some(p) if p.checked_add(4).is_some_and(|end| end <= src.len()) => p,
+                _ => break,
+            };
             let o = ((y + oy) * out_w + x + ox) * 4;
             rgba[o] = src[p + 1];
             rgba[o + 1] = src[p + 2];
@@ -678,8 +691,14 @@ fn from_rgba8(rgba: &[u8], output: &mut ae::Layer) {
     let dst = output.buffer_mut();
     for y in 0..h {
         for x in 0..w {
-            let p = starts[y] + x * 4;
-            let o = (y * w + x) * 4;
+            let p = match starts[y].checked_add(x.saturating_mul(4)) {
+                Some(p) if p.checked_add(4).is_some_and(|end| end <= dst.len()) => p,
+                _ => break,
+            };
+            let o = match (y.checked_mul(w).and_then(|v| v.checked_add(x))).and_then(|v| v.checked_mul(4)) {
+                Some(o) if o.checked_add(4).is_some_and(|end| end <= rgba.len()) => o,
+                _ => break,
+            };
             dst[p] = rgba[o + 3];
             dst[p + 1] = rgba[o];
             dst[p + 2] = rgba[o + 1];
