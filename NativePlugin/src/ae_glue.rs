@@ -893,6 +893,9 @@ impl AdobePluginGlobal for Plugin {
                                 required.push("NtscEnabled");
                             }
                             Binding::Shader(_, _) | Binding::ShaderPercent(_, _) => required.push("ShaderEnabled"),
+                            Binding::Glitch(key) if key == "head_switch" && read_control(params, control)? > 0.0 => {
+                                required.push("head_switching");
+                            }
                             Binding::NoiseEnabled | Binding::NoiseBlendIn(_) => required.push("NtscEnabled"),
                             Binding::NoiseMasterIntensity => {
                                 required.push("NoiseEnabled");
@@ -1094,6 +1097,10 @@ fn apply_controls(
                     _ => value,
                 };
                 look.glitch_values.values.insert(key.clone(), stored);
+                if key == "head_switch" && stored > 0.0 {
+                    let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+                    settings.insert("head_switching".into(), Value::Bool(true));
+                }
                 for keyframe in &mut look.keys { keyframe.glitch.insert(key.clone(), Value::from(stored)); }
             }
             Binding::ShaderEnabled => look.shader_enabled = Some(value >= 0.5),
