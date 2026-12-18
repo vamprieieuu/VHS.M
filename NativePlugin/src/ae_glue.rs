@@ -362,10 +362,10 @@ fn build_controls() -> Result<ControlSet, String> {
         };
         let label = ntsc_setting_label(&setting.name, &setting.label);
         let blend_key = match setting.name.as_str() {
-            "composite_noise" => Some("composite_noise"),
-            "luma_noise" => Some("black_white_noise"),
-            "chroma_noise" => Some("color_noise"),
-            "chroma_snow" => Some("chroma_static"),
+            "composite_noise" => Some(("composite_noise", "Composite Noise")),
+            "luma_noise" => Some(("black_white_noise", "Black & White Noise")),
+            "chroma_noise" => Some(("color_noise", "Color Noise")),
+            "chroma_snow" => Some(("chroma_static", "Chroma Color Static")),
             _ => None,
         };
         let binding = match &setting.kind {
@@ -375,9 +375,9 @@ fn build_controls() -> Result<ControlSet, String> {
             _ => Binding::Ntsc(setting.name.clone()),
         };
         push_control(&mut groups, &mut all, &mut id, target_group, label, binding, kind);
-        if let Some(key) = blend_key {
+        if let Some((key, label)) = blend_key {
             push_control(&mut groups, &mut all, &mut id, 0,
-                format!("{} — Blend In", ntsc_setting_label(key, key)),
+                format!("{label} — Blend In"),
                 Binding::NoiseBlendIn(key.into()), ControlKind::Toggle { default: 1.0 });
         }
     }
