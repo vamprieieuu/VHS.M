@@ -10,7 +10,7 @@ use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
 use ntscrt_engine::glitch::{GlitchSettings, Group as GlitchGroup, Kind as GlitchKind, PARAMS as GLITCH_PARAMS};
 use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalGroup, DigitalFormat};
 use ntscrt_engine::{NtscKind, NtscSetting, HIDDEN_FROM_PANEL};
-use ntscrt_engine::serde_json::{self, Value, Map};
+use ntscrt_engine::serde_json::Value;
 
 use crate::presets::{default_index, PRESETS, PRESET_NAMES};
 
@@ -236,15 +236,14 @@ fn build_controls() -> anyhow::Result<ControlSet> {
         ControlKind::Popup { options: format_options, values: format_values, default: format_default });
     for p in DigitalParam::all() {
         let default = digital_values.get(p.id).copied().unwrap_or(p.default_value);
-        let (kind, values) = match p.kind {
-            DigitalParamKind::Slider { min, max, .. } => (ControlKind::Float { min, max, default, step: p.step.unwrap_or(0.01) }, None),
-            DigitalParamKind::Choice(options) => (ControlKind::Popup {
+        let kind = match p.kind {
+            DigitalParamKind::Slider { min, max, .. } => ControlKind::Float { min, max, default, step: p.step.unwrap_or(0.01) },
+            DigitalParamKind::Choice(options) => ControlKind::Popup {
                 options: options.iter().map(|s| s.to_string()).collect(),
                 values: (0..options.len()).map(|i| i as f64).collect(),
                 default,
-            }, None),
+            },
         };
-        let _ = values;
         push_control(&mut groups, &mut all, &mut id, 1, p.label, Binding::Digital(p.id.to_string()), kind);
     }
 
@@ -438,9 +437,6 @@ fn apply_controls(
     set: &ControlSet,
     params: &ae::Parameters<ParamID>,
 ) -> Result<(), ae::Error> {
-    let preset = (params.get(ParamID(1))?.as_popup()?.value() - 1)
-        .clamp(0, PRESETS.len() as i32 - 1) as usize;
-    let _ = preset;
     for c in &set.controls {
         let value = read_control(params, c)?;
         let default = match &c.kind {
