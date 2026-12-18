@@ -961,7 +961,7 @@ impl AdobePluginGlobal for Plugin {
         let glitch_refs = glitch_options.iter().map(String::as_str).collect::<Vec<_>>();
         let tape_default = tape_indices.iter().position(|index| *index == set.preset_default)
             .map(|index| index as i32 + 2).unwrap_or(1);
-        params.add_group(ParamID(59_980), ParamID(59_981), "Presets", true, |p| {
+        params.add_group(ParamID(59_980), ParamID(59_981), "Presets", false, |p| {
             p.add_with_flags(ParamID(1), "VHS Tape", ae::PopupDef::setup(|d| {
                 d.set_options(&tape_refs);
                 d.set_default(tape_default);
@@ -977,7 +977,7 @@ impl AdobePluginGlobal for Plugin {
         for (i, group) in set.groups.iter().enumerate() {
             let start = ParamID(60_000 + (i as u16) * 2);
             let end = ParamID(60_001 + (i as u16) * 2);
-            params.add_group(start, end, &group.name, false, |p| {
+            params.add_group(start, end, &group.name, true, |p| {
                 for c in &group.controls { add_control(p, c)?; }
                 Ok(())
             })?;
