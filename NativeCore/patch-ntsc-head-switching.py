@@ -446,7 +446,8 @@ fn chroma_color_static(yiq: &mut YiqView, info: &CommonInfo, intensity: f32) {
         return;
     }
     if intensity >= 0.999 {
-        full_frame_static(yiq.y, yiq.dimensions.0, info, noise_seeds::VIDEO_LUMA, true);
+        // Chroma static covers every pixel's color channels without replacing
+        // the luma plane; the source image's luminance remains intact.
         full_frame_static(yiq.i, yiq.dimensions.0, info, noise_seeds::CHROMA_STATIC_I, false);
         full_frame_static(yiq.q, yiq.dimensions.0, info, noise_seeds::CHROMA_STATIC_Q, false);
         return;
@@ -535,9 +536,6 @@ ntsc = replace_once(ntsc, '''fn plane_noise(
 
 ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
             plane_noise(''', '''        if let Some(chroma_noise_settings) = &self.chroma_noise {
-            if chroma_noise_settings.intensity >= 0.999 {
-                full_frame_static(yiq.y, yiq.dimensions.0, &info, noise_seeds::VIDEO_LUMA, true);
-            }
             plane_noise(''', "Color Noise full-frame maximum")
 
 ntsc_path.write_text(ntsc, encoding="utf-8", newline="\n")
