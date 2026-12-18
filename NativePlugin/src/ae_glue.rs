@@ -1004,8 +1004,14 @@ fn apply_controls(
 
     let master_control = set.controls.iter().find(|control|
         matches!(&control.binding, Binding::NoiseMasterIntensity));
-    let master = master_control.map(|control| read_control(params, control))
-        .transpose()?.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
+    let master_value = master_control.map(|control| read_control(params, control))
+        .transpose()?.unwrap_or(0.0).clamp(0.0, 100.0);
+    let master = master_value / 100.0;
+    if let Some(control) = master_control {
+        if (master_value - preset_control_value(&preset_baseline, control)).abs() > 1e-7 {
+            look.ntsc_enabled = Some(true);
+        }
+    }
     let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
     for key in ["composite_noise_intensity", "luma_noise_intensity",
         "chroma_noise_intensity", "chroma_snow_intensity"] {
