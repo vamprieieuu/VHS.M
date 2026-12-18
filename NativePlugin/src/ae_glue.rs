@@ -237,7 +237,12 @@ fn build_controls() -> Result<ControlSet, String> {
     let mut all = Vec::new();
     let mut id = 3u16;
 
-    let noise_values = base.ntsc_settings.clone().unwrap_or_else(ntscrt_engine::ntsc_default_values);
+    let mut noise_values = ntscrt_engine::ntsc_default_values();
+    if let Some(saved) = &base.ntsc_settings {
+        for (key, value) in saved {
+            noise_values.insert(key.clone(), value.clone());
+        }
+    }
     let noise_master_default = [
         "composite_noise_intensity", "luma_noise_intensity", "chroma_noise_intensity",
         "chroma_snow_intensity",
