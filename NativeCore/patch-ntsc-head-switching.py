@@ -191,14 +191,14 @@ std = replace_once(std, '''                horiz_shift: 6.0,
                 mid_line: SettingsBlock {''', '''                horiz_shift: 6.0,
                 amount: 0.65,
                 mid_line: SettingsBlock {''', "legacy head-switching initializer")
-std_path.write_text(std, encoding="utf-8", newline="\\n")
+std_path.write_text(std, encoding="utf-8", newline="\n")
 
 easy = easy_path.read_text(encoding="utf-8")
 easy = replace_once(easy, '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     mid_line: SettingsBlock {''', '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     amount: 0.65,
                     mid_line: SettingsBlock {''', "easy head-switching initializer")
-easy_path.write_text(easy, encoding="utf-8", newline="\\n")
+easy_path.write_text(easy, encoding="utf-8", newline="\n")
 
 ntsc = ntsc_path.read_text(encoding="utf-8")
 ntsc = replace_once(ntsc, '''    pub const VIDEO_CHROMA_I: u64 = 1;
@@ -334,5 +334,5 @@ ntsc = replace_once(ntsc, '''        if let Some(chroma_noise_settings) = &self.
 
         if self.chroma_phase_error > 0.0 {''', "render color static")
 
-ntsc_path.write_text(ntsc, encoding="utf-8", newline="\\n")
+ntsc_path.write_text(ntsc, encoding="utf-8", newline="\n")
 print("Patched Head Switching, Tracking Error, global snow and separate Chroma color static.")
