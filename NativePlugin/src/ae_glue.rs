@@ -1452,6 +1452,11 @@ fn apply_post_noise_overlay(
             if active {
                 with_noise.insert(setting_key.into(), Value::Bool(true));
                 without_noise.insert(setting_key.into(), Value::Bool(false));
+                let intensity_key = format!("{setting_key}_intensity");
+                let intensity = source.and_then(|m| m.get(&intensity_key)).and_then(Value::as_f64)
+                    .or_else(|| defaults.get(&intensity_key).and_then(Value::as_f64)).unwrap_or(0.0);
+                with_noise.insert(intensity_key.clone(), Value::from(intensity));
+                without_noise.insert(intensity_key, Value::from(0.0));
                 has_post_noise = true;
             }
         }
@@ -1539,16 +1544,21 @@ fn render(
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
     // The master Noise switch gates Composite, B&W, Color and Chroma Static
     // inside the main VHS render. Snow remains its own independent section.
-    if look.noise_enabled == Some(false) {
+    if look.noise_enabled == Some(false) || !blend_in {
         if let Some(NtscSettings::Json(json)) = settings.ntsc.as_mut() {
             let mut values: Map<String, Value> = ntscrt_engine::serde_json::from_str(json)
                 .map_err(|e| { eprintln!("VHS.M Noise gate: {e}"); ae::Error::Generic })?;
-            for key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"] {
-                values.insert(key.into(), Value::Bool(false));
+            if look.noise_enabled == Some(false) || !blend_in {
+                for key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"] {
+                    values.insert(key.into(), Value::Bool(false));
+                }
+                for key in ["composite_noise_intensity", "luma_noise_intensity",
+                    "chroma_noise_intensity", "chroma_snow_intensity"] {
+                    values.insert(key.into(), Value::from(0.0));
+                }
             }
-            for key in ["composite_noise_intensity", "luma_noise_intensity",
-                "chroma_noise_intensity", "chroma_snow_intensity"] {
-                values.insert(key.into(), Value::from(0.0));
+            if !blend_in {
+                values.insert("snow_intensity".into(), Value::from(0.0));
             }
             *json = Value::Object(values).to_string();
         }
