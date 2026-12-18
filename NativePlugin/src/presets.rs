@@ -2,115 +2,121 @@
 //! Screen Loop presets are intentionally excluded: they are camera-feedback
 //! compositions, not a single-frame source effect.
 pub const PRESET_NAMES: &[&str] = &[
-    "VHS Pro Default",
-    "Fresh Tape",
-    "Rental Copy",
-    "Worn Out",
-    "Bad Tracking",
-    "Home Camcorder",
-    "Color Bleed",
-    "Broadcast",
-    "Dubbed Copy",
-    "Music Video",
-    "Dirty Vertical RF",
-    "Head Drum Mislock",
-    "Color Carrier Collapse",
-    "Tape Edge Damage",
-    "Broadcast Dropout Burst",
     "2 second dirty VCR loop",
     "2 second glitch",
     "2 second glitches",
     "2 second mild glitch",
     "5 second blips",
     "90s VHS bootleg",
+    "Bad Tracking",
+    "Broadcast",
+    "Broadcast Dropout Burst",
     "CD-ROM (low quality)",
-    "CRT RF edge crawl",
-    "CRT aperture mask",
     "Cheap camcorder",
     "Chunky webcam",
     "Clean VHS",
+    "Color Bleed",
+    "Color Bleed Only",
+    "Color Carrier Collapse",
+    "CRT aperture mask",
+    "CRT RF edge crawl",
     "Damaged VHS - strong",
-    "Dirty VCR + CRT (vertical)",
     "Dirty VCR",
+    "Dirty VCR + CRT (vertical)",
+    "Dirty Vertical RF",
+    "Dubbed Copy",
+    "Fresh Tape",
     "Gentle waves loop",
     "Glitch 1",
     "Glitch 2",
     "Glitch loop 1",
     "Glitch pop",
+    "glitchy streaming video",
+    "glitchy streaming video with noise",
     "Glitchy title screen",
+    "Head Drum Mislock",
+    "Home Camcorder",
+    "Light Tracking",
     "Low Res",
     "Medium VHS",
     "MiniDV tape",
+    "Music Video",
     "Noisy TV broadcast on VHS",
     "Obliterated",
+    "Rental Copy",
+    "Ringing & Sharpen",
+    "snappy jerks w CRT 2 seconds",
     "Static loop 1",
+    "Tape Edge Damage",
     "Two blips loop",
     "V Hold glitch",
+    "VHS Pro Default",
     "VHS with color loss",
     "Wavy loop",
     "Webcam (low quality)",
     "Webcam Glitchy Dataloss",
-    "glitchy streaming video with noise",
-    "glitchy streaming video",
-    "snappy jerks w CRT 2 seconds"
+    "Worn Out",
 ];
 
 pub const PRESETS: &[(&str, &str)] = &[
-    ("VHS Pro Default", include_str!(concat!("../../Presets/VHS Pro/", "VHS Pro Default.json"))),
-    ("Fresh Tape", include_str!(concat!("../../Presets/VHS Pro/", "Fresh Tape.json"))),
-    ("Rental Copy", include_str!(concat!("../../Presets/VHS Pro/", "Rental Copy.json"))),
-    ("Worn Out", include_str!(concat!("../../Presets/VHS Pro/", "Worn Out.json"))),
-    ("Bad Tracking", include_str!(concat!("../../Presets/VHS Pro/", "Bad Tracking.json"))),
-    ("Home Camcorder", include_str!(concat!("../../Presets/VHS Pro/", "Home Camcorder.json"))),
-    ("Color Bleed", include_str!(concat!("../../Presets/VHS Pro/", "Color Bleed.json"))),
-    ("Broadcast", include_str!(concat!("../../Presets/VHS Pro/", "Broadcast.json"))),
-    ("Dubbed Copy", include_str!(concat!("../../Presets/VHS Pro/", "Dubbed Copy.json"))),
-    ("Music Video", include_str!(concat!("../../Presets/VHS Pro/", "Music Video.json"))),
-    ("Dirty Vertical RF", include_str!(concat!("../../Presets/VHS Glitches/", "Dirty Vertical RF.json"))),
-    ("Head Drum Mislock", include_str!(concat!("../../Presets/VHS Glitches/", "Head Drum Mislock.json"))),
-    ("Color Carrier Collapse", include_str!(concat!("../../Presets/VHS Glitches/", "Color Carrier Collapse.json"))),
-    ("Tape Edge Damage", include_str!(concat!("../../Presets/VHS Glitches/", "Tape Edge Damage.json"))),
-    ("Broadcast Dropout Burst", include_str!(concat!("../../Presets/VHS Glitches/", "Broadcast Dropout Burst.json"))),
     ("2 second dirty VCR loop", include_str!(concat!("../../Presets/", "2 second dirty VCR loop.json"))),
     ("2 second glitch", include_str!(concat!("../../Presets/", "2 second glitch.json"))),
     ("2 second glitches", include_str!(concat!("../../Presets/", "2 second glitches.json"))),
     ("2 second mild glitch", include_str!(concat!("../../Presets/", "2 second mild glitch.json"))),
     ("5 second blips", include_str!(concat!("../../Presets/", "5 second blips.json"))),
     ("90s VHS bootleg", include_str!(concat!("../../Presets/", "90s VHS bootleg.json"))),
+    ("Bad Tracking", include_str!(concat!("../../Presets/VHS Pro/", "Bad Tracking.json"))),
+    ("Broadcast", include_str!(concat!("../../Presets/VHS Pro/", "Broadcast.json"))),
+    ("Broadcast Dropout Burst", include_str!(concat!("../../Presets/VHS Glitches/", "Broadcast Dropout Burst.json"))),
     ("CD-ROM (low quality)", include_str!(concat!("../../Presets/", "CD-ROM (low quality).json"))),
-    ("CRT RF edge crawl", include_str!(concat!("../../Presets/", "CRT RF edge crawl.json"))),
-    ("CRT aperture mask", include_str!(concat!("../../Presets/", "CRT aperture mask.json"))),
     ("Cheap camcorder", include_str!(concat!("../../Presets/", "Cheap camcorder.json"))),
     ("Chunky webcam", include_str!(concat!("../../Presets/", "Chunky webcam.json"))),
     ("Clean VHS", include_str!(concat!("../../Presets/", "Clean VHS.json"))),
+    ("Color Bleed", include_str!(concat!("../../Presets/VHS Pro/", "Color Bleed.json"))),
+    ("Color Bleed Only", include_str!(concat!("../../Presets/", "Color Bleed Only.json"))),
+    ("Color Carrier Collapse", include_str!(concat!("../../Presets/VHS Glitches/", "Color Carrier Collapse.json"))),
+    ("CRT aperture mask", include_str!(concat!("../../Presets/", "CRT aperture mask.json"))),
+    ("CRT RF edge crawl", include_str!(concat!("../../Presets/", "CRT RF edge crawl.json"))),
     ("Damaged VHS - strong", include_str!(concat!("../../Presets/", "Damaged VHS - strong.json"))),
-    ("Dirty VCR + CRT (vertical)", include_str!(concat!("../../Presets/", "Dirty VCR + CRT (vertical).json"))),
     ("Dirty VCR", include_str!(concat!("../../Presets/", "Dirty VCR.json"))),
+    ("Dirty VCR + CRT (vertical)", include_str!(concat!("../../Presets/", "Dirty VCR + CRT (vertical).json"))),
+    ("Dirty Vertical RF", include_str!(concat!("../../Presets/VHS Glitches/", "Dirty Vertical RF.json"))),
+    ("Dubbed Copy", include_str!(concat!("../../Presets/VHS Pro/", "Dubbed Copy.json"))),
+    ("Fresh Tape", include_str!(concat!("../../Presets/VHS Pro/", "Fresh Tape.json"))),
     ("Gentle waves loop", include_str!(concat!("../../Presets/", "Gentle waves loop.json"))),
     ("Glitch 1", include_str!(concat!("../../Presets/", "Glitch 1.json"))),
     ("Glitch 2", include_str!(concat!("../../Presets/", "Glitch 2.json"))),
     ("Glitch loop 1", include_str!(concat!("../../Presets/", "Glitch loop 1.json"))),
     ("Glitch pop", include_str!(concat!("../../Presets/", "Glitch pop.json"))),
+    ("glitchy streaming video", include_str!(concat!("../../Presets/", "glitchy streaming video.json"))),
+    ("glitchy streaming video with noise", include_str!(concat!("../../Presets/", "glitchy streaming video with noise.json"))),
     ("Glitchy title screen", include_str!(concat!("../../Presets/", "Glitchy title screen.json"))),
+    ("Head Drum Mislock", include_str!(concat!("../../Presets/VHS Glitches/", "Head Drum Mislock.json"))),
+    ("Home Camcorder", include_str!(concat!("../../Presets/VHS Pro/", "Home Camcorder.json"))),
+    ("Light Tracking", include_str!(concat!("../../Presets/", "Light Tracking.json"))),
     ("Low Res", include_str!(concat!("../../Presets/", "Low Res.json"))),
     ("Medium VHS", include_str!(concat!("../../Presets/", "Medium VHS.json"))),
     ("MiniDV tape", include_str!(concat!("../../Presets/", "MiniDV tape.json"))),
+    ("Music Video", include_str!(concat!("../../Presets/VHS Pro/", "Music Video.json"))),
     ("Noisy TV broadcast on VHS", include_str!(concat!("../../Presets/", "Noisy TV broadcast on VHS.json"))),
     ("Obliterated", include_str!(concat!("../../Presets/", "Obliterated.json"))),
+    ("Rental Copy", include_str!(concat!("../../Presets/VHS Pro/", "Rental Copy.json"))),
+    ("Ringing & Sharpen", include_str!(concat!("../../Presets/", "Ringing & Sharpen.json"))),
+    ("snappy jerks w CRT 2 seconds", include_str!(concat!("../../Presets/", "snappy jerks w CRT 2 seconds.json"))),
     ("Static loop 1", include_str!(concat!("../../Presets/", "Static loop 1.json"))),
+    ("Tape Edge Damage", include_str!(concat!("../../Presets/VHS Glitches/", "Tape Edge Damage.json"))),
     ("Two blips loop", include_str!(concat!("../../Presets/", "Two blips loop.json"))),
     ("V Hold glitch", include_str!(concat!("../../Presets/", "V Hold glitch.json"))),
+    ("VHS Pro Default", include_str!(concat!("../../Presets/VHS Pro/", "VHS Pro Default.json"))),
     ("VHS with color loss", include_str!(concat!("../../Presets/", "VHS with color loss.json"))),
     ("Wavy loop", include_str!(concat!("../../Presets/", "Wavy loop.json"))),
     ("Webcam (low quality)", include_str!(concat!("../../Presets/", "Webcam (low quality).json"))),
     ("Webcam Glitchy Dataloss", include_str!(concat!("../../Presets/", "Webcam Glitchy Dataloss.json"))),
-    ("glitchy streaming video with noise", include_str!(concat!("../../Presets/", "glitchy streaming video with noise.json"))),
-    ("glitchy streaming video", include_str!(concat!("../../Presets/", "glitchy streaming video.json"))),
-    ("snappy jerks w CRT 2 seconds", include_str!(concat!("../../Presets/", "snappy jerks w CRT 2 seconds.json"))),
+    ("Worn Out", include_str!(concat!("../../Presets/VHS Pro/", "Worn Out.json"))),
 ];
 
 pub fn default_index() -> usize {
-    PRESETS.iter().position(|(name, _)| *name == "Fresh Tape").unwrap_or(0)
+    PRESETS.iter().position(|(name, _)| *name == "Clean VHS").unwrap_or(0)
 }
 
 
@@ -181,4 +187,27 @@ pub fn glitch_preset_display_names() -> Vec<String> {
     glitch_preset_indices().into_iter()
         .map(|index| preset_display_name(PRESETS[index].0).to_string())
         .collect()
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preset_names_are_sorted_and_match_embedded_presets() {
+        let mut sorted = PRESET_NAMES.to_vec();
+        sorted.sort_by_key(|name| name.to_lowercase());
+        assert_eq!(PRESET_NAMES, sorted.as_slice());
+        assert_eq!(PRESET_NAMES.len(), PRESETS.len());
+        for (expected, actual) in PRESET_NAMES.iter().zip(PRESETS.iter()) {
+            assert_eq!(*expected, actual.0);
+            serde_json::from_str::<serde_json::Value>(actual.1).expect(actual.0);
+        }
+    }
+
+    #[test]
+    fn clean_vhs_is_the_default() {
+        assert_eq!(PRESETS[default_index()].0, "Clean VHS");
+    }
 }

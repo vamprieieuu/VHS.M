@@ -194,7 +194,7 @@ impl Look {
         let fps = self.timeline_fps.unwrap_or(30).max(1) as f64;
         let duration = self.timeline_duration.unwrap_or(2.0).max(0.1);
         let timeline_active = self.timeline_enabled.unwrap_or(false) && !self.keys.is_empty();
-        let t = if timeline_active { (frame as f64 / fps / duration).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if timeline_active { (frame as f64 / fps / duration).rem_euclid(1.0) } else { 0.0 };
 
         let shader_config = if self.shader_enabled.unwrap_or(true) {
             let shader_id = self.shader_preset.as_deref().unwrap_or("glow_gauss");

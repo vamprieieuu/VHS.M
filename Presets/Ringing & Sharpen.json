@@ -1,0 +1,141 @@
+{
+  "description": "A clean signal-detail preset using original NTSC composite pre-emphasis, ringing and VHS luma-sharpen filters.",
+  "downscale": {
+    "enabled": true,
+    "method": "area",
+    "preset": "VGA (320px)",
+    "width": 320
+  },
+  "ntsc": {
+    "enabled": true,
+    "settings": {
+      "bandwidth_scale": 0.3,
+      "chroma_delay_horizontal": 0,
+      "chroma_delay_vertical": 0,
+      "chroma_demodulation": 1,
+      "chroma_lowpass_in": 2,
+      "chroma_lowpass_out": 2,
+      "chroma_noise": false,
+      "chroma_noise_detail": 2,
+      "chroma_noise_frequency": 0.0777,
+      "chroma_noise_intensity": 0,
+      "chroma_phase_error": 0.016,
+      "chroma_phase_noise_intensity": 0,
+      "composite_noise": false,
+      "composite_noise_detail": 2,
+      "composite_noise_frequency": 0.8576,
+      "composite_noise_intensity": 0,
+      "composite_preemphasis": 1.25,
+      "filter_type": 1,
+      "head_switching": false,
+      "head_switching_height": 8,
+      "head_switching_horizontal_shift": 41.57,
+      "head_switching_mid_line_jitter": 0.181,
+      "head_switching_mid_line_position": 0.95,
+      "head_switching_offset": 3,
+      "head_switching_start_mid_line": true,
+      "input_luma_filter": 2,
+      "luma_noise": false,
+      "luma_noise_detail": 1,
+      "luma_noise_frequency": 0.5,
+      "luma_noise_intensity": 0,
+      "luma_smear": 0.18,
+      "random_seed": 0,
+      "ringing": true,
+      "ringing_frequency": 0.45,
+      "ringing_power": 5.6,
+      "ringing_scale": 6.4,
+      "scale_settings": true,
+      "scale_with_video_size": true,
+      "snow_anisotropy": 0.5,
+      "snow_intensity": 0,
+      "tracking_noise": false,
+      "tracking_noise_height": 63,
+      "tracking_noise_noise_intensity": 0.25,
+      "tracking_noise_snow_anisotropy": 0.25,
+      "tracking_noise_snow_intensity": 0.025,
+      "tracking_noise_wave_intensity": 15,
+      "use_field": 4,
+      "version": 1,
+      "vertical_scale": 0.3,
+      "vhs_chroma_loss": 0.124,
+      "vhs_chroma_vert_blend": true,
+      "vhs_edge_wave": 0.5,
+      "vhs_edge_wave_detail": 2,
+      "vhs_edge_wave_enabled": false,
+      "vhs_edge_wave_frequency": 0.05,
+      "vhs_edge_wave_speed": 4,
+      "vhs_settings": true,
+      "vhs_sharpen": 1.65,
+      "vhs_sharpen_enabled": true,
+      "vhs_sharpen_frequency": 1.25,
+      "vhs_tape_speed": 2,
+      "video_scanline_phase_shift": 2,
+      "video_scanline_phase_shift_offset": 3,
+      "chroma_snow": false,
+      "chroma_snow_intensity": 0
+    }
+  },
+  "shader": {
+    "enabled": false,
+    "params": {
+      "BLOOM_STRENGTH": 0.10000000149011612,
+      "BOOST": 1.100000023841858,
+      "cornersize": 0.009999999776482582,
+      "cornersmooth": 1000,
+      "CURVATURE": 0,
+      "GLOW_ROLLOFF": 2.4000000953674316,
+      "GLOW_WHITEPOINT": 1,
+      "INPUT_GAMMA": 2.4000000953674316,
+      "maskDark": 0.5,
+      "maskLight": 1.5,
+      "noise_amt": 1,
+      "OUTPUT_GAMMA": 2.200000047683716,
+      "shadowMask": 0,
+      "warpX": 0.03099999949336052,
+      "warpY": 0.04100000113248825
+    },
+    "preset": "glow_gauss"
+  },
+  "timeline": {
+    "duration": 2,
+    "enabled": false,
+    "fps": 30,
+    "keys": []
+  },
+  "version": 1,
+  "view": {
+    "animate": true,
+    "compare": false,
+    "integerScale": true
+  },
+  "noise_enabled": false,
+  "noise_blend_in": {
+    "all": false
+  },
+  "glitch": {
+    "enabled": false,
+    "values": {
+      "vcr": 0
+    }
+  },
+  "native_tracking": {
+    "mode": 0,
+    "height": 28,
+    "wave": 35,
+    "snow": 0,
+    "stretch": 100,
+    "direction": 0,
+    "enabled": false
+  },
+  "tracking_blend_in": false,
+  "tape_wrinkle": {
+    "enabled": false,
+    "scroll_speed": 5,
+    "percent_chance": 0,
+    "wrinkle_radius": 20
+  },
+  "vhs_glitch_finish": {
+    "saturation": 100
+  }
+}
