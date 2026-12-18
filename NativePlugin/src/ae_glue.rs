@@ -290,6 +290,8 @@ fn build_controls() -> Result<ControlSet, String> {
     noise_values.insert("luma_noise".into(), Value::Bool(false));
     noise_values.insert("chroma_noise".into(), Value::Bool(false));
     noise_values.insert("chroma_snow".into(), Value::Bool(false));
+    noise_values.insert("snow_intensity".into(), Value::from(0.0));
+    noise_values.insert("chroma_snow_intensity".into(), Value::from(0.0));
     let noise_enabled_default = ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"]
         .iter().any(|key| noise_values.get(*key).and_then(Value::as_bool).unwrap_or(false));
     let snow_default = noise_values.get("snow_intensity")
@@ -366,6 +368,8 @@ fn build_controls() -> Result<ControlSet, String> {
     ntsc_values.insert("luma_noise".into(), Value::Bool(false));
     ntsc_values.insert("chroma_noise".into(), Value::Bool(false));
     ntsc_values.insert("chroma_snow".into(), Value::Bool(false));
+    ntsc_values.insert("snow_intensity".into(), Value::from(0.0));
+    ntsc_values.insert("chroma_snow_intensity".into(), Value::from(0.0));
     let mut flat = Vec::new();
     flatten_ntsc(&ntscrt_engine::ntsc_settings(), &mut flat);
     for setting in flat {
