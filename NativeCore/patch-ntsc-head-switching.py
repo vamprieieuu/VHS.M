@@ -339,7 +339,7 @@ ntsc = replace_once(ntsc, '''fn head_switching(
 ) {
     // Rotate/flip only the signal entering this original Head Switching pass.
     // All other Tape, Glitch and CRT processing keeps the normal frame orientation.
-    if direction != HeadSwitchingDirection::BottomToTop && yiq.field == YiqField::Both {
+    if direction != HeadSwitchingDirection::BottomToTop {
         let width = yiq.dimensions.0;
         let height = yiq.num_rows();
         let horizontal = matches!(direction, HeadSwitchingDirection::LeftToRight | HeadSwitchingDirection::RightToLeft);
