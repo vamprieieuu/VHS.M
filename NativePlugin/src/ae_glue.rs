@@ -620,6 +620,12 @@ fn ntsc_parent_toggles(name: &str) -> &'static [&'static str] {
     }
 }
 
+fn selected_look_key(params: &ae::Parameters<ParamID>) -> Result<usize, ae::Error> {
+    let tape = params.get(ParamID(1))?.as_popup()?.value().max(1) as usize;
+    let glitch = params.get(ParamID(2))?.as_popup()?.value().max(1) as usize;
+    Ok((tape << 16) | glitch)
+}
+
 fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     let tape_choice = params.get(ParamID(1))?.as_popup()?.value();
     let glitch_choice = params.get(ParamID(2))?.as_popup()?.value();
@@ -1254,6 +1260,7 @@ fn render(
     engine_slot: &mut Option<SharedEngine>,
  ) -> Result<(), ae::Error> {
     let set = controls()?;
+    let selected = selected_look_key(params)?;
     let (w, h) = (output.width(), output.height());
     if w == 0 || h == 0 { return Ok(()); }
 
