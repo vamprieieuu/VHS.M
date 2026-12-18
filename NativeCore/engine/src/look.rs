@@ -391,6 +391,30 @@ mod tests {
     }
 
     #[test]
+    fn blend_in_false_moves_only_selected_noise_out_of_the_pre_vcr_signal() {
+        let json = r#"{
+            "ntsc": { "enabled": true, "settings": {
+                "composite_noise": true, "luma_noise": true,
+                "chroma_noise": true, "chroma_snow": true,
+                "snow_intensity": 0.4
+            }},
+            "noise_blend_in": { "composite_noise": false, "snow": false },
+            "shader": { "enabled": false }
+        }"#;
+        let look = Look::parse(json).unwrap();
+        let settings = look.render_settings((320, 240), std::path::Path::new("."), 0).unwrap();
+        let values = match settings.ntsc {
+            Some(crate::NtscSettings::Json(json)) => serde_json::from_str::<Map<String, Value>>(&json).unwrap(),
+            _ => panic!("NTSC settings should remain enabled"),
+        };
+        assert_eq!(values.get("composite_noise"), Some(&Value::Bool(false)));
+        assert_eq!(values.get("luma_noise"), Some(&Value::Bool(true)));
+        assert_eq!(values.get("chroma_noise"), Some(&Value::Bool(true)));
+        assert_eq!(values.get("chroma_snow"), Some(&Value::Bool(true)));
+        assert_eq!(values.get("snow_intensity"), Some(&Value::from(0.0)));
+    }
+
+    #[test]
     fn reads_every_bundled_preset() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../presets");
         let mut n = 0;
