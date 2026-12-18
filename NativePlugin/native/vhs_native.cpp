@@ -63,6 +63,8 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     view.format = vhs_tracking_dsp::PixelFormat::U8_ARGB;
 
     vhs_tracking_dsp::TrackingParams params;
+    params.green_bias_i = 0.0f;
+    params.green_bias_q = 0.0f;
     params.band_top_y = 0.0f;
     params.band_bottom_y = std::clamp(coverage, 0.10f, 0.98f);
     params.band_feather = 0.045f;

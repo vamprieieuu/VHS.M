@@ -1574,13 +1574,6 @@ fn render(
             0.018, 0.93, 0.55, 1.50, -0.012, 0.010, 0.70, 0.60, 1.60, 3.50, 1.50,
             0.50, 0.012, 0.010, 1.50, 0.030, 0.60, 0.00, 0.0, 1.0, 0.10, 1.0,
         ];
-        let keys: [&str; 22] = [
-            "black_lift", "white_ceiling", "knee", "saturation", "bias_i", "bias_q",
-            "luma_soft_px", "edge_amount", "edge_radius_px", "chroma_soft_px",
-            "chroma_shift_px", "chroma_vblur", "luma_noise", "chroma_noise",
-            "grain_len_px", "scanline_depth", "jitter_px", "track_band",
-            "track_amount_px", "dropout_rate", "feedback", "mix",
-        ];
         let native_params: [f32; 22] = std::array::from_fn(|i| defaults[i] as f32);
         unsafe {
             vhs_native_engine(
