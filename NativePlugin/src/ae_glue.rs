@@ -485,7 +485,7 @@ fn set_control_value(
             d.set_value(i);
         }
     }
-    p.set_change_flag(ae::ChangeFlag::CHANGED_VALUE);
+    p.set_change_flag(ae::ChangeFlag::CHANGED_VALUE, true);
     p.update_param_ui()?;
     Ok(())
 }
