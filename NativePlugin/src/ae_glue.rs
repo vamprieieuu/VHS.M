@@ -268,10 +268,10 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 0, "Noise intensity",
         Binding::NoiseMasterIntensity,
         ControlKind::Float { min: 0.0, max: 100_000.0, default: noise_master_default, step: 100.0 });
-    push_control(&mut groups, &mut all, &mut id, 8, "Snow intensity",
+    push_control(&mut groups, &mut all, &mut id, 4, "Snow intensity",
         Binding::NoiseSnowIntensity,
         ControlKind::Float { min: 0.0, max: 100_000.0, default: snow_default, step: 100.0 });
-    push_control(&mut groups, &mut all, &mut id, 8, "Snow — Blend In",
+    push_control(&mut groups, &mut all, &mut id, 4, "Snow — Blend In",
         Binding::NoiseBlendIn("snow".into()), ControlKind::Toggle { default: 1.0 });
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
@@ -789,25 +789,27 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
         settings.entry("snow_intensity").or_insert(Value::from(0.0));
         if !had_ntsc_settings {
             for key in ["composite_noise_intensity", "luma_noise_intensity",
-                "chroma_noise_intensity", "chroma_snow_intensity"] {
+                "chroma_noise_intensity"] {
                 settings.insert(key.into(), Value::from(0.20));
             }
+            settings.insert("chroma_snow_intensity".into(), Value::from(0.0));
         } else {
             for key in ["composite_noise_intensity", "luma_noise_intensity",
-                "chroma_noise_intensity", "chroma_snow_intensity"] {
+                "chroma_noise_intensity"] {
                 settings.entry(key).or_insert(Value::from(0.20));
             }
+            settings.entry("chroma_snow_intensity").or_insert(Value::from(0.0));
         }
-        // One visible Noise Intensity means all four families start from the
-        // same value for every selected preset, not four hidden per-type levels.
+        // The shared Noise Intensity controls monochrome/composite and chroma noise.
+        // Chroma Color Static has its own independent intensity slider.
         let shared = [
             "composite_noise_intensity", "luma_noise_intensity",
-            "chroma_noise_intensity", "chroma_snow_intensity",
+            "chroma_noise_intensity",
         ].iter().filter_map(|key| settings.get(*key).or_else(|| defaults.get(*key))
             .and_then(Value::as_f64)).fold(0.0_f64, f64::max);
-        let shared = (shared.clamp(0.0, 1.0) * 100.0).round() / 100.0;
+        let shared = (shared.clamp(0.0, 1.0) * 100_000.0).round() / 100_000.0;
         for key in ["composite_noise_intensity", "luma_noise_intensity",
-            "chroma_noise_intensity", "chroma_snow_intensity"] {
+            "chroma_noise_intensity"] {
             settings.insert(key.into(), Value::from(shared));
         }
     }
