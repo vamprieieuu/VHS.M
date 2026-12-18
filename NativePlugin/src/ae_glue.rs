@@ -192,7 +192,11 @@ fn push_control(
 fn flatten_ntsc(items: &[NtscSetting], out: &mut Vec<NtscSetting>) {
     for item in items {
         match &item.kind {
-            NtscKind::Group { children } | NtscKind::Section { children } => flatten_ntsc(children, out),
+            NtscKind::Group { children } => {
+                if !HIDDEN_FROM_PANEL.contains(&item.name.as_str()) { out.push(item.clone()); }
+                flatten_ntsc(children, out);
+            }
+            NtscKind::Section { children } => flatten_ntsc(children, out),
             _ if HIDDEN_FROM_PANEL.contains(&item.name.as_str()) => {},
             _ => out.push(item.clone()),
         }
@@ -271,7 +275,7 @@ fn build_controls() -> Result<ControlSet, String> {
         let value = ntsc_values.get(&setting.name).cloned().unwrap_or(Value::from(0));
         let default = value.as_f64().or_else(|| value.as_bool().map(|b| if b { 1.0 } else { 0.0 })).unwrap_or(0.0);
         let kind = match &setting.kind {
-            NtscKind::Boolean => ControlKind::Toggle { default },
+            NtscKind::Boolean | NtscKind::Group { .. } => ControlKind::Toggle { default },
             NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 100.0, default: default * 100.0, step: 1.0 },
             NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
             NtscKind::Float { min, max, .. } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 0.01 },
@@ -280,7 +284,7 @@ fn build_controls() -> Result<ControlSet, String> {
                 values: options.iter().map(|o| o.1 as f64).collect(),
                 default,
             },
-            NtscKind::Group { .. } | NtscKind::Section { .. } => continue,
+            NtscKind::Section { .. } => continue,
         };
         let noise_setting = setting.name.contains("noise") || setting.name.contains("snow") || setting.name == "hum";
         let target_group = if noise_setting { 3 } else { 2 };
