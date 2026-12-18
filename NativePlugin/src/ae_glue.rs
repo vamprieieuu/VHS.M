@@ -705,10 +705,23 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
         enable_original_head_switching(&mut look);
     }
     if look.ntsc_enabled.unwrap_or(true) {
+        let defaults = ntscrt_engine::ntsc_default_values();
         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
         settings.entry("luma_noise".into()).or_insert(Value::Bool(false));
         settings.entry("chroma_snow".into()).or_insert(Value::Bool(true));
         settings.entry("snow_intensity".into()).or_insert(Value::from(0.0));
+        // One visible Noise Intensity means all four families start from the
+        // same value for every selected preset, not four hidden per-type levels.
+        let shared = [
+            "composite_noise_intensity", "luma_noise_intensity",
+            "chroma_noise_intensity", "chroma_snow_intensity",
+        ].iter().filter_map(|key| settings.get(*key).or_else(|| defaults.get(*key))
+            .and_then(Value::as_f64)).fold(0.0_f64, f64::max);
+        let shared = (shared.clamp(0.0, 1.0) * 100.0).round() / 100.0;
+        for key in ["composite_noise_intensity", "luma_noise_intensity",
+            "chroma_noise_intensity", "chroma_snow_intensity"] {
+            settings.insert(key.into(), Value::from(shared));
+        }
     }
     Ok(look)
 }
