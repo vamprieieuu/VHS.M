@@ -432,11 +432,11 @@ fn build_controls() -> Result<ControlSet, String> {
 
     push_control(&mut groups, &mut all, &mut id, 6, "Additional Tracking Noise", Binding::NativeTrackingEnabled,
         ControlKind::Toggle { default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 6, "Height / Coverage", Binding::NativeTrackingHeight,
+    push_control(&mut groups, &mut all, &mut id, 6, "DSP Height / Coverage", Binding::NativeTrackingHeight,
         ControlKind::Float { min: 0.0, max: 100.0, default: 44.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 6, "Wave intensity", Binding::NativeTrackingWave,
+    push_control(&mut groups, &mut all, &mut id, 6, "DSP Wave Intensity", Binding::NativeTrackingWave,
         ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 6, "Snow intensity", Binding::NativeTrackingSnow,
+    push_control(&mut groups, &mut all, &mut id, 6, "DSP Snow Intensity", Binding::NativeTrackingSnow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 0.1 });
 
     push_control(&mut groups, &mut all, &mut id, 11, "Enable VCR playback", Binding::Glitch("vcr".into()),
