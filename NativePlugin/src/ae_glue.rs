@@ -1444,6 +1444,7 @@ fn apply_post_noise_overlay(
     let source = look.ntsc_settings.as_ref();
 
     let mut has_post_noise = false;
+    let mut full_frame_static = false;
 
     let blend_in = blend.and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     if !blend_in && look.noise_enabled != Some(false) {
@@ -1457,6 +1458,7 @@ fn apply_post_noise_overlay(
                     .or_else(|| defaults.get(&intensity_key).and_then(Value::as_f64)).unwrap_or(0.0);
                 with_noise.insert(intensity_key.clone(), Value::from(intensity));
                 without_noise.insert(intensity_key, Value::from(0.0));
+                full_frame_static |= intensity >= 0.999;
                 has_post_noise = true;
             }
         }
@@ -1467,6 +1469,7 @@ fn apply_post_noise_overlay(
         if intensity > 0.0 {
             with_noise.insert("snow_intensity".into(), Value::from(intensity));
             without_noise.insert("snow_intensity".into(), Value::from(0.0));
+            full_frame_static |= intensity >= 99.9;
             has_post_noise = true;
         }
     }
@@ -1480,6 +1483,12 @@ fn apply_post_noise_overlay(
         .map_err(|e| { eprintln!("VHS.M post-noise render: {e:#}"); ae::Error::Generic })?;
     ntscrt_engine::apply_ntsc(&mut without_image, &without_settings, frame)
         .map_err(|e| { eprintln!("VHS.M post-noise baseline: {e:#}"); ae::Error::Generic })?;
+
+    if full_frame_static {
+        // The 100% endpoint intentionally replaces the entire processed image.
+        image.rgba.copy_from_slice(&with_image.rgba);
+        return Ok(());
+    }
 
     // Difference the same deterministic NTSCRT pass with and without the
     // selected noise families. This keeps the original picture intact while
