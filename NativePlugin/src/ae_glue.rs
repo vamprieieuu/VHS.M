@@ -50,6 +50,7 @@ enum Binding {
     TapeWrinkleChance,
     TapeWrinkleRadius,
     VhsProSaturation,
+    VhsProSharpen,
     NoiseSnowIntensity,
     NativeTrackingPreset,
     NativeTrackingHeight,
@@ -426,6 +427,12 @@ fn build_controls() -> Result<ControlSet, String> {
             .and_then(|m| m.get("saturation")).and_then(Value::as_f64)).unwrap_or(100.0);
     push_control(&mut groups, &mut all, &mut id, 5, "Saturation", Binding::VhsProSaturation,
         ControlKind::Float { min: 0.0, max: 200.0, default: saturation_default, step: 1.0 });
+    let sharpen_default = base.raw.get("vhspro").and_then(Value::as_object)
+        .and_then(|m| m.get("sharpen")).and_then(Value::as_f64)
+        .or_else(|| base.raw.get("vhs_glitch_finish").and_then(Value::as_object)
+            .and_then(|m| m.get("sharpen")).and_then(Value::as_f64)).unwrap_or(0.0);
+    push_control(&mut groups, &mut all, &mut id, 5, "Sharpen", Binding::VhsProSharpen,
+        ControlKind::Float { min: 0.0, max: 100.0, default: sharpen_default, step: 1.0 });
 
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
@@ -930,6 +937,10 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|m| m.get("saturation")).and_then(Value::as_f64)
             .or_else(|| look.raw.get("vhspro").and_then(Value::as_object)
                 .and_then(|m| m.get("saturation")).and_then(Value::as_f64)).unwrap_or(100.0),
+        Binding::VhsProSharpen => look.raw.get("vhs_glitch_finish").and_then(Value::as_object)
+            .and_then(|m| m.get("sharpen")).and_then(Value::as_f64)
+            .or_else(|| look.raw.get("vhspro").and_then(Value::as_object)
+                .and_then(|m| m.get("sharpen")).and_then(Value::as_f64)).unwrap_or(0.0),
         Binding::NativeTrackingPreset => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("mode")).and_then(Value::as_f64)
             .unwrap_or_else(|| if look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1236,10 +1247,14 @@ fn apply_controls(
             Binding::TrackingBlendIn => {
                 look.raw.insert("tracking_blend_in".into(), Value::Bool(value >= 0.5));
             }
-            Binding::VhsProSaturation => {
+            Binding::VhsProSaturation | Binding::VhsProSharpen => {
                 let key = if look.raw.contains_key("vhs_glitch_finish") { "vhs_glitch_finish" } else { "vhspro" };
                 let mut profile = look.raw.get(key).and_then(Value::as_object).cloned().unwrap_or_default();
-                profile.insert("saturation".into(), Value::from(value.clamp(0.0, 200.0)));
+                if matches!(&c.binding, Binding::VhsProSaturation) {
+                    profile.insert("saturation".into(), Value::from(value.clamp(0.0, 200.0)));
+                } else {
+                    profile.insert("sharpen".into(), Value::from(value.clamp(0.0, 100.0)));
+                }
                 look.raw.insert(key.into(), Value::Object(profile));
             }
             Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius => {
@@ -1513,6 +1528,28 @@ fn apply_vhspro_saturation(image: &mut Image, saturation: f64) {
         pixel[0] = (y + (r - y) * amount).round().clamp(0.0, 255.0) as u8;
         pixel[1] = (y + (g - y) * amount).round().clamp(0.0, 255.0) as u8;
         pixel[2] = (y + (b - y) * amount).round().clamp(0.0, 255.0) as u8;
+    }
+}
+
+fn apply_vhspro_sharpen(image: &mut Image, sharpen: f64) {
+    let amount = (sharpen.clamp(0.0, 100.0) / 100.0 * 1.25) as f32;
+    let width = image.width as usize;
+    let height = image.height as usize;
+    if amount <= 0.0 || width < 3 || height < 3 { return; }
+    let source = image.rgba.clone();
+    for y in 1..(height - 1) {
+        for x in 1..(width - 1) {
+            let i = (y * width + x) * 4;
+            for channel in 0..3 {
+                let center = source[i + channel] as f32;
+                let blur = (source[i - 4 + channel] as f32
+                    + source[i + 4 + channel] as f32
+                    + source[i - width * 4 + channel] as f32
+                    + source[i + width * 4 + channel] as f32) * 0.25;
+                image.rgba[i + channel] = (center + (center - blur) * amount)
+                    .round().clamp(0.0, 255.0) as u8;
+            }
+        }
     }
 }
 
@@ -1813,8 +1850,10 @@ fn render(
 
     if let Some(profile) = look.raw.get("vhs_glitch_finish").and_then(Value::as_object) {
         apply_vhspro_saturation(&mut result, profile.get("saturation").and_then(Value::as_f64).unwrap_or(100.0));
+        apply_vhspro_sharpen(&mut result, profile.get("sharpen").and_then(Value::as_f64).unwrap_or(0.0));
     } else if let Some(profile) = look.raw.get("vhspro").and_then(Value::as_object) {
         apply_vhspro_saturation(&mut result, profile.get("saturation").and_then(Value::as_f64).unwrap_or(100.0));
+        apply_vhspro_sharpen(&mut result, profile.get("sharpen").and_then(Value::as_f64).unwrap_or(0.0));
     }
 
     apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
@@ -1934,6 +1973,18 @@ mod native_dsp_tests {
         let mut disabled = Image::new(width as u32, height as u32, original.clone());
         apply_tape_wrinkle(&mut disabled, 18, 5.0, 0.0, 55.0);
         assert_eq!(disabled.rgba, original, "zero Percent Chance must disable the wrinkle");
+    }
+
+    #[test]
+    fn vhs_pro_sharpen_control_changes_local_edges() {
+        let width = 32usize;
+        let height = 24usize;
+        let original = test_frame(width, height);
+        let mut image = Image::new(width as u32, height as u32, original.clone());
+        apply_vhspro_sharpen(&mut image, 85.0);
+        assert_ne!(image.rgba, original, "Sharpen must alter edge detail at non-zero values");
+        assert!(image.rgba.chunks_exact(4).zip(original.chunks_exact(4))
+            .all(|(after, before)| after[3] == before[3]), "Sharpen must preserve alpha");
     }
 
     #[test]
