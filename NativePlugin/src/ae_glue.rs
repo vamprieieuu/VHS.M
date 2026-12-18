@@ -230,7 +230,8 @@ fn build_controls() -> Result<ControlSet, String> {
     let shaders = shader_directory().map_err(|e| format!("shader extraction failed: {e:?}"))?;
 
     let mut groups = vec![
-        ControlGroup { name: "Crop / Downscale".into(), controls: Vec::new() },
+        ControlGroup { name: "Crop".into(), controls: Vec::new() },
+        ControlGroup { name: "Downscale".into(), controls: Vec::new() },
         ControlGroup { name: "Digital Camera / Codec".into(), controls: Vec::new() },
         ControlGroup { name: "NTSC".into(), controls: Vec::new() },
         ControlGroup { name: "VCR / VHS — Tape".into(), controls: Vec::new() },
@@ -254,18 +255,18 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 0, "Crop zoom", Binding::CropScale, ControlKind::Float { min: 1.0, max: Crop::MAX_SCALE, default: crop_default.scale, step: 0.01 });
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
-    push_control(&mut groups, &mut all, &mut id, 0, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
-    push_control(&mut groups, &mut all, &mut id, 0, "Output width", Binding::DownscaleWidth,
+    push_control(&mut groups, &mut all, &mut id, 1, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 1, "Output width", Binding::DownscaleWidth,
         ControlKind::Float { min: 16.0, max: 4096.0, default: base.downscale_width.unwrap_or(320) as f64, step: 1.0 });
     let methods = DownscaleMethod::ALL.iter().map(|m| m.display_name().to_string()).collect::<Vec<_>>();
     let method_values = DownscaleMethod::ALL.iter().enumerate().map(|(i, _)| i as f64).collect::<Vec<_>>();
     let method_default = DownscaleMethod::ALL.iter().position(|m| Some(*m) == base.downscale_method).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 0, "Resampling method", Binding::DownscaleMethod,
+    push_control(&mut groups, &mut all, &mut id, 1, "Resampling method", Binding::DownscaleMethod,
         ControlKind::Popup { options: methods, values: method_values, default: method_default });
 
     let digital_values = base.digital.as_ref().map(|d| d.1.clone()).unwrap_or_else(DigitalParam::starting_values);
     let digital_enabled = base.digital.as_ref().map(|d| d.0).unwrap_or(false);
-    push_control(&mut groups, &mut all, &mut id, 1, "Enable digital camera / codec", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Enable digital camera / codec", Binding::DigitalEnabled, ControlKind::Toggle { default: digital_enabled as u8 as f64 });
     let width = base.downscale_width.unwrap_or(320) as usize;
     let matched = DigitalFormat::matching(&digital_values, width);
     let mut format_options = vec!["Custom".to_string()];
@@ -275,7 +276,7 @@ fn build_controls() -> Result<ControlSet, String> {
         format_values.push((i + 1) as f64);
     }
     let format_default = matched.map(|f| DigitalFormat::all().iter().position(|x| x.id == f.id).unwrap_or(0) + 1).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 1, "Camera format", Binding::DigitalFormat,
+    push_control(&mut groups, &mut all, &mut id, 2, "Camera format", Binding::DigitalFormat,
         ControlKind::Popup { options: format_options, values: format_values, default: format_default });
     for p in DigitalParam::all() {
         let default = digital_values.get(p.id).copied().unwrap_or(p.default_value);
@@ -287,10 +288,10 @@ fn build_controls() -> Result<ControlSet, String> {
                 default,
             },
         };
-        push_control(&mut groups, &mut all, &mut id, 1, p.label, Binding::Digital(p.id.to_string()), kind);
+        push_control(&mut groups, &mut all, &mut id, 2, p.label, Binding::Digital(p.id.to_string()), kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 2, "Enable NTSC signal processing", Binding::NtscEnabled,
+    push_control(&mut groups, &mut all, &mut id, 3, "Enable NTSC signal processing", Binding::NtscEnabled,
         ControlKind::Toggle { default: base.ntsc_enabled.unwrap_or(true) as u8 as f64 });
     let ntsc_values = base.ntsc_settings.clone().unwrap_or_else(ntscrt_engine::ntsc_default_values);
     let mut flat = Vec::new();
@@ -310,32 +311,32 @@ fn build_controls() -> Result<ControlSet, String> {
             },
             NtscKind::Group { .. } | NtscKind::Section { .. } => continue,
         };
-        push_control(&mut groups, &mut all, &mut id, 2, setting.label, Binding::Ntsc(setting.name), kind);
+        push_control(&mut groups, &mut all, &mut id, 3, setting.label, Binding::Ntsc(setting.name), kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 3, "Enable VCR / VHS tape", Binding::Glitch("vcr".into()),
+    push_control(&mut groups, &mut all, &mut id, 4, "Enable VCR / VHS tape", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 3, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 4, p.label, Binding::Glitch(p.id.into()), kind);
     }
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 4, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 5, p.label, Binding::Glitch(p.id.into()), kind);
     }
-    push_control(&mut groups, &mut all, &mut id, 5, "Enable TV reception / glitch stage", Binding::GlitchEnabled,
+    push_control(&mut groups, &mut all, &mut id, 6, "Enable TV reception / glitch stage", Binding::GlitchEnabled,
         ControlKind::Toggle { default: base.glitch_enabled as u8 as f64 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Reception) {
         let kind = glitch_control_kind(p.kind, p.default);
-        push_control(&mut groups, &mut all, &mut id, 5, p.label, Binding::Glitch(p.id.into()), kind);
+        push_control(&mut groups, &mut all, &mut id, 6, p.label, Binding::Glitch(p.id.into()), kind);
     }
 
-    push_control(&mut groups, &mut all, &mut id, 6, "Enable CRT", Binding::ShaderEnabled,
+    push_control(&mut groups, &mut all, &mut id, 7, "Enable CRT", Binding::ShaderEnabled,
         ControlKind::Toggle { default: base.shader_enabled.unwrap_or(true) as u8 as f64 });
     let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| s.1.to_string()).collect::<Vec<_>>();
     let shader_values = (0..shader_names.len()).map(|i| i as f64).collect::<Vec<_>>();
     let shader_default = ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == base.shader_preset.as_deref()).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 6, "CRT shader", Binding::ShaderPreset,
+    push_control(&mut groups, &mut all, &mut id, 7, "CRT shader", Binding::ShaderPreset,
         ControlKind::Popup { options: shader_names, values: shader_values, default: shader_default });
 
     for (shader_id, shader_label, relative) in ntscrt_engine::CRT_SHADERS {
@@ -347,7 +348,7 @@ fn build_controls() -> Result<ControlSet, String> {
                 default, step: if p.step > 0.0 { p.step as f64 } else { 0.01 },
             };
             let label = format!("{} · {}", shader_label, p.name);
-            push_control(&mut groups, &mut all, &mut id, 6, label, Binding::Shader(shader_id.into(), p.name), kind);
+            push_control(&mut groups, &mut all, &mut id, 7, label, Binding::Shader(shader_id.into(), p.name), kind);
         }
     }
 
