@@ -1120,7 +1120,8 @@ impl AdobePluginGlobal for Plugin {
                                         && matches!(key.as_str(), "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")
                                         && read_control(params, control)? >= 0.5)
                                     || (matches!(&control.binding, Binding::NtscWidePercent(_))
-                                        && key == "chroma_snow_intensity"
+                                        && matches!(key.as_str(), "composite_noise_intensity" | "luma_noise_intensity"
+                                            | "chroma_noise_intensity" | "chroma_snow_intensity")
                                         && read_control(params, control)? > 0.0);
                                 if enables_noise_child { required.push("NoiseEnabled"); }
                                 required.push("NtscEnabled");
