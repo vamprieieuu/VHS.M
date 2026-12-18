@@ -629,7 +629,18 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             .map_err(|e| { eprintln!("VHS.M glitch preset: {e:#}"); ae::Error::Generic })?
     } else { None };
 
-    let mut look = tape.unwrap_or_default();
+    let mut look = match tape {
+        Some(look) => look,
+        None => {
+            // None is a genuine bypass for the Tape section: it must not
+            // silently fall back to the engine's default VHS/CRT processing.
+            let mut empty = Look::default();
+            empty.ntsc_enabled = Some(false);
+            empty.shader_enabled = Some(false);
+            empty.downscale_enabled = Some(false);
+            empty
+        }
+    };
     if let Some(glitch) = glitch {
         // The Glitch selector contributes only the VCR/TV glitch stage.
         // Tape, NTSC, Digital and CRT settings remain owned by VHS Tape.
