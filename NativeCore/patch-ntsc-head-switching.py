@@ -225,7 +225,7 @@ std_path.write_text(std, encoding="utf-8", newline="\n")
 easy = easy_path.read_text(encoding="utf-8")
 easy = replace_once(easy,
 '''        ChromaDemodulationFilter, ChromaLowpass, FbmNoiseSettings, FilterType,''',
-'''        ChromaDemodulationFilter, ChromaLowpass, ChromaSnowSettings, FbmNoiseSettings, FilterType,''',
+'''        ChromaDemodulationFilter, ChromaLowpass, ChromaSnowSettings, FbmNoiseSettings, FilterType, HeadSwitchingDirection,''',
 "easy ChromaSnowSettings import")
 easy = replace_once(easy, '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
                     mid_line: SettingsBlock {''', '''                    horiz_shift: easy_settings.vhs_settings.settings.head_switching * 8.0,
