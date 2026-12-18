@@ -69,12 +69,6 @@ const LUMA_Q: (f64, f64) = (0.5411961, 1.3065630);
 const CANCELLER_MHZ: f64 = 0.9;
 const CANCELLER_IRE: f32 = 1.5;
 const CHROMA_MHZ: f64 = 0.55;
-
-/// The tape's color-under playback bandwidth, narrowed by the independent
-/// Color Bleed control while leaving the luma path untouched.
-fn chroma_bandwidth_mhz(amount: f64) -> f64 {
-    CHROMA_MHZ * (1.0 - 0.55 * amount.clamp(0.0, 1.0))
-}
 /// The dropout detector's envelope follower: its time constant, µs. The
 /// carrier has to stay down about twice this long before the compensator
 /// switches in, so every dropout starts with a tick of the demodulator's
@@ -237,7 +231,7 @@ fn input_chroma_delay() -> i32 {
 }
 
 /// The uniforms (mirrors `VcrU` in vcr.wgsl: 12 u32, 52 f32, 2 u32, 18 f32).
-fn uniforms(plan: &VcrFieldPlan, compensate: bool, raster: &Raster, width: u32, rows: u32, field: u32, chroma_bleed: f64) -> Vec<u8> {
+fn uniforms(plan: &VcrFieldPlan, compensate: bool, raster: &Raster, width: u32, rows: u32, field: u32) -> Vec<u8> {
     let t = &plan.tape;
     let fmt = plan.format;
     let em = shelf(EMPHASIS_ZERO_MHZ, EMPHASIS_POLE_MHZ);
@@ -249,7 +243,7 @@ fn uniforms(plan: &VcrFieldPlan, compensate: bool, raster: &Raster, width: u32, 
     let lp2 = low_pass_q(LUMA_MHZ, LUMA_Q.1);
     let doc_step = (1.0 - (-1.0 / (DROPOUT_DETECTOR_US * sample_rate())).exp()) as f32;
     let nc_step = (1.0 - (-2.0 * PI * CANCELLER_MHZ / 0.6436 / sample_rate()).exp()) as f32;
-    let cp = low_pass(chroma_bandwidth_mhz(chroma_bleed));
+    let cp = low_pass(CHROMA_MHZ);
     let ck = low_pass(INPUT_CHROMA_MHZ);
     let trap = input_trap();
     let a = TapeGeometry::angle();
@@ -507,25 +501,24 @@ impl VcrGpu {
             return;
         }
         let work = self.work(device, rows);
-        let chroma_bleed = settings.get("tape_chroma_bleed").clamp(0.0, 1.0);
         let mut source = input.clone();
         for (i, generation) in plan.earlier.iter().enumerate() {
             let tex = self.pass_texture(device, i % 2, input);
-            self.encode_pass(device, queue, enc, &work, &source, &tex, generation, true, chroma_bleed, raster, field);
+            self.encode_pass(device, queue, enc, &work, &source, &tex, generation, true, raster, field);
             source = tex;
         }
-        self.encode_pass(device, queue, enc, &work, &source, output, plan, settings.flag("dropout_compensation"), chroma_bleed, raster, field);
+        self.encode_pass(device, queue, enc, &work, &source, output, plan, settings.flag("dropout_compensation"), raster, field);
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn encode_pass(&self, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, work: &Work, input: &wgpu::Texture, output: &wgpu::Texture, plan: &VcrFieldPlan, compensate: bool, chroma_bleed: f64, raster: &Raster, field: u32) {
+    fn encode_pass(&self, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, work: &Work, input: &wgpu::Texture, output: &wgpu::Texture, plan: &VcrFieldPlan, compensate: bool, raster: &Raster, field: u32) {
         let rows = plan.lines.len().min(input.height() as usize) as u32;
         if rows == 0 {
             return;
         }
         let width = input.width();
         let bank = self.bank_buffer(device, queue, &plan.deck);
-        let ubuf = Self::upload(device, queue, &uniforms(plan, compensate, raster, width, rows, field, chroma_bleed), wgpu::BufferUsages::UNIFORM);
+        let ubuf = Self::upload(device, queue, &uniforms(plan, compensate, raster, width, rows, field), wgpu::BufferUsages::UNIFORM);
         let lines = Self::upload(device, queue, bytemuck::cast_slice(&plan.lines[..rows as usize]), wgpu::BufferUsages::STORAGE);
         let in_view = input.create_view(&Default::default());
         let out_view = output.create_view(&Default::default());
@@ -567,25 +560,5 @@ impl VcrGpu {
             pass.set_bind_group(0, g, &[]);
             pass.dispatch_workgroups(dispatch[i].0, dispatch[i].1, 1);
         }
-    }
-}
-
-#[cfg(test)]
-mod color_bleed_tests {
-    use super::*;
-
-    #[test]
-    fn color_bleed_narrows_only_the_tape_chroma_bandwidth() {
-        let clean = chroma_bandwidth_mhz(0.0);
-        let strong = chroma_bandwidth_mhz(1.0);
-        assert!((clean - CHROMA_MHZ).abs() < 1e-12);
-        assert!(strong > 0.0 && strong < clean);
-        assert!(low_pass(strong)[0] < low_pass(clean)[0]);
-    }
-
-    #[test]
-    fn color_bleed_amount_is_clamped() {
-        assert_eq!(chroma_bandwidth_mhz(-1.0), CHROMA_MHZ);
-        assert_eq!(chroma_bandwidth_mhz(2.0), chroma_bandwidth_mhz(1.0));
     }
 }
