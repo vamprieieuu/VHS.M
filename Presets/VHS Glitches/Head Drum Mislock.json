@@ -108,5 +108,327 @@
   },
   "vhs_glitch_finish": {
     "saturation": 92
+  },
+  "timeline": {
+    "enabled": true,
+    "duration": 2,
+    "fps": 24,
+    "keys": [
+      {
+        "t": 0,
+        "easing": "Ease out",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.13226052989130435,
+        "easing": "Ease in-out",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.17372500970496896,
+        "easing": "Linear",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.20057138004658384,
+        "easing": "Linear",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.2562172457298137,
+        "easing": "Ease in",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.3383152173913043,
+        "easing": "Ease in-out",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.377147224378882,
+        "easing": "Linear",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.38999999999999996,
+          "tracking_offset": 0.75,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 23,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.5097777562111802,
+        "easing": "Linear",
+        "glitch": {
+          "head_wear": 0.3375,
+          "head_dirt": 0.24,
+          "head_mismatch": 0.26249999999999996,
+          "dirt_buildup": 0.22499999999999998,
+          "head_switch": 1.7600000000000002,
+          "back_tension": 0.175,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.25,
+          "tape_dropouts": 0.05
+        },
+        "ntsc": {
+          "head_switching_height": 10.2,
+          "head_switching_horizontal_shift": 17,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.1
+        }
+      },
+      {
+        "t": 0.611722389363354,
+        "easing": "Ease in-out",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.08145092906220894
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.6509547263198758,
+        "easing": "Ease in",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.8209372573757764,
+        "easing": "Linear",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.14603168761108765
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.8497003590838509,
+        "easing": "Linear",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.14815127956290364
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.8747877038043478,
+        "easing": "Linear",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.15000000000000002
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 0.9582443711180124,
+        "easing": "Ease out",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      },
+      {
+        "t": 1,
+        "easing": "Ease in-out",
+        "glitch": {
+          "head_wear": 0.5625,
+          "head_dirt": 0.4,
+          "head_mismatch": 0.4375,
+          "dirt_buildup": 0.375,
+          "head_switch": 2.6400000000000006,
+          "back_tension": 0.425,
+          "transport_flutter": 0.21,
+          "tracking_offset": 0.27770475679517603,
+          "tape_dropouts": 0.13350544449474613
+        },
+        "ntsc": {
+          "head_switching_height": 13.799999999999999,
+          "head_switching_horizontal_shift": 17.332457081542113,
+          "head_switching_mid_line_jitter": null,
+          "chroma_delay_horizontal": 2.9
+        }
+      }
+    ]
   }
 }

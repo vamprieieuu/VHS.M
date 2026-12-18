@@ -108,5 +108,297 @@
   },
   "vhs_glitch_finish": {
     "saturation": 96
+  },
+  "timeline": {
+    "enabled": true,
+    "duration": 2,
+    "fps": 24,
+    "keys": [
+      {
+        "t": 0,
+        "easing": "Ease out",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.45600000000000007,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.13226052989130435,
+        "easing": "Ease in-out",
+        "glitch": {
+          "tape_edge_damage": 0.4633275110408226,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.45600000000000007,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.35039720529959484,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.3189982533122468
+        }
+      },
+      {
+        "t": 0.17372500970496896,
+        "easing": "Linear",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.45600000000000007,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.09,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.20057138004658384,
+        "easing": "Linear",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.45600000000000007,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.2562172457298137,
+        "easing": "Ease in",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.4181578947368422,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.3383152173913043,
+        "easing": "Ease in-out",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.30400000000000005,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.377147224378882,
+        "easing": "Linear",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.3521339760892255,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.5097777562111802,
+        "easing": "Linear",
+        "glitch": {
+          "tape_edge_damage": 0.5,
+          "tape_creases": 0.42500000000000004,
+          "tape_scratches": 0.18,
+          "tape_dropouts": 0.168,
+          "tape_wear": 0.4376861345393351,
+          "tape_mold": 0.12,
+          "tape_vaseline": 0.03026904669512353,
+          "dirt_buildup": 0.21000000000000002
+        },
+        "ntsc": {
+          "luma_smear": 0.368,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.33
+        }
+      },
+      {
+        "t": 0.611722389363354,
+        "easing": "Ease in-out",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.29733982920670415,
+          "tape_dropouts": 0.23845008109934804,
+          "tape_wear": 0.3857646616541354,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.6509547263198758,
+        "easing": "Ease in",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.45600000000000007,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.8209372573757764,
+        "easing": "Linear",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.29730658878996014,
+          "tape_dropouts": 0.3831109802488364,
+          "tape_wear": 0.43862640991752905,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.8497003590838509,
+        "easing": "Linear",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.2987452186568231,
+          "tape_dropouts": 0.3878588662209042,
+          "tape_wear": 0.435686588187188,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.8747877038043478,
+        "easing": "Linear",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.3,
+          "tape_dropouts": 0.392,
+          "tape_wear": 0.43312245856325493,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 0.9582443711180124,
+        "easing": "Ease out",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.45600000000000007,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      },
+      {
+        "t": 1,
+        "easing": "Ease in-out",
+        "glitch": {
+          "tape_edge_damage": 0.30000000000000004,
+          "tape_creases": 0.255,
+          "tape_scratches": 0.27693505752079384,
+          "tape_dropouts": 0.3550521956682314,
+          "tape_wear": 0.45600000000000007,
+          "tape_mold": 0.04,
+          "tape_vaseline": 0.03,
+          "dirt_buildup": 0.35000000000000003
+        },
+        "ntsc": {
+          "luma_smear": 0.272,
+          "composite_preemphasis": null,
+          "vertical_scale": 0.27
+        }
+      }
+    ]
   }
 }

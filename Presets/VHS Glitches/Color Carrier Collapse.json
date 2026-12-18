@@ -109,5 +109,297 @@
   },
   "vhs_glitch_finish": {
     "saturation": 112
+  },
+  "timeline": {
+    "enabled": true,
+    "duration": 2,
+    "fps": 24,
+    "keys": [
+      {
+        "t": 0,
+        "easing": "Ease out",
+        "glitch": {
+          "rf_color": 1.5525,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.592790142651689,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.24000000000000005,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.13226052989130435,
+        "easing": "Ease in-out",
+        "glitch": {
+          "rf_color": 1.5525,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.592790142651689,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.24000000000000005,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.17372500970496896,
+        "easing": "Linear",
+        "glitch": {
+          "rf_color": 1.5525,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.592790142651689,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.24000000000000005,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.20057138004658384,
+        "easing": "Linear",
+        "glitch": {
+          "rf_color": 1.5525,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.592790142651689,
+          "chroma_delay_vertical": 2.4,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.24000000000000005,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.2562172457298137,
+        "easing": "Ease in",
+        "glitch": {
+          "rf_color": 1.4516707063711913,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.8662833914956325,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.22008310249307483,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.3383152173913043,
+        "easing": "Ease in-out",
+        "glitch": {
+          "rf_color": 1.1475,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 6.819445439149847,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.16000000000000003,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.377147224378882,
+        "easing": "Linear",
+        "glitch": {
+          "rf_color": 1.27575171260616,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.325,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.592790142651689,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.18533367162590816,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.5097777562111802,
+        "easing": "Linear",
+        "glitch": {
+          "rf_color": 1.5037031874238862,
+          "rf_smear": 0.3375,
+          "rf_offset": 0.175,
+          "signal_strength": 0.78,
+          "ghost_level": 0.06
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 6.680253150892375,
+          "chroma_delay_vertical": 2.0263904042499052,
+          "chroma_phase_error": 0.022,
+          "chroma_phase_noise_intensity": 0.06,
+          "chroma_noise_intensity": 0.2303611234417553,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.611722389363354,
+        "easing": "Ease in-out",
+        "glitch": {
+          "rf_color": 1.3653597892758214,
+          "rf_smear": 0.4082645903899701,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.7485490709377911,
+          "ghost_level": 0.09774111487465072
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 6.3258006301942755,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.028290185812441786,
+          "chroma_phase_noise_intensity": 0.07258037162488357,
+          "chroma_noise_intensity": 0.20303403244954496,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.6509547263198758,
+        "easing": "Ease in",
+        "glitch": {
+          "rf_color": 1.5525,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.592790142651689,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.24000000000000005,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.8209372573757764,
+        "easing": "Linear",
+        "glitch": {
+          "rf_color": 1.5062085264249951,
+          "rf_smear": 0.5535712971249472,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6839683123889124,
+          "ghost_level": 0.17523802513330516
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.592790142651689,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.04120633752221753,
+          "chroma_phase_noise_intensity": 0.09841267504443506,
+          "chroma_noise_intensity": 0.23085600521975214,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.8497003590838509,
+        "easing": "Linear",
+        "glitch": {
+          "rf_color": 1.498375448788231,
+          "rf_smear": 0.5583403790165332,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6818487204370964,
+          "ghost_level": 0.17778153547548436
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 7,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.04163025591258073,
+          "chroma_phase_noise_intensity": 0.09926051182516146,
+          "chroma_noise_intensity": 0.22930873062483578,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.8747877038043478,
+        "easing": "Linear",
+        "glitch": {
+          "rf_color": 1.4915433928823567,
+          "rf_smear": 0.5625,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.68,
+          "ghost_level": 0.18
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.592790142651689,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.042,
+          "chroma_phase_noise_intensity": 0.1,
+          "chroma_noise_intensity": 0.2279591887175026,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 0.9582443711180124,
+        "easing": "Ease out",
+        "glitch": {
+          "rf_color": 1.5525,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.24000000000000005,
+          "composite_preemphasis": null
+        }
+      },
+      {
+        "t": 1,
+        "easing": "Ease in-out",
+        "glitch": {
+          "rf_color": 1.5525,
+          "rf_smear": 0.5253872501131789,
+          "rf_offset": 0.1833114270385528,
+          "signal_strength": 0.6964945555052539,
+          "ghost_level": 0.16020653339369534
+        },
+        "ntsc": {
+          "chroma_delay_horizontal": 5.592790142651689,
+          "chroma_delay_vertical": 1.6,
+          "chroma_phase_error": 0.03870108889894923,
+          "chroma_phase_noise_intensity": 0.09340217779789846,
+          "chroma_noise_intensity": 0.24000000000000005,
+          "composite_preemphasis": null
+        }
+      }
+    ]
   }
 }
