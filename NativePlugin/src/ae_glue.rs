@@ -1429,24 +1429,47 @@ fn from_rgba8(rgba: &[u8], output: &mut ae::Layer) {
     }
 }
 
+fn apply_full_frame_snow(image: &mut Image, frame: usize) {
+    // Deterministic per-frame monochrome static. The normal ntsc-rs Snow
+    // texture remains untouched below 100%; at the endpoint the user asked
+    // for an actual full-frame snow takeover.
+    let frame_seed = (frame as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    for (index, pixel) in image.rgba.chunks_exact_mut(4).enumerate() {
+        let mut value = (index as u64).wrapping_add(frame_seed);
+        value ^= value >> 30;
+        value = value.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        value ^= value >> 27;
+        value = value.wrapping_mul(0x94D0_49BB_1331_11EB);
+        value ^= value >> 31;
+        let noise = (value >> 56) as u8;
+        pixel[0] = noise;
+        pixel[1] = noise;
+        pixel[2] = noise;
+    }
+}
+
 fn apply_post_noise_overlay(
     look: &Look,
     settings: &ntscrt_engine::Settings,
     image: &mut Image,
     frame: usize,
 ) -> Result<(), ae::Error> {
-    let Some(NtscSettings::Json(json)) = settings.ntsc.as_ref() else { return Ok(()); };
     let blend = look.raw.get("noise_blend_in").and_then(Value::as_object);
+    let blend_in = blend.and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
+    let source = look.ntsc_settings.as_ref();
+    let snow_intensity = source.and_then(|m| m.get("snow_intensity")).and_then(Value::as_f64).unwrap_or(0.0);
+    if !blend_in && snow_intensity >= 99.9 {
+        apply_full_frame_snow(image, frame);
+        return Ok(());
+    }
+    let Some(NtscSettings::Json(json)) = settings.ntsc.as_ref() else { return Ok(()); };
     let mut with_noise: Map<String, Value> = ntscrt_engine::serde_json::from_str(json)
         .map_err(|e| { eprintln!("VHS.M post-noise settings: {e}"); ae::Error::Generic })?;
     let mut without_noise = with_noise.clone();
     let defaults = ntscrt_engine::ntsc_default_values();
-    let source = look.ntsc_settings.as_ref();
-
     let mut has_post_noise = false;
     let mut full_frame_static = false;
 
-    let blend_in = blend.and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     if !blend_in && look.noise_enabled != Some(false) {
         for setting_key in ["composite_noise", "luma_noise", "chroma_noise", "chroma_snow"] {
             let active = source.and_then(|m| m.get(setting_key)).and_then(Value::as_bool).unwrap_or(false);
@@ -1526,6 +1549,12 @@ fn render(
     let time = in_data.current_timestamp();
     let source = Image::new(w as u32, h as u32, to_rgba8(input, w, h));
     let mut source = look.crop.map(|crop| crop.apply(&source)).unwrap_or(source);
+    let snow_intensity = look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
+        .and_then(Value::as_f64).unwrap_or(0.0);
+    let snow_full_frame = snow_intensity >= 99.9;
+    if snow_full_frame && blend_in {
+        apply_full_frame_snow(&mut source, frame.max(0) as usize);
+    }
     let tracking = look.raw.get("native_tracking").and_then(Value::as_object);
     let tracking_mode = tracking.and_then(|m| m.get("mode")).and_then(Value::as_f64)
         .unwrap_or_else(|| if tracking.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 })
@@ -1553,7 +1582,7 @@ fn render(
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
     // The master Noise switch gates Composite, B&W, Color and Chroma Static
     // inside the main VHS render. Snow remains its own independent section.
-    if look.noise_enabled == Some(false) || !blend_in {
+    if look.noise_enabled == Some(false) || !blend_in || (snow_full_frame && blend_in) {
         if let Some(NtscSettings::Json(json)) = settings.ntsc.as_mut() {
             let mut values: Map<String, Value> = ntscrt_engine::serde_json::from_str(json)
                 .map_err(|e| { eprintln!("VHS.M Noise gate: {e}"); ae::Error::Generic })?;
@@ -1566,7 +1595,7 @@ fn render(
                     values.insert(key.into(), Value::from(0.0));
                 }
             }
-            if !blend_in {
+            if !blend_in || (snow_full_frame && blend_in) {
                 values.insert("snow_intensity".into(), Value::from(0.0));
             }
             *json = Value::Object(values).to_string();
@@ -1694,23 +1723,19 @@ mod native_dsp_tests {
     }
     
     #[test]
-    fn maximum_snow_intensity_replaces_the_full_frame_with_static() {
+    fn maximum_snow_intensity_replaces_the_full_frame_with_monochrome_static() {
         let width = 96usize;
         let height = 72usize;
         let mut image = Image::new(width as u32, height as u32, test_frame(width, height));
         let original = image.rgba.clone();
-        let mut values = ntscrt_engine::ntsc_default_values();
-        values.insert("snow_intensity".into(), Value::from(100.0));
-        values.insert("composite_noise".into(), Value::Bool(false));
-        values.insert("luma_noise".into(), Value::Bool(false));
-        values.insert("chroma_noise".into(), Value::Bool(false));
-        values.insert("chroma_snow".into(), Value::Bool(false));
-        let settings = NtscSettings::Json(Value::Object(values).to_string());
-        ntscrt_engine::apply_ntsc(&mut image, &settings, 0)
-            .expect("maximum Snow render should succeed");
+        apply_full_frame_snow(&mut image, 12);
         let changed_pixels = image.rgba.chunks_exact(4).zip(original.chunks_exact(4))
             .filter(|(after, before)| after[..3] != before[..3]).count();
+        let monochrome_pixels = image.rgba.chunks_exact(4)
+            .filter(|pixel| pixel[0] == pixel[1] && pixel[1] == pixel[2]).count();
         assert!(changed_pixels > width * height * 9 / 10,
             "maximum Snow must replace almost the entire image with static");
+        assert_eq!(monochrome_pixels, width * height,
+            "monochrome Snow must cover every pixel");
     }
 }
