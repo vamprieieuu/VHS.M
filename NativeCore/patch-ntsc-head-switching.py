@@ -225,8 +225,12 @@ ntsc = replace_once(ntsc, '''fn head_switching(
     num_rows: usize,
     offset: usize,
     shift: f32,
+    position_y: f32,
     mid_line: Option<&HeadSwitchingMidLineSettings>,
 ) {
+    // Keep ntsc-rs's original row-count, offset, jitter and horizontal-shift
+    // algorithm byte-for-byte in behavior. Position Y only translates the
+    // original band within the available vertical space.
     let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
     let offset = (offset as f32 * info.vertical_scale).round() as usize;
     if offset > num_rows {
@@ -236,8 +240,10 @@ ntsc = replace_once(ntsc, '''fn head_switching(
 
     let width = yiq.dimensions.0;
     let height = yiq.num_rows();
-    // Handle cases where the number of affected rows exceeds the number of actual rows in the image
-    let start_row = height.max(num_affected_rows) - num_affected_rows;
+    let original_start_row = height.max(num_affected_rows) - num_affected_rows;
+    let vertical_room = height.saturating_sub(num_affected_rows.min(height));
+    let y_offset = (vertical_room as f32 * (1.0 - position_y.clamp(0.0, 1.0))).round() as usize;
+    let start_row = original_start_row.saturating_sub(y_offset).min(height);
     let affected_rows = &mut yiq.y[start_row * width..];
     let scratch = &mut yiq.scratch[start_row * width..];
     let cut_off_rows = num_affected_rows.saturating_sub(height);
@@ -284,90 +290,6 @@ ntsc = replace_once(ntsc, '''fn head_switching(
             let transient_intensity = (seeder.clone().mix(0).finalize::<f32>() + 0.5) * 0.5;
             let transient_len = 16.0 * info.horizontal_scale;
 
-            for i in copy_start..(copy_start + transient_len.ceil() as usize).min(width) {
-                let x = (i - copy_start) as f32;
-                row[i] += (1.0 - (x / transient_len)).powi(3) * transient_intensity;
-            }
-        } else {
-            shift_row(
-                row,
-                noisy_shift,
-                BoundaryHandling::Constant(0.0),
-                info.level,
-            );
-        }
-    });
-}''', '''fn head_switching(
-    yiq: &mut YiqView,
-    info: &CommonInfo,
-    num_rows: usize,
-    offset: usize,
-    shift: f32,
-    position_y: f32,
-    mid_line: Option<&HeadSwitchingMidLineSettings>,
-) {
-    let num_rows = (num_rows as f32 * info.vertical_scale).round() as usize;
-    let scaled_offset = (offset as f32 * info.vertical_scale).round() as usize;
-    if scaled_offset > num_rows || num_rows == 0 {
-        return;
-    }
-    let requested_affected_rows = num_rows - scaled_offset;
-    let width = yiq.dimensions.0;
-    let height = yiq.num_rows();
-    let num_affected_rows = requested_affected_rows.min(height);
-    if num_affected_rows == 0 {
-        return;
-    }
-
-    // Y=100 preserves the original bottom-band position. At full height,
-    // all rows are affected; otherwise Y moves the native band vertically.
-    let profile_offset = if requested_affected_rows >= height { 0 } else { scaled_offset };
-    let start_row = if num_affected_rows >= height {
-        0
-    } else {
-        ((height - num_affected_rows) as f32 * position_y.clamp(0.0, 1.0)).round() as usize
-    };
-    let end_row = (start_row + num_affected_rows).min(height);
-    let start = start_row * width;
-    let end = end_row * width;
-    let affected_rows = &mut yiq.y[start..end];
-    let scratch = &mut yiq.scratch[start..end];
-
-    let seeder = Seeder::new(info.seed)
-        .mix(noise_seeds::HEAD_SWITCHING)
-        .mix(info.frame_num);
-
-    ZipChunks::new([affected_rows, scratch], width).par_for_each(|index, [row, scratch]| {
-        let index = num_affected_rows - index;
-        let profile_height = (num_affected_rows + profile_offset).max(1);
-        let row_shift = shift * ((index + profile_offset) as f32 / profile_height as f32).powf(1.5);
-        let noisy_shift = (row_shift + (seeder.clone().mix(index).finalize::<f32>() - 0.5))
-            * info.horizontal_scale;
-
-        if index == num_affected_rows
-            && let Some(mid_line) = mid_line
-        {
-            shift_row_to(
-                row,
-                scratch,
-                noisy_shift,
-                BoundaryHandling::Constant(0.0),
-                info.level,
-            );
-            let seeder = Seeder::new(info.seed)
-                .mix(noise_seeds::HEAD_SWITCHING_MID_LINE_JITTER)
-                .mix(info.frame_num);
-            let jitter_rand = (seeder.clone().mix(0).finalize::<f32>()
-                + seeder.clone().mix(1).finalize::<f32>())
-                * 0.5;
-            let jitter = (jitter_rand - 0.5) * mid_line.jitter;
-            let copy_start = (width as f32 * (mid_line.position + jitter)) as usize;
-            if copy_start > width {
-                return;
-            }
-            row[copy_start..].copy_from_slice(&scratch[copy_start..]);
-            let transient_intensity = (seeder.clone().mix(0).finalize::<f32>() + 0.5) * 0.5;
-            let transient_len = 16.0 * info.horizontal_scale;
             for i in copy_start..(copy_start + transient_len.ceil() as usize).min(width) {
                 let x = (i - copy_start) as f32;
                 row[i] += (1.0 - (x / transient_len)).powi(3) * transient_intensity;
