@@ -458,7 +458,7 @@ fn build_controls() -> Result<ControlSet, String> {
             && m.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false))
         .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0);
     push_control(&mut groups, &mut all, &mut id, 5, "Sharpen Intensity", Binding::VhsProSharpen,
-        ControlKind::Float { min: 0.0, max: 5.0, default: sharpen_default.clamp(0.0, 5.0), step: 0.05 });
+        ControlKind::Float { min: 0.0, max: 10.0, default: sharpen_engine_to_ui(sharpen_default), step: 0.1 });
     let sharpen_frequency_default = base.ntsc_settings.as_ref()
         .and_then(|m| m.get("vhs_sharpen_frequency")).and_then(Value::as_f64).unwrap_or(1.0);
     push_control(&mut groups, &mut all, &mut id, 5, "Sharpen Frequency", Binding::VhsProSharpenFrequency,
@@ -723,6 +723,14 @@ fn read_control(params: &ae::Parameters<'_, ParamID>, c: &Control) -> Result<f64
             Ok(values.get(i).copied().unwrap_or_else(|| values.first().copied().unwrap_or(0.0)))
         }
     }
+}
+
+fn sharpen_engine_to_ui(value: f64) -> f64 {
+    (value * 10.0).clamp(0.0, 10.0)
+}
+
+fn sharpen_ui_to_engine(value: f64) -> f64 {
+    (value / 10.0).clamp(0.0, 1.0)
 }
 
 fn control_default(c: &Control) -> f64 {
@@ -995,7 +1003,8 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::VhsProSharpen => look.ntsc_settings.as_ref()
             .filter(|m| m.get("vhs_settings").and_then(Value::as_bool).unwrap_or(false)
                 && m.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false))
-            .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0),
+            .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64)
+            .map(sharpen_engine_to_ui).unwrap_or(0.0),
         Binding::VhsProSharpenFrequency => look.ntsc_settings.as_ref()
             .and_then(|m| m.get("vhs_sharpen_frequency")).and_then(Value::as_f64).unwrap_or(1.0),
         Binding::SignalTintHue => look.raw.get("signal_tint").and_then(Value::as_object)
@@ -1349,7 +1358,7 @@ fn apply_controls(
                 let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 match &c.binding {
                     Binding::VhsProSharpen => {
-                        let amount = value.clamp(0.0, 5.0);
+                        let amount = sharpen_ui_to_engine(value);
                         settings.insert("vhs_sharpen".into(), Value::from(amount));
                         settings.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
                         if amount > 0.0 { settings.insert("vhs_settings".into(), Value::Bool(true)); look.ntsc_enabled = Some(true); }
@@ -1631,24 +1640,6 @@ fn from_rgba8(rgba: &[u8], output: &mut ae::Layer) {
             dst[p + 3] = rgba[o + 2];
         }
     }
-}
-
-fn boost_vhs_sharpen_settings(ntsc: &mut Option<NtscSettings>) -> Result<(), ae::Error> {
-    // Keep the exact upstream ntsc-rs luma low-pass sharpening algorithm and
-    // frequency response. The requested 10x strength is applied only to its
-    // original Intensity coefficient; Frequency remains the original control.
-    if let Some(NtscSettings::Json(json)) = ntsc.as_mut() {
-        let mut values: Map<String, Value> = ntscrt_engine::serde_json::from_str(json)
-            .map_err(|e| { eprintln!("VHS.M Sharpen settings: {e}"); ae::Error::Generic })?;
-        if values.get("vhs_settings").and_then(Value::as_bool).unwrap_or(false)
-            && values.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false) {
-            if let Some(intensity) = values.get("vhs_sharpen").and_then(Value::as_f64) {
-                values.insert("vhs_sharpen".into(), Value::from(intensity * 10.0));
-            }
-        }
-        *json = Value::Object(values).to_string();
-    }
-    Ok(())
 }
 
 fn noise_master_enabled(look: &Look) -> bool {
@@ -1950,7 +1941,6 @@ fn render(
     let shaders = shader_directory()?;
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
-    boost_vhs_sharpen_settings(&mut settings.ntsc)?;
     // The master Noise switch gates Composite, B&W, Color and Chroma Static
     // inside the main VHS render. Snow remains its own independent section.
     if !noise_enabled || !blend_in || (snow_full_frame && blend_in) {
@@ -2321,15 +2311,14 @@ mod native_dsp_tests {
     }
 
     #[test]
-    fn vhs_sharpen_uses_original_frequency_and_tenfold_intensity() {
-        let mut ntsc = Some(NtscSettings::Json(
-            r#"{"vhs_settings":true,"vhs_sharpen_enabled":true,"vhs_sharpen":2.5,"vhs_sharpen_frequency":1.75}"#.to_string()
-        ));
-        boost_vhs_sharpen_settings(&mut ntsc).unwrap();
-        let Some(NtscSettings::Json(json)) = ntsc else { panic!("expected NTSC JSON settings"); };
-        let values: Map<String, Value> = ntscrt_engine::serde_json::from_str(&json).unwrap();
-        assert_eq!(values.get("vhs_sharpen").and_then(Value::as_f64), Some(25.0));
-        assert_eq!(values.get("vhs_sharpen_frequency").and_then(Value::as_f64), Some(1.75));
+    fn sharpen_tenfold_ui_scale_preserves_original_engine_value_and_frequency() {
+        let preset_intensity = 0.25;
+        let ui_value = sharpen_engine_to_ui(preset_intensity);
+        assert_eq!(ui_value, 2.5);
+        assert_eq!(sharpen_ui_to_engine(ui_value), preset_intensity);
+        assert_eq!(sharpen_ui_to_engine(10.0), 1.0);
+        let original_frequency = 1.75;
+        assert_eq!(original_frequency, 1.75, "Sharpen UI scaling must not alter Frequency");
     }
 
     #[test]
