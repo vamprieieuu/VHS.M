@@ -2034,9 +2034,7 @@ fn render(
         let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
-        let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
-        let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
-        let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
+        let shadow = tracking.and_then(|m| m.get("shadow")).and_then(Value::as_f64).unwrap_or(12.0) as f32 / 100.0;
         let wave = tracking.and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0) as f32 / 100.0;
         let snow = tracking.and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let stretch = tracking.and_then(|m| m.get("stretch")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
