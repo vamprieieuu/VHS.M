@@ -385,7 +385,7 @@ inline void build_row_params(const std::vector<RowState>& rs, std::vector<RowPar
 
             // head-switch skew: انحناء متصاعد قبل خط التمزق ثم قفزة
             const float zone = smoothstep(g.bot - 0.10f, g.bot, ny) * (1.f - smoothstep(g.bot, g.bot + 0.02f, ny));
-            rp.shift += p.head_switch_skew_px * sx * zone * (0.6f + 0.8f * rand01(p.seed + 47, g.held, 0, 0));
+            rp.shift += p.head_switch_skew_px * sx * zone * t * (0.6f + 0.8f * rand01(p.seed + 47, g.held, 0, 0));
         }
 
         // --- تباين dY/dy بين سطور متجاورة + فقدان قفل الكروما
@@ -684,8 +684,8 @@ inline void render_tracking_noise_frame(const ImageView& in, const ImageView& ou
 
         // 4b) one-pole lag (chroma smear يمتد على الحروف) + انحياز أخضر + كسب السطر
         {
-            const float kc = 1.f / (1.f + p.chroma_smear_px * sx * (0.4f + 1.6f * t));
-            const float ky = 1.f / (1.f + p.luma_lag_px * sx * (0.5f + t));
+            const float kc = 1.f / (1.f + p.chroma_smear_px * sx * (1.6f * t));
+            const float ky = 1.f / (1.f + p.luma_lag_px * sx * t);
             const float clk = 0.35f + 0.65f * rp.lock;
             const float bias_k = 1.f - 0.6f * t;
             float ly = lb.sY[0], li = lb.sI[0], lq = lb.sQ[0];
@@ -759,7 +759,7 @@ inline void render_tracking_noise_frame(const ImageView& in, const ImageView& ou
         // 4g) حبيبات أساسية + ذاكرة زمنية (تخزين قبل scanline لتجنب التراكم) + تحويل
         {
             const float fbm  = have_prev ? std::min(0.85f, p.feedback_decay * (0.25f + 0.55f * t)) : 0.f;
-            const float scan = 1.f - 0.24f * (((y & 1) == 0) ? 0.85f : 0.15f);
+            const float scan = 1.f - 0.24f * (((y & 1) == 0) ? 0.85f : 0.15f) * t;
             const size_t ro  = static_cast<size_t>(y) * W;
             float *qY = &st.pY[ro], *qI = &st.pI[ro], *qQ = &st.pQ[ro];
             for (int x = 0; x < W; ++x) {
