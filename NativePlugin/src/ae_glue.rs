@@ -464,9 +464,9 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Float { min: 0.0, max: 90.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Coverage", Binding::NativeTrackingCoverage,
         ControlKind::Float { min: 10.0, max: 98.0, default: 44.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 2, "DSP Wave Intensity", Binding::NativeTrackingWave,
+    push_control(&mut groups, &mut all, &mut id, 2, "DCP Wave Intensity", Binding::NativeTrackingWave,
         ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 2, "DSP Snow Intensity", Binding::NativeTrackingSnow,
+    push_control(&mut groups, &mut all, &mut id, 2, "DCP Snow Intensity", Binding::NativeTrackingSnow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Stretch", Binding::NativeTrackingStretch,
         ControlKind::Float { min: 25.0, max: 300.0, default: 100.0, step: 1.0 });
@@ -1974,7 +1974,7 @@ mod native_dsp_tests {
             assert!(!state.is_null(), "native tracking state should initialize");
             unsafe {
                 vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
-                    12, 0.48, 0.82, 0.22, 2.0, mode, 0);
+                    12, 0.0, 0.48, 0.82, 0.22, 2.0, mode, 0);
                 vhs_native_destroy(state);
             }
             assert_ne!(pixels, original, "tracking mode {mode} should change the frame");
@@ -1993,9 +1993,9 @@ mod native_dsp_tests {
         assert!(!state_a.is_null() && !state_b.is_null());
         unsafe {
             vhs_native_tracking(state_a, wide_rf.as_mut_ptr(), width as i32, height as i32,
-                24, 0.72, 0.90, 0.35, 2.4, 2, 0);
+                24, 0.0, 0.72, 0.90, 0.35, 2.4, 2, 0);
             vhs_native_tracking(state_b, edge_flutter.as_mut_ptr(), width as i32, height as i32,
-                24, 0.72, 0.90, 0.35, 2.4, 3, 0);
+                24, 0.0, 0.72, 0.90, 0.35, 2.4, 3, 0);
             vhs_native_destroy(state_a);
             vhs_native_destroy(state_b);
         }
