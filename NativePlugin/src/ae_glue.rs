@@ -1288,6 +1288,12 @@ impl AdobePluginGlobal for Plugin {
     }
 }
 
+fn update_native_tracking_mode(native: &mut Map<String, Value>, mode: f64) {
+    let mode = mode.round().clamp(0.0, 3.0);
+    native.insert("mode".into(), Value::from(mode));
+    native.insert("enabled".into(), Value::Bool(mode > 0.0));
+}
+
 fn apply_controls(
     look: &mut Look,
     set: &ControlSet,
@@ -1380,9 +1386,7 @@ fn apply_controls(
                 let mut native: Map<String, Value> = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
                 match &c.binding {
                     Binding::NativeTrackingPreset => {
-                        let mode = value.round().clamp(0.0, 3.0);
-                        native.insert("mode".into(), Value::from(mode));
-                        native.insert("enabled".into(), Value::Bool(mode > 0.0));
+                        update_native_tracking_mode(&mut native, value);
                         // Independent switch: leave ntsc-rs Tracking Error untouched.
                     }
                     Binding::NativeTrackingHeight => { native.insert("height".into(), Value::from(value.clamp(0.0, 90.0))); }
@@ -2232,6 +2236,21 @@ mod native_dsp_tests {
                 assert_eq!(pixel[3], 255, "Tracking Error 2 changed alpha in direction {direction}");
             }
         }
+    }
+
+    #[test]
+    fn native_tracking_error_2_mode_does_not_override_original_tracking_enable() {
+        let mut look = Look::default();
+        let mut ntsc = ntscrt_engine::ntsc_default_values();
+        ntsc.insert("tracking_noise".into(), Value::Bool(true));
+        look.ntsc_settings = Some(ntsc);
+        let mut native = Map::new();
+        update_native_tracking_mode(&mut native, 3.0);
+        assert_eq!(native.get("enabled").and_then(Value::as_bool), Some(true));
+        assert_eq!(look.ntsc_settings.as_ref().and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool), Some(true));
+        update_native_tracking_mode(&mut native, 0.0);
+        assert_eq!(native.get("enabled").and_then(Value::as_bool), Some(false));
+        assert_eq!(look.ntsc_settings.as_ref().and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool), Some(true));
     }
 
     #[test]
