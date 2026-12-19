@@ -1739,20 +1739,31 @@ fn apply_tape_wrinkle(image: &mut Image, frame: i64, scroll_speed: f64, chance: 
         if distance >= outer { continue; }
         let edge = 1.0 - distance / outer;
         let t = edge * edge * (3.0 - 2.0 * edge);
+        let fold = ((y as f32 - band_y) / half.max(1.0)).clamp(-1.0, 1.0);
         let stretch = 1.0 + (2.2 + radius as f32 * 0.02) * t;
-        let source_y = band_y + (y as f32 - band_y) * stretch;
+        let pinch = (y as f32 - band_y) * stretch;
+        let ripple = (fold * 3.0 + frame as f32 * 0.31).sin() * half * 0.12 * t;
+        let source_y = band_y + pinch + ripple;
         let shear = ((y as f32 - band_y) * 0.11 + frame as f32 * 0.23).sin() * 3.5 * t;
         let chroma = (1.0 + radius as f32 * 0.055) * t;
+        let crease_width = (half * 0.12).max(1.0);
+        let dark_crease = (-((y as f32 - band_y) / crease_width).powi(2) * 2.0).exp() * 0.42 * t;
+        let bright_crease = (-((y as f32 - (band_y - crease_width * 2.2)) / (crease_width * 1.3)).powi(2) * 2.0).exp() * 0.24 * t;
         for x in 0..width {
             let i = (y * width + x) * 4;
-            let sx = x as f32 + shear;
+            let nx = x as f32 / width as f32;
+            let fold_wave = ((nx * 9.0 + frame as f32 * 0.17 + fold * 2.0).sin()) * half * 0.035 * t;
+            let compression = (x as f32 - width as f32 * 0.5) * 0.018 * t;
+            let sx = x as f32 + shear + fold_wave - compression;
             let warped_r = sample_wrinkle_channel(&original, width, height, sx + chroma, source_y, 0);
             let warped_g = sample_wrinkle_channel(&original, width, height, sx, source_y, 1);
             let warped_b = sample_wrinkle_channel(&original, width, height, sx - chroma, source_y, 2);
             let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round().clamp(0.0, 255.0) as u8;
-            image.rgba[i] = mix(original[i], warped_r);
-            image.rgba[i + 1] = mix(original[i + 1], warped_g);
-            image.rgba[i + 2] = mix(original[i + 2], warped_b);
+            for (channel, warped) in [(0usize, warped_r), (1usize, warped_g), (2usize, warped_b)] {
+                let base = mix(original[i + channel], warped) as f32;
+                let folded = base * (1.0 - dark_crease) + 255.0 * bright_crease;
+                image.rgba[i + channel] = folded.clamp(0.0, 255.0).round() as u8;
+            }
         }
     }
 }
