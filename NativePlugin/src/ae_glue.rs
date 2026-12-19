@@ -448,12 +448,16 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 5, "Sharpen", Binding::VhsProSharpen,
         ControlKind::Float { min: 0.0, max: 100.0, default: sharpen_default, step: 1.0 });
 
+    let tracking_default = base.raw.get("native_tracking").and_then(Value::as_object)
+        .and_then(|m| m.get("mode")).and_then(Value::as_f64)
+        .unwrap_or_else(|| if base.ntsc_settings.as_ref()
+            .and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 });
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
             options: vec!["Off".into(), "Original VHS Tracking".into(),
                 "Wide RF Head Drift — Cyan".into(), "Tape Edge Flutter — Magenta".into()],
             values: vec![0.0, 1.0, 2.0, 3.0],
-            default: 0.0,
+            default: tracking_default,
         });
     push_control(&mut groups, &mut all, &mut id, 2, "DSP Height / Coverage", Binding::NativeTrackingHeight,
         ControlKind::Float { min: 0.0, max: 100.0, default: 44.0, step: 0.1 });
@@ -971,7 +975,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NativeTrackingPreset => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("mode")).and_then(Value::as_f64)
             .unwrap_or_else(|| if look.raw.get("native_tracking").and_then(Value::as_object)
-                .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 }),
+                .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 1.0 }
+                else if look.ntsc_settings.as_ref().and_then(|m| m.get("tracking_noise"))
+                    .and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 }),
         Binding::NativeTrackingHeight => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(44.0),
         Binding::NativeTrackingWave => look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1317,6 +1323,10 @@ fn apply_controls(
                         let mode = value.round().clamp(0.0, 3.0);
                         native.insert("mode".into(), Value::from(mode));
                         native.insert("enabled".into(), Value::Bool(mode > 0.0));
+                        // Mode 1 is the original ntsc-rs tracking-noise implementation,
+                        // not the later custom overlay. Keep its original chroma intact.
+                        let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+                        settings.insert("tracking_noise".into(), Value::Bool(mode == 1.0));
                     }
                     Binding::NativeTrackingHeight => { native.insert("height".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingWave => { native.insert("wave".into(), Value::from(value.clamp(0.0, 100.0))); }
@@ -1786,7 +1796,8 @@ fn render(
     let tracking_mode = tracking.and_then(|m| m.get("mode")).and_then(Value::as_f64)
         .unwrap_or_else(|| if tracking.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 })
         .round().clamp(0.0, 3.0) as i32;
-    let tracking_enabled = tracking_mode > 0;
+    // Mode 1 is rendered by ntsc-rs itself. The custom overlay is only for modes 2 and 3.
+    let tracking_enabled = tracking_mode >= 2;
     if tracking_enabled && tracking_blend_in {
         if *native_state == 0 {
             let created = unsafe { vhs_native_create() };
