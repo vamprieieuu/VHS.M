@@ -81,9 +81,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     // VHS tracking chroma bias; the other two use separate, restrained RF hues.
     params.green_bias_i = 0.0f;
     params.green_bias_q = 0.0f;
-    params.black_streak_density = 0.0f;
-    params.dropout_strength = 0.0f;
-    params.grain_bed = 0.0f;
     params.spark_chroma_gain = 1.85f;
     params.band_top_y = 0.0f;
     params.band_bottom_y = safe_coverage;
