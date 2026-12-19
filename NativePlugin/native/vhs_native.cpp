@@ -1,6 +1,5 @@
 #include "vhs_tracking_dsp.hpp"
 #include "vhs_engine.hpp"
-#include "vhs_grain.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -198,30 +197,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     }
 }
 
-
-struct VhsGrainPixel {
-    std::uint8_t red, green, blue, alpha;
-};
-
-void vhs_native_grain(std::uint8_t* rgba, int width, int height, float time_seconds,
-                      float intensity, float detail, float frequency) {
-    if (!rgba || width < 1 || height < 1 || intensity <= 0.0f) return;
-    vhsgrain::Params params;
-    const float amount = std::clamp(intensity, 0.0f, 1.0f);
-    const float fine = std::clamp(detail, 0.0f, 1.0f);
-    params.fps = std::clamp(frequency, 1.0f, 60.0f);
-    params.timeSec = std::max(0.0f, time_seconds);
-    params.speckleAmt = amount;
-    params.mottleAmt = amount;
-    params.headBarAmt = amount * 0.72f;
-    params.speckleCellW = 5.0f - 4.0f * fine;
-    params.speckleCellH = 3.5f - 2.5f * fine;
-    params.screenOverSource = true;
-    params.mix = 1.0f;
-    auto* pixels = reinterpret_cast<VhsGrainPixel*>(rgba);
-    const std::size_t row_bytes = static_cast<std::size_t>(width) * sizeof(VhsGrainPixel);
-    vhsgrain::render(pixels, row_bytes, width, height, params, pixels, row_bytes);
-}
 
 void vhs_native_engine(void* opaque, std::uint8_t* rgba, int width, int height, int frame, const float* values) {
     if (!opaque || !rgba || width < 2 || height < 2) return;
