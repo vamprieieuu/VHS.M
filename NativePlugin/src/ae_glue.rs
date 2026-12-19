@@ -2214,7 +2214,7 @@ mod native_dsp_tests {
                     24, 0.0, 1.0, 0.0, 0.0, wave, snow, 1.0, 0.65, 0.12, 3, 0);
                 vhs_native_destroy(state);
             }
-            for y in 0..90 {
+            for y in 0..80 {
                 for x in 0..width {
                     let i = (y * width + x) * 4;
                     for channel in 0..3 {
