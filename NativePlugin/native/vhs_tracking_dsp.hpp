@@ -32,7 +32,7 @@
 namespace vhs_tracking_dsp {
 
 constexpr float kTwoPi  = 6.28318530718f;
-constexpr int   kMaxSeg = 6;  // max bursts / streaks per scanline
+constexpr int   kMaxSeg = 16; // maximum independent line events per scanline
 
 // ----------------------------------------------------------------------------
 // Basic types
@@ -356,12 +356,6 @@ inline void advance_rows(std::vector<RowState>& rs, int H, const TrackingParams&
     }
 }
 
-inline void palette_iq(int k, float& di, float& dq) {
-    static const RGB pal[5] = {{0.f, 1.f, 1.f}, {1.f, 0.1f, 0.1f}, {0.1f, 1.f, 0.1f}, {1.f, 0.f, 1.f}, {0.1f, 0.1f, 1.f}};
-    const YIQ c = to_yiq(pal[((k % 5) + 5) % 5]);
-    const float n = std::sqrt(c.i * c.i + c.q * c.q);
-    di = c.i / n; dq = c.q / n;
-}
 
 // ----------------------------------------------------------------------------
 // Per-row parameter generation (bursts, streaks, shear, gain, notch)
