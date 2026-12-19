@@ -1327,6 +1327,15 @@ fn apply_controls(
                         // not the later custom overlay. Keep its original chroma intact.
                         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                         settings.insert("tracking_noise".into(), Value::Bool(mode == 1.0));
+                        if mode == 1.0 {
+                            // Exact tracking-noise values from the repository's original
+                            // "Tracking Noise up" preset, retaining ntsc-rs's native color.
+                            settings.insert("tracking_noise_height".into(), Value::from(79.0));
+                            settings.insert("tracking_noise_noise_intensity".into(), Value::from(0.25));
+                            settings.insert("tracking_noise_snow_anisotropy".into(), Value::from(0.25));
+                            settings.insert("tracking_noise_snow_intensity".into(), Value::from(0.025));
+                            settings.insert("tracking_noise_wave_intensity".into(), Value::from(15.0));
+                        }
                     }
                     Binding::NativeTrackingHeight => { native.insert("height".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingWave => { native.insert("wave".into(), Value::from(value.clamp(0.0, 100.0))); }
