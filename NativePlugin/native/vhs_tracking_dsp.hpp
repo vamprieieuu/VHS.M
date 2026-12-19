@@ -200,8 +200,8 @@ inline TrackingParams sanitize_params(TrackingParams p) {
     auto ci = [](int& v, int lo, int hi) { v = std::clamp(v, lo, hi); };
 
     cl(p.band_top_y, 0.f, 0.8f);
-    cl(p.band_bottom_y, 0.1f, 0.98f);
-    if (p.band_bottom_y < p.band_top_y + 0.05f) p.band_bottom_y = std::min(0.98f, p.band_top_y + 0.05f);
+    cl(p.band_bottom_y, 0.1f, 1.0f);
+    if (p.band_bottom_y < p.band_top_y + 0.05f) p.band_bottom_y = std::min(1.0f, p.band_top_y + 0.05f);
     cl(p.band_feather, 0.005f, 0.3f);
     cl(p.position_x, -1.f, 1.f);
     cl(p.position_y, -1.f, 1.f);
@@ -317,7 +317,7 @@ inline Geom make_geom(const TrackingParams& p, int frame_idx) {
     g.held  = frame_idx / std::max(1, p.hold_frames);
     g.drift = 0.045f * std::sin(g.time * 1.35f);
     g.top   = std::clamp(p.band_top_y + g.drift * 0.4f + p.position_y, 0.f, 0.8f);
-    g.bot   = std::clamp(p.band_bottom_y + g.drift + p.position_y, 0.1f, 0.98f);
+    g.bot   = std::clamp(p.band_bottom_y + g.drift + p.position_y, 0.1f, 1.0f);
     return g;
 }
 
