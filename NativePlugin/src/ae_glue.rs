@@ -1272,6 +1272,15 @@ impl AdobePluginGlobal for Plugin {
             let end = ParamID(60_001 + (i as u16) * 2);
             params.add_group(start, end, &group.name, true, |p| {
                 for c in &group.controls { add_control(p, c)?; }
+                if group.name == "Screen Damage" {
+                    p.add_with_flags(
+                        ParamID(59_972),
+                        "Load Custom Text",
+                        ae::ButtonDef::setup(|d| { d.set_label("Load Custom Text"); }),
+                        ae::ParamFlag::SUPERVISE,
+                        ae::ParamUIFlags::NONE,
+                    )?;
+                }
                 Ok(())
             })?;
         }
@@ -1299,6 +1308,13 @@ impl AdobePluginGlobal for Plugin {
                     match save_preset_json(params) {
                         Ok(()) => {}
                         Err(error) => out_data.set_return_msg(&format!("VHS.M Save Preset failed: {error}")),
+                    }
+                    return Ok(());
+                }
+                if params.index(ParamID(59_972)) == Some(param_index) {
+                    match load_custom_osd_text() {
+                        Ok(()) => {}
+                        Err(error) => out_data.set_return_msg(&format!("VHS.M Custom Text failed: {error}")),
                     }
                     return Ok(());
                 }
@@ -1420,6 +1436,41 @@ impl AdobePluginGlobal for Plugin {
     }
 }
 
+
+static CUSTOM_OSD_TEXT: OnceLock<std::sync::Mutex<String>> = OnceLock::new();
+
+fn custom_osd_text() -> String {
+    CUSTOM_OSD_TEXT.get_or_init(|| std::sync::Mutex::new(String::new()))
+        .lock().map(|text| text.clone()).unwrap_or_default()
+}
+
+fn set_custom_osd_text(text: String) {
+    if let Ok(mut current) = CUSTOM_OSD_TEXT.get_or_init(|| std::sync::Mutex::new(String::new())).lock() {
+        *current = text.chars()
+            .filter(|ch| ch.is_ascii() && (!ch.is_control() || *ch == ' '))
+            .take(96)
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+    }
+}
+
+fn load_custom_osd_text() -> Result<(), String> {
+    let Some(path) = rfd::FileDialog::new()
+        .add_filter("Text file (*.txt)", &["txt"])
+        .set_title("Load VCR OSD Custom Text")
+        .pick_file() else { return Ok(()); };
+    let metadata = std::fs::metadata(&path).map_err(|e| format!("Cannot inspect text file: {e}"))?;
+    if metadata.len() > 4096 {
+        return Err("Custom OSD text file must be 4 KiB or smaller".into());
+    }
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Cannot read custom OSD text file: {e}"))?;
+    set_custom_osd_text(text);
+    Ok(())
+}
+
 const PRESET_JSON_SCHEMA_VERSION: u64 = 1;
 const PRESET_JSON_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -1532,6 +1583,10 @@ fn save_preset_json(params: &ae::Parameters<ParamID>) -> Result<(), String> {
             return Err(format!("{} contains a non-finite value", control.label));
         }
         parameters.insert(preset_binding_key(&control.binding), Value::from(value));
+    }
+    let custom_text = custom_osd_text();
+    if !custom_text.is_empty() {
+        parameters.insert("screen_damage.custom_text".into(), Value::String(custom_text));
     }
 
     let mut root = Map::new();
@@ -1665,6 +1720,9 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
             };
             set_control_value(params, control, value)
                 .map_err(|e| format!("Could not import {}: {e}", control.label))?;
+        }
+        if let Some(text) = saved.get("screen_damage.custom_text").and_then(Value::as_str) {
+            set_custom_osd_text(text.to_string());
         }
     }
     Ok(())
@@ -2301,9 +2359,11 @@ fn vcr_osd_keyword(index: usize, look: &Look) -> String {
         "AUTO TRACK", "CH 03", "CUSTOM TEXT",
     ];
     if index == 19 {
-        look.raw.get("screen_damage").and_then(Value::as_object)
+        let from_look = look.raw.get("screen_damage").and_then(Value::as_object)
             .and_then(|m| m.get("custom_text")).and_then(Value::as_str)
-            .unwrap_or("CUSTOM TEXT").chars().take(96).collect()
+            .map(str::to_string).unwrap_or_default();
+        let value = if from_look.is_empty() { custom_osd_text() } else { from_look };
+        if value.is_empty() { "CUSTOM TEXT".to_string() } else { value.chars().take(96).collect() }
     } else {
         WORDS.get(index.min(WORDS.len()-1)).unwrap_or(&"").to_string()
     }
