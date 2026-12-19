@@ -17,7 +17,7 @@ extern "C" {
     fn vhs_native_destroy(state: *mut std::ffi::c_void);
     fn vhs_native_tracking(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32,
-        frame: i32, tracking_height: f32, coverage: f32, position_x: f32, position_y: f32, wave: f32, snow: f32, stretch: f32, intensity: f32, mode: i32, direction: i32,
+        frame: i32, tracking_height: f32, coverage: f32, position_x: f32, position_y: f32, wave: f32, snow: f32, stretch: f32, intensity: f32, shadow: f32, mode: i32, direction: i32,
     );
     fn vhs_native_engine(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32, params: *const f32,
@@ -67,6 +67,7 @@ enum Binding {
     NativeTrackingPreset,
     NativeTrackingHeight,
     NativeTrackingCoverage,
+    NativeTrackingShadow,
     NativeTrackingPositionX,
     NativeTrackingPositionY,
     NativeTrackingIntensity,
@@ -474,14 +475,16 @@ fn build_controls() -> Result<ControlSet, String> {
         });
     push_control(&mut groups, &mut all, &mut id, 2, "Height", Binding::NativeTrackingHeight,
         ControlKind::Float { min: 0.0, max: 90.0, default: 0.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 2, "Coverage", Binding::NativeTrackingCoverage,
-        ControlKind::Float { min: 10.0, max: 98.0, default: 44.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Height Stretch", Binding::NativeTrackingCoverage,
+        ControlKind::Float { min: 0.0, max: 300.0, default: 100.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Position X", Binding::NativeTrackingPositionX,
         ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Position Y", Binding::NativeTrackingPositionY,
         ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Intensity (Lines)", Binding::NativeTrackingIntensity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Shadow", Binding::NativeTrackingShadow,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 12.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "DCP Wave Intensity", Binding::NativeTrackingWave,
         ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "DCP Snow Intensity", Binding::NativeTrackingSnow,
@@ -1179,9 +1182,9 @@ impl AdobePluginGlobal for Plugin {
                     let look = selected_look(params)?;
                     for control in &set.controls {
                         if matches!(&control.binding,
-                            Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage
+                            Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage | Binding::NativeTrackingShadow
                             | Binding::NativeTrackingPositionX | Binding::NativeTrackingPositionY | Binding::NativeTrackingIntensity
-                            | Binding::NativeTrackingWave | Binding::NativeTrackingSnow
+                            | Binding::NativeTrackingWave | Binding::NativeTrackingSnow | Binding::NativeTrackingShadow
                             | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection) {
                             continue;
                         }
@@ -1370,7 +1373,7 @@ fn apply_controls(
                 look.raw.insert("tape_wrinkle".into(), Value::Object(wrinkle));
             }
             Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage | Binding::NativeTrackingPositionX | Binding::NativeTrackingPositionY | Binding::NativeTrackingIntensity | Binding::NativeTrackingWave
-            | Binding::NativeTrackingSnow | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection => {
+            | Binding::NativeTrackingSnow | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection | Binding::NativeTrackingShadow => {
                 let mut native: Map<String, Value> = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
                 match &c.binding {
                     Binding::NativeTrackingPreset => {
@@ -1392,7 +1395,8 @@ fn apply_controls(
                         }
                     }
                     Binding::NativeTrackingHeight => { native.insert("height".into(), Value::from(value.clamp(0.0, 90.0))); }
-                    Binding::NativeTrackingCoverage => { native.insert("coverage".into(), Value::from(value.clamp(10.0, 98.0))); }
+                    Binding::NativeTrackingCoverage => { native.insert("coverage".into(), Value::from(value.clamp(0.0, 300.0))); }
+                    Binding::NativeTrackingShadow => { native.insert("shadow".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingPositionX => { native.insert("position_x".into(), Value::from(value.clamp(-100.0, 100.0))); }
                     Binding::NativeTrackingPositionY => { native.insert("position_y".into(), Value::from(value.clamp(-100.0, 100.0))); }
                     Binding::NativeTrackingIntensity => { native.insert("intensity".into(), Value::from(value.clamp(0.0, 100.0))); }
@@ -1405,7 +1409,8 @@ fn apply_controls(
                 native.entry("mode").or_insert(Value::from(0));
                 native.entry("enabled").or_insert(Value::Bool(false));
                 native.entry("height").or_insert(Value::from(0.0));
-                native.entry("coverage").or_insert(Value::from(44.0));
+                native.entry("coverage").or_insert(Value::from(100.0));
+                native.entry("shadow").or_insert(Value::from(12.0));
                 native.entry("position_x").or_insert(Value::from(0.0));
                 native.entry("position_y").or_insert(Value::from(0.0));
                 native.entry("intensity").or_insert(Value::from(65.0));
@@ -1916,17 +1921,18 @@ fn render(
             *native_state = created as usize;
         }
         let height = tracking.and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
-        let coverage = tracking.and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(44.0) as f32 / 100.0;
+        let coverage = tracking.and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
         let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
         let wave = tracking.and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0) as f32 / 100.0;
         let snow = tracking.and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let stretch = tracking.and_then(|m| m.get("stretch")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
+        let shadow = tracking.and_then(|m| m.get("shadow")).and_then(Value::as_f64).unwrap_or(12.0) as f32 / 100.0;
         let direction = tracking.and_then(|m| m.get("direction")).and_then(Value::as_f64).unwrap_or(0.0).round().clamp(0.0, 3.0) as i32;
         unsafe { vhs_native_tracking(*native_state as *mut std::ffi::c_void, source.rgba.as_mut_ptr(),
             source.width as i32, source.height as i32, frame.clamp(0, i32::MAX as i64) as i32,
-            height, coverage, position_x, position_y, wave, snow, stretch, intensity, tracking_mode, direction); }
+            height, coverage, position_x, position_y, wave, snow, stretch, intensity, shadow, tracking_mode, direction); }
     }
     let shaders = shader_directory()?;
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
