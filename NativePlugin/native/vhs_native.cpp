@@ -168,42 +168,35 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
 
     vhs_tracking_dsp::OSDStamp osd;
     osd.enabled = false;
-    // Build the exact per-row tracking geometry first. Snow is laid into those
-    // signal-failure segments before the tracking DSP distorts the image, so it
-    // stays inside the error itself instead of washing the whole horizontal band.
-    state.tracking.ensure(ow, oh);
-    {
-        std::vector<vhs_tracking_dsp::RowState> snow_rows(static_cast<std::size_t>(oh));
-        const auto geom = vhs_tracking_dsp::make_geom(params, frame);
-        vhs_tracking_dsp::advance_rows(snow_rows, oh, params, geom);
-        vhs_tracking_dsp::build_row_params(snow_rows, state.tracking.rp, geom, params, ow, oh);
-    }
+    // Generate deterministic RF snow first, confined to the same vertical
+    // tracking-error band. The tracking DSP is rendered afterward over it.
     if (safe_snow > 0.0f) {
-        const auto& rows = state.tracking.rp;
+        const auto geom = vhs_tracking_dsp::make_geom(params, frame);
         for (int y = 0; y < oh; ++y) {
-            const auto& row = rows[static_cast<std::size_t>(y)];
-            if (row.t <= 0.001f || row.nb <= 0) continue;
-            for (int k = 0; k < row.nb; ++k) {
-                const auto& burst = row.bursts[static_cast<std::size_t>(k)];
-                for (int x = burst.x0; x <= burst.x1; ++x) {
-                    const int snow_x = (x - static_cast<int>(std::round(params.position_x * static_cast<float>(ow))) + ow) % ow;
-                    const int snow_y = (y - static_cast<int>(std::round(params.position_y * static_cast<float>(oh))) + oh) % oh;
-                    const std::uint32_t seed = static_cast<std::uint32_t>(frame) * 0x9E3779B9u
-                        ^ static_cast<std::uint32_t>(snow_x) * 0x85EBCA6Bu
-                        ^ static_cast<std::uint32_t>(snow_y) * 0xC2B2AE35u;
-                    std::uint32_t h = seed;
-                    h ^= h >> 16; h *= 0x7FEB352Du;
-                    h ^= h >> 15; h *= 0x846CA68Bu;
-                    h ^= h >> 16;
-                    const float grain = static_cast<float>(h & 0x00FFFFFFu) / 16777215.0f;
-                    const float mix = safe_snow * std::clamp(row.t, 0.0f, 1.0f)
-                        * (0.18f + 0.62f * grain);
-                    const std::size_t at = (static_cast<std::size_t>(y) * ow + x) * 4;
-                    for (int c = 1; c <= 3; ++c) {
-                        const float src = static_cast<float>(oriented[at + c]);
-                        oriented[at + c] = static_cast<std::uint8_t>(
-                            std::clamp(src + (255.0f - src) * mix, 0.0f, 255.0f));
-                    }
+            const float ny = static_cast<float>(y) / static_cast<float>(std::max(1, oh - 1));
+            const float band_in = vhs_tracking_dsp::smoothstep(
+                geom.top - params.band_feather, geom.top + 0.01f, ny);
+            const float band_out = 1.0f - vhs_tracking_dsp::smoothstep(
+                geom.bot - params.band_feather, geom.bot + params.band_feather, ny);
+            const float band_mask = std::clamp(band_in * band_out, 0.0f, 1.0f);
+            if (band_mask <= 0.001f) continue;
+            for (int x = 0; x < ow; ++x) {
+                const int snow_x = (x - static_cast<int>(std::round(params.position_x * static_cast<float>(ow))) + ow) % ow;
+                const int snow_y = (y - static_cast<int>(std::round(params.position_y * static_cast<float>(oh))) + oh) % oh;
+                const std::uint32_t seed = static_cast<std::uint32_t>(frame) * 0x9E3779B9u
+                    ^ static_cast<std::uint32_t>(snow_x) * 0x85EBCA6Bu
+                    ^ static_cast<std::uint32_t>(snow_y) * 0xC2B2AE35u;
+                std::uint32_t h = seed;
+                h ^= h >> 16; h *= 0x7FEB352Du;
+                h ^= h >> 15; h *= 0x846CA68Bu;
+                h ^= h >> 16;
+                const float grain = static_cast<float>(h & 0x00FFFFFFu) / 16777215.0f;
+                const float mix = safe_snow * band_mask * (0.18f + 0.62f * grain);
+                const std::size_t at = (static_cast<std::size_t>(y) * ow + x) * 4;
+                for (int c = 1; c <= 3; ++c) {
+                    const float src = static_cast<float>(oriented[at + c]);
+                    oriented[at + c] = static_cast<std::uint8_t>(
+                        std::clamp(src + (255.0f - src) * mix, 0.0f, 255.0f));
                 }
             }
         }
