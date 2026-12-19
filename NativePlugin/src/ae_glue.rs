@@ -2017,6 +2017,26 @@ mod native_dsp_tests {
     }
     
     #[test]
+    fn original_vhs_noise_cpp_port_is_deterministic_and_preserves_alpha() {
+        let width = 96usize;
+        let height = 72usize;
+        let original = test_frame(width, height);
+        let mut first = original.clone();
+        let mut second = original.clone();
+        unsafe {
+            vhs_native_noise(first.as_mut_ptr(), width as i32, height as i32, 18, 0.95, 0.0);
+            vhs_native_noise(second.as_mut_ptr(), width as i32, height as i32, 18, 0.95, 0.0);
+        }
+        assert_ne!(first, original, "the original two-pass VHS noise must visibly alter the picture");
+        assert_eq!(first, second, "the same frame and settings must render deterministically");
+        assert!(first.chunks_exact(4).zip(original.chunks_exact(4))
+            .all(|(after, before)| after[3] == before[3]), "VHS noise must preserve source alpha");
+        let mut bottom = original.clone();
+        unsafe { vhs_native_noise(bottom.as_mut_ptr(), width as i32, height as i32, 18, 0.95, 0.5); }
+        assert_ne!(bottom, first, "Bottom VHS Noise must alter the original lower-edge noise distribution");
+    }
+
+    #[test]
     fn tracking_modes_have_distinct_shape_profiles_without_palette_overlays() {
         let width = 160usize;
         let height = 120usize;
