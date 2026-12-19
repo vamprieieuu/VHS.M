@@ -94,7 +94,10 @@ inline float static_one_pixel(int x, int y, int width, int height, int frame, fl
     static const float vsync_time[8] = {0.0f,0.4f,1.5f,4.7f,5.2f,7.8f,9.1f,10.0f};
     static const float vsync_value[8] = {0.0f,50.0f,0.0f,322.0f,1.0f,-200.0f,1.0f,0.0f};
 
-    const float t = std::fmod(std::max(0.0f, seconds), 10.0f);
+    // AE composition time may begin at exactly zero, while the original live
+    // Godot scene has already advanced by the time its first frame is displayed.
+    // Start at the smallest meaningful shader time instead of emitting an all-black frame.
+    const float t = std::fmod(std::max(0.001f, seconds), 10.0f);
     const float ix = cubic_track(track_time, interference_x, 8, t, 10.0f);
     const float iy = cubic_track(track_time, interference_y, 8, t, 10.0f);
     const float vsync = cubic_track(vsync_time, vsync_value, 8, t, 10.0f);
@@ -109,7 +112,7 @@ inline float static_one_pixel(int x, int y, int width, int height, int frame, fl
         (static_cast<float>(width) * static_cast<float>(width));
     const float st_y = (static_cast<float>(y) + 0.5f) /
         (static_cast<float>(height) * static_cast<float>(height));
-    return shader_one(seconds, st_x, st_y, animated_vsync, mouse_x, mouse_y);
+    return shader_one(t, st_x, st_y, animated_vsync, mouse_x, mouse_y);
 }
 
 } // namespace
@@ -131,7 +134,9 @@ extern "C" void vhs_native_static_noise(
                 // WebGL gl_FragCoord uses a bottom-left origin and pixel centers.
                 const float gl_x = static_cast<float>(x) + 0.5f;
                 const float gl_y = static_cast<float>(height - y) - 0.5f;
-                sample = shader_two(gl_x, gl_y, time_seconds);
+                // A zero evolve value makes e=fract(evolve*0.01) equal zero,
+                // collapsing the original shader equation at AE's timeline origin.
+                sample = shader_two(gl_x, gl_y, std::max(0.001f, time_seconds));
             }
             const auto gray = static_cast<std::uint8_t>(
                 std::lround(std::clamp(sample, 0.0f, 1.0f) * 255.0f));

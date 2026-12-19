@@ -544,7 +544,7 @@ mod tests {
         cfg.enabled = true;
         cfg.mode = 5;
         cfg.opacity = 1.0;
-        cfg.time_seconds = 1.25;
+        cfg.time_seconds = 0.0;
         let width = 128usize;
         let height = 72usize;
         let mut first = vec![40u8; width * height * 4];
@@ -554,6 +554,10 @@ mod tests {
         cfg.time_seconds += 1.0 / 30.0;
         compose(&mut second, width, height, 31, &cfg);
         assert_ne!(first, second, "Static Noise 1 must update between rendered frames");
+        let mut levels = [false; 256];
+        for p in first.chunks_exact(4) { levels[p[0] as usize] = true; }
+        assert!(levels.iter().filter(|used| **used).count() > 32,
+            "Static Noise 1 must not collapse to a flat black frame at time zero");
         assert!(first.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]),
             "Static Noise 1 must preserve the source shader's monochrome output");
         assert!(first.chunks_exact(4).all(|p| p[3] == 177),
@@ -567,7 +571,7 @@ mod tests {
         cfg.enabled = true;
         cfg.mode = 6;
         cfg.opacity = 1.0;
-        cfg.time_seconds = 2.3;
+        cfg.time_seconds = 0.0;
         let width = 128usize;
         let height = 72usize;
         let mut first = vec![40u8; width * height * 4];
@@ -577,6 +581,10 @@ mod tests {
         cfg.time_seconds += 0.15;
         compose(&mut second, width, height, 73, &cfg);
         assert_ne!(first, second, "Static Noise 2 must evolve with its shader time uniform");
+        let mut levels = [false; 256];
+        for p in first.chunks_exact(4) { levels[p[0] as usize] = true; }
+        assert!(levels.iter().filter(|used| **used).count() > 32,
+            "Static Noise 2 must not collapse to a flat black frame at time zero");
         assert!(first.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]),
             "Static Noise 2 must preserve the source shader's monochrome output");
         assert!(first.chunks_exact(4).all(|p| p[3] == 177),
