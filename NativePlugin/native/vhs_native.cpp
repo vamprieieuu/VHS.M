@@ -13,6 +13,43 @@ struct VhsNativeState {
     int tracking_mode = -1;
 };
 
+namespace {
+constexpr int kVhsNoiseWidth = 320;
+constexpr int kVhsNoiseHeight = 240;
+
+struct VhsNoiseRgb {
+    float r, g, b;
+};
+
+inline float vhs_noise_fract(float value) {
+    return value - std::floor(value);
+}
+
+// Direct C++ translation of pass_1.frag and pass_2.frag.
+// Keep the source constants, random function, thresholds, directional
+// weights, iteration count, and 320x240 source raster unchanged.
+inline float vhs_noise_rand(float x, float y, float time) {
+    const float dot = x * 12.9898f + y * 78.233f + time * 37.719f;
+    return vhs_noise_fract(std::sin(dot) * 143758.5453f);
+}
+
+inline std::uint8_t vhs_noise_unorm8(float value) {
+    return static_cast<std::uint8_t>(
+        std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+}
+
+inline int vhs_noise_wrap_x(int x) {
+    x %= kVhsNoiseWidth;
+    return x < 0 ? x + kVhsNoiseWidth : x;
+}
+
+inline VhsNoiseRgb vhs_noise_texel(const std::vector<VhsNoiseRgb>& image, int x, int y) {
+    x = vhs_noise_wrap_x(x); // OpenGL's default GL_REPEAT horizontal wrap.
+    y = std::clamp(y, 0, kVhsNoiseHeight - 1);
+    return image[static_cast<std::size_t>(y) * kVhsNoiseWidth + x];
+}
+}
+
 extern "C" {
 
 void* vhs_native_create() {
@@ -199,42 +236,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
 }
 
 
-namespace {
-constexpr int kVhsNoiseWidth = 320;
-constexpr int kVhsNoiseHeight = 240;
-
-struct VhsNoiseRgb {
-    float r, g, b;
-};
-
-inline float vhs_noise_fract(float value) {
-    return value - std::floor(value);
-}
-
-// Direct C++ translation of pass_1.frag and pass_2.frag.
-// Keep the source constants, random function, thresholds, directional
-// weights, iteration count, and 320x240 source raster unchanged.
-inline float vhs_noise_rand(float x, float y, float time) {
-    const float dot = x * 12.9898f + y * 78.233f + time * 37.719f;
-    return vhs_noise_fract(std::sin(dot) * 143758.5453f);
-}
-
-inline std::uint8_t vhs_noise_unorm8(float value) {
-    return static_cast<std::uint8_t>(
-        std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
-}
-
-inline int vhs_noise_wrap_x(int x) {
-    x %= kVhsNoiseWidth;
-    return x < 0 ? x + kVhsNoiseWidth : x;
-}
-
-inline VhsNoiseRgb vhs_noise_texel(const std::vector<VhsNoiseRgb>& image, int x, int y) {
-    x = vhs_noise_wrap_x(x); // OpenGL's default GL_REPEAT horizontal wrap.
-    y = std::clamp(y, 0, kVhsNoiseHeight - 1);
-    return image[static_cast<std::size_t>(y) * kVhsNoiseWidth + x];
-}
-}
 
 void vhs_native_noise(std::uint8_t* rgba, int width, int height, int frame,
                      float overall_noise, float bottom_noise) {
