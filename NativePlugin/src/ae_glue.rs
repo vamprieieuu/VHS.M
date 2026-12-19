@@ -461,7 +461,7 @@ fn build_controls() -> Result<ControlSet, String> {
     let tracking_default = base.raw.get("native_tracking").and_then(Value::as_object)
         .and_then(|m| m.get("mode")).and_then(Value::as_f64)
         .unwrap_or_else(|| if base.ntsc_settings.as_ref()
-            .and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 });
+            .and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool).unwrap_or(false) { 2.0 } else { 0.0 });
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
             options: vec!["Off".into(), "Tracking Error 1".into(), "Tracking Error 2".into()],
@@ -472,12 +472,6 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Float { min: 0.0, max: 90.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Coverage", Binding::NativeTrackingCoverage,
         ControlKind::Float { min: 10.0, max: 98.0, default: 44.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 2, "Position X", Binding::NativeTrackingPositionX,
-        ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 2, "Position Y", Binding::NativeTrackingPositionY,
-        ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 2, "Tracking Intensity (Lines)", Binding::NativeTrackingIntensity,
-        ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 2, "Position X", Binding::NativeTrackingPositionX,
         ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Position Y", Binding::NativeTrackingPositionY,
