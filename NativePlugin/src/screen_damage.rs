@@ -92,11 +92,9 @@ fn blend_pixel(rgba: &mut [u8], width: usize, height: usize, x: i32, y: i32,
 }
 
 fn screen_color(mode: u8, x: usize, y: usize, width: usize, height: usize,
-    frame: i64, strength: f32) -> [f32; 3] {
+    frame: i64, strength: f32, scan: f32) -> [f32; 3] {
     let nx = x as f32 / width.max(1) as f32;
     let ny = y as f32 / height.max(1) as f32;
-    let n = noise(x, y, frame);
-    let scan = 0.965 + 0.035 * ((y as f32 * 1.7 + frame as f32 * 0.11).sin());
     match mode {
         1 => {
             let pulse = 0.94 + 0.06 * (ny * 8.0 + frame as f32 * 0.035).sin();
@@ -151,6 +149,7 @@ fn screen_color(mode: u8, x: usize, y: usize, width: usize, height: usize,
             [color[0] * scan, color[1] * scan, color[2] * scan]
         }
         4 => {
+            let n = noise(x, y, frame);
             // Damaged receiver: dark raster, unstable RGB carrier columns,
             // random snow and short horizontal sync breaks.
             let column = ((x / (2 + (strength * 7.0) as usize) + frame.max(0) as usize / 3) % 9) as f32;
@@ -311,8 +310,10 @@ pub fn compose(rgba: &mut [u8], width: usize, height: usize, frame: i64, cfg: &C
         let opacity = clamp01(cfg.opacity);
         let strength = clamp01(cfg.strength);
         for y in 0..height {
+            // One scanline modulation value per row, not one sine evaluation per pixel.
+            let scan = 0.965 + 0.035 * ((y as f32 * 1.7 + frame as f32 * 0.11).sin());
             for x in 0..width {
-                let color = screen_color(cfg.mode, x, y, width, height, frame, strength);
+                let color = screen_color(cfg.mode, x, y, width, height, frame, strength, scan);
                 blend_pixel(rgba,width,height,x as i32,y as i32,color,opacity);
             }
         }
