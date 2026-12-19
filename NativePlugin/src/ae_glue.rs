@@ -1344,7 +1344,7 @@ fn apply_controls(
             Binding::VhsProSharpen | Binding::VhsProSharpenFrequency => {
                 match &c.binding {
                     Binding::VhsProSharpen => {
-                        set_vhs_sharpen(&mut look, value);
+                        set_vhs_sharpen(&mut *look, value);
                     }
                     Binding::VhsProSharpenFrequency => {
                         let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
