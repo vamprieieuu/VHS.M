@@ -2210,7 +2210,7 @@ mod native_dsp_tests {
     }
 
     #[test]
-    fn tracking_error_2_does_not_generate_chroma_scanlines_in_any_direction() {
+    fn both_tracking_error_profiles_preserve_colored_yiq_scanlines() {
         let width = 128usize;
         let height = 96usize;
         let mut original = vec![0u8; width * height * 4];
@@ -2221,21 +2221,23 @@ mod native_dsp_tests {
             pixel[2] = value;
             pixel[3] = 255;
         }
-        for direction in 0..4 {
-            let mut pixels = original.clone();
-            let state = unsafe { vhs_native_create() };
-            assert!(!state.is_null());
-            unsafe {
-                vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
-                    31, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.12, 3, direction);
-                vhs_native_destroy(state);
-            }
-            for (index, pixel) in pixels.chunks_exact(4).enumerate() {
-                assert_eq!(pixel[0], pixel[1],
-                    "Tracking Error 2 introduced chroma at pixel {index}, direction {direction}");
-                assert_eq!(pixel[1], pixel[2],
-                    "Tracking Error 2 introduced chroma at pixel {index}, direction {direction}");
-                assert_eq!(pixel[3], 255, "Tracking Error 2 changed alpha in direction {direction}");
+        for mode in [1, 3] {
+            for direction in 0..4 {
+                let mut pixels = original.clone();
+                let state = unsafe { vhs_native_create() };
+                assert!(!state.is_null());
+                unsafe {
+                    vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
+                        31, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.12, mode, direction);
+                    vhs_native_destroy(state);
+                }
+                let colored_pixels = pixels.chunks_exact(4)
+                    .filter(|pixel| pixel[0] != pixel[1] || pixel[1] != pixel[2])
+                    .count();
+                assert!(colored_pixels > 0,
+                    "Tracking Error mode {mode} lost its original color in direction {direction}");
+                assert!(pixels.chunks_exact(4).all(|pixel| pixel[3] == 255),
+                    "Tracking Error mode {mode} changed alpha in direction {direction}");
             }
         }
     }
