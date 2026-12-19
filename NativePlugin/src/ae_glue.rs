@@ -22,6 +22,10 @@ extern "C" {
     fn vhs_native_engine(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32, params: *const f32,
     );
+    fn vhs_native_grain(
+        rgba: *mut u8, width: i32, height: i32, time_seconds: f32,
+        intensity: f32, detail: f32, frequency: f32,
+    );
 }
 
 
@@ -61,6 +65,10 @@ enum Binding {
     VhsProSaturation,
     VhsProSharpen,
     NoiseSnowIntensity,
+    VhsGrainEnabled,
+    VhsGrainIntensity,
+    VhsGrainDetail,
+    VhsGrainFrequency,
     NativeTrackingPreset,
     NativeTrackingHeight,
     NativeTrackingWave,
@@ -310,6 +318,15 @@ fn build_controls() -> Result<ControlSet, String> {
     // One Blend In switch affects only noise families which are enabled in the selected preset.
     push_control(&mut groups, &mut all, &mut id, 0, "Blend In", Binding::NoiseBlendIn("all".into()),
         ControlKind::Toggle { default: 1.0 });
+    let grain = base.raw.get("vhs_grain").and_then(Value::as_object);
+    push_control(&mut groups, &mut all, &mut id, 0, "Enable VHS Grain", Binding::VhsGrainEnabled,
+        ControlKind::Toggle { default: grain.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 0, "VHS Grain Intensity", Binding::VhsGrainIntensity,
+        ControlKind::Float { min: 0.0, max: 100.0, default: grain.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(28.0), step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 0, "VHS Grain Detail", Binding::VhsGrainDetail,
+        ControlKind::Float { min: 0.0, max: 100.0, default: grain.and_then(|m| m.get("detail")).and_then(Value::as_f64).unwrap_or(55.0), step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 0, "VHS Grain Frequency", Binding::VhsGrainFrequency,
+        ControlKind::Float { min: 1.0, max: 60.0, default: grain.and_then(|m| m.get("frequency")).and_then(Value::as_f64).unwrap_or(25.0), step: 1.0 });
 
     let down_enabled = base.downscale_enabled.unwrap_or(true);
     push_control(&mut groups, &mut all, &mut id, 3, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
@@ -983,6 +1000,14 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|m| m.get("stretch")).and_then(Value::as_f64).unwrap_or(100.0),
         Binding::NativeTrackingDirection => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("direction")).and_then(Value::as_f64).unwrap_or(0.0),
+        Binding::VhsGrainEnabled => look.raw.get("vhs_grain").and_then(Value::as_object)
+            .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
+        Binding::VhsGrainIntensity => look.raw.get("vhs_grain").and_then(Value::as_object)
+            .and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(28.0),
+        Binding::VhsGrainDetail => look.raw.get("vhs_grain").and_then(Value::as_object)
+            .and_then(|m| m.get("detail")).and_then(Value::as_f64).unwrap_or(55.0),
+        Binding::VhsGrainFrequency => look.raw.get("vhs_grain").and_then(Value::as_object)
+            .and_then(|m| m.get("frequency")).and_then(Value::as_f64).unwrap_or(25.0),
         Binding::NoiseSnowIntensity => {
             let defaults = ntscrt_engine::ntsc_default_values();
             look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
@@ -1334,6 +1359,21 @@ fn apply_controls(
                 native.entry("stretch").or_insert(Value::from(100.0));
                 native.entry("direction").or_insert(Value::from(0));
                 look.raw.insert("native_tracking".into(), Value::Object(native));
+            }
+            Binding::VhsGrainEnabled | Binding::VhsGrainIntensity | Binding::VhsGrainDetail | Binding::VhsGrainFrequency => {
+                let mut grain = look.raw.get("vhs_grain").and_then(Value::as_object).cloned().unwrap_or_default();
+                match &c.binding {
+                    Binding::VhsGrainEnabled => { grain.insert("enabled".into(), Value::Bool(value >= 0.5)); }
+                    Binding::VhsGrainIntensity => { grain.insert("intensity".into(), Value::from(value.clamp(0.0, 100.0))); }
+                    Binding::VhsGrainDetail => { grain.insert("detail".into(), Value::from(value.clamp(0.0, 100.0))); }
+                    Binding::VhsGrainFrequency => { grain.insert("frequency".into(), Value::from(value.clamp(1.0, 60.0))); }
+                    _ => unreachable!(),
+                }
+                grain.entry("enabled").or_insert(Value::Bool(false));
+                grain.entry("intensity").or_insert(Value::from(28.0));
+                grain.entry("detail").or_insert(Value::from(55.0));
+                grain.entry("frequency").or_insert(Value::from(25.0));
+                look.raw.insert("vhs_grain".into(), Value::Object(grain));
             }
             Binding::NoiseSnowIntensity => {
                 let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
@@ -1893,6 +1933,21 @@ fn render(
         unsafe { vhs_native_tracking(*native_state as *mut std::ffi::c_void, result.rgba.as_mut_ptr(),
             result.width as i32, result.height as i32, frame.clamp(0, i32::MAX as i64) as i32,
             coverage, wave, snow, stretch, tracking_mode, direction); }
+    }
+    if let Some(grain) = look.raw.get("vhs_grain").and_then(Value::as_object) {
+        let enabled = grain.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+        let intensity = grain.get("intensity").and_then(Value::as_f64).unwrap_or(28.0);
+        if enabled && intensity > 0.0 {
+            let detail = grain.get("detail").and_then(Value::as_f64).unwrap_or(55.0);
+            let frequency = grain.get("frequency").and_then(Value::as_f64).unwrap_or(25.0);
+            unsafe {
+                vhs_native_grain(
+                    result.rgba.as_mut_ptr(), result.width as i32, result.height as i32,
+                    frame.max(0) as f32 / 24.0, (intensity / 100.0) as f32,
+                    (detail / 100.0) as f32, frequency as f32,
+                );
+            }
+        }
     }
     from_rgba8(&result.rgba, &mut output);
     Ok(())
