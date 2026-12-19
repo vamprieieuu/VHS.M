@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Patch pinned ntsc-rs with VHS.M-native controls and VHS6RIFT-style effects."""
 from pathlib import Path
+import re
 
 def replace_once(source, old, new, label):
     count = source.count(old)
@@ -220,19 +221,14 @@ std = replace_once(std, '''                horiz_shift: 6.0,
                 position_y: 1.0,
                 direction: HeadSwitchingDirection::BottomToTop,
                 mid_line: SettingsBlock {''', "legacy head-switching initializer")
-std = replace_once(std, '''                            label: "Intensity",
-                            description: Some("Amount of sharpening to apply."),
-                            kind: SettingKind::FloatRange {
-                                range: 0.0..=5.0,
-                                logarithmic: false,
-                            },
-                            id: setting_id::VHS_SHARPEN_INTENSITY,''', '''                            label: "Intensity",
-                            description: Some("Amount of sharpening to apply."),
-                            kind: SettingKind::FloatRange {
-                                range: 0.0..=20.0,
-                                logarithmic: false,
-                            },
-                            id: setting_id::VHS_SHARPEN_INTENSITY,''', "VHS Sharpen intensity headroom")
+sharpen_pattern = re.compile(
+    r'(label:\\s*"Intensity",\\s*description:\\s*Some\\("Amount of sharpening to apply\\."\\),'
+    r'\\s*kind:\\s*SettingKind::FloatRange\\s*\\{\\s*range:\\s*)0\\.0\\.\\.=5\\.0'
+    r'(,\\s*logarithmic:\\s*false,\\s*\\},\\s*id:\\s*setting_id::VHS_SHARPEN_INTENSITY,)'
+)
+std, sharpen_matches = sharpen_pattern.subn(r'\\g<1>0.0..=20.0\\g<2>', std, count=1)
+if sharpen_matches != 1:
+    raise RuntimeError(f"VHS Sharpen intensity headroom: expected one descriptor, found {sharpen_matches}")
 
 std_path.write_text(std, encoding="utf-8", newline="\n")
 
