@@ -17,7 +17,7 @@ extern "C" {
     fn vhs_native_destroy(state: *mut std::ffi::c_void);
     fn vhs_native_tracking(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32,
-        frame: i32, height: f32, coverage: f32, wave: f32, snow: f32, stretch: f32, mode: i32, direction: i32,
+        frame: i32, tracking_height: f32, coverage: f32, wave: f32, snow: f32, stretch: f32, mode: i32, direction: i32,
     );
     fn vhs_native_engine(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32, params: *const f32,
@@ -1827,7 +1827,7 @@ fn render(
         let direction = tracking.and_then(|m| m.get("direction")).and_then(Value::as_f64).unwrap_or(0.0).round().clamp(0.0, 3.0) as i32;
         unsafe { vhs_native_tracking(*native_state as *mut std::ffi::c_void, source.rgba.as_mut_ptr(),
             source.width as i32, source.height as i32, frame.clamp(0, i32::MAX as i64) as i32,
-            height, coverage, wave, snow, stretch, tracking_mode, direction); }
+            height as f32 / source.height.max(1) as f32 * 0.0 + height, coverage, wave, snow, stretch, tracking_mode, direction); }
     }
     let shaders = shader_directory()?;
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
