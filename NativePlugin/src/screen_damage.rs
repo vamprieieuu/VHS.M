@@ -24,7 +24,7 @@ impl Default for TextConfig {
             opacity: 0.95,
             font_style: 0,
             outline: 1.0,
-            shadow: 0.65,
+            shadow: 0.0,
         }
     }
 }
@@ -106,8 +106,7 @@ fn screen_color(mode: u8, x: usize, y: usize, width: usize, height: usize,
             [0.015 * scan, (0.42 + 0.12 * strength) * pulse * scan, 0.025 * scan]
         }
         3 => {
-            let n = noise(x, y, frame);
-            // Broadcast test/error pattern: seven standard luma/chroma bars,
+            // Clean broadcast test/error pattern: no random white snow in this mode.
             // then darker reference blocks and a lower grayscale/chroma strip.
             const BARS: [[f32; 3]; 7] = [
                 [0.92,0.92,0.92], [0.92,0.84,0.05], [0.05,0.78,0.86],
@@ -143,9 +142,6 @@ fn screen_color(mode: u8, x: usize, y: usize, width: usize, height: usize,
                 color = if (x / 24 + frame.max(0) as usize / 2) % 2 == 0 {
                     [color[2], color[0], color[1]]
                 } else { [color[1], color[2], color[0]] };
-            }
-            if n > 0.992 - 0.035 * strength {
-                color = [n, n, n];
             }
             [color[0] * scan, color[1] * scan, color[2] * scan]
         }
@@ -235,7 +231,7 @@ fn draw_vcr_font(rgba: &mut [u8], width: usize, height: usize, cfg: &TextConfig,
     let white = [0.91,0.92,0.88];
     let shadow = clamp01(cfg.shadow);
     if shadow > 0.001 {
-        let off = (cfg.scale.clamp(1,8) as i32).max(1);
+        let off = ((cfg.scale.clamp(1,8) as i32) / 3).max(1);
         draw_vcr_font_pass(rgba,width,height,font,text,size,start_x,baseline,off,off,
             [0.0,0.0,0.0],shadow*0.55);
     }
@@ -252,57 +248,117 @@ fn draw_vcr_font(rgba: &mut [u8], width: usize, height: usize, cfg: &TextConfig,
     true
 }
 
-fn draw_text(rgba: &mut [u8], width: usize, height: usize, cfg: &TextConfig, frame_text: &str) {
-    if !cfg.enabled || frame_text.is_empty() || width == 0 || height == 0 { return; }
-    // The original VCR OSD Mono TTF is preferred. The secondary style remains
-    // a lightweight native bitmap fallback until its separate TTF is supplied.
-    if cfg.font_style == 0 && draw_vcr_font(rgba,width,height,cfg,frame_text) { return; }
-    let scale = cfg.scale.clamp(1, 8) as i32;
-    let glyph_width = if cfg.font_style == 1 { 6 } else { 5 };
-    let advance = (glyph_width + 2) * scale;
-    let start_x = (cfg.x_percent.clamp(0.0,100.0) * width as f32 / 100.0).round() as i32;
-    let start_y = (cfg.y_percent.clamp(0.0,100.0) * height as f32 / 100.0).round() as i32;
-    let opacity = clamp01(cfg.opacity);
-    let outline = cfg.outline.round().clamp(0.0,3.0) as i32 * scale;
-    let shadow = clamp01(cfg.shadow);
-    let shadow_radius = if cfg.font_style == 1 { 2 } else { 1 };
-    let color = [0.91,0.92,0.88];
-    for (index, ch) in frame_text.chars().take(96).enumerate() {
-        let rows = glyph(ch);
-        let ox = start_x + index as i32 * advance;
-        for gy in 0..7 {
-            for gx in 0..5 {
-                if rows[gy] & (1 << (4-gx)) == 0 { continue; }
+fn draw_bitmap_text(
+    rgba: &mut [u8], width: usize, height: usize, cfg: &TextConfig, text: &str,
+) {
+    let chars: Vec<char> = text.chars().take(96).collect();
+    if chars.is_empty() { return; }
+    let scale = cfg.scale.clamp(1, 8) as usize;
+    const GLYPH_WIDTH: usize = 5;
+    const ADVANCE: usize = 7;
+    const GLYPH_HEIGHT: usize = 7;
+    let mask_width = chars.len() * ADVANCE * scale;
+    let mask_height = GLYPH_HEIGHT * scale;
+    let mut mask = vec![0u8; mask_width * mask_height];
+    for (index, ch) in chars.iter().enumerate() {
+        let rows = glyph(*ch);
+        let gx0 = index * ADVANCE * scale;
+        for gy in 0..GLYPH_HEIGHT {
+            for gx in 0..GLYPH_WIDTH {
+                if rows[gy] & (1 << (4 - gx)) == 0 { continue; }
                 for sy in 0..scale {
+                    let row = (gy * scale + sy) * mask_width;
                     for sx in 0..scale {
-                        let px = ox + gx as i32*scale + sx;
-                        let py = start_y + gy as i32*scale + sy;
-                        // Subtle offset shadow, bounded to the glyph area.
-                        if shadow > 0.001 {
-                            for dy in 0..=shadow_radius {
-                                for dx in 0..=shadow_radius {
-                                    blend_pixel(rgba,width,height,px+scale+dx,py+scale+dy,[0.0,0.0,0.0],shadow*0.52);
-                                }
-                            }
-                        }
-                        // Hard black outline/dilation around the glyph.
-                        if outline > 0 {
-                            for dy in -outline..=outline {
-                                for dx in -outline..=outline {
-                                    if dx != 0 || dy != 0 {
-                                        blend_pixel(rgba,width,height,px+dx,py+dy,[0.0,0.0,0.0],opacity*0.92);
-                                    }
-                                }
-                            }
-                        }
-                        blend_pixel(rgba,width,height,px,py,color,opacity);
+                        mask[row + gx0 + gx * scale + sx] = 1;
                     }
                 }
             }
         }
     }
+
+    let origin_x = (cfg.x_percent.clamp(0.0,100.0) * width as f32 / 100.0).round() as i32;
+    let origin_y = (cfg.y_percent.clamp(0.0,100.0) * height as f32 / 100.0).round() as i32;
+    let opacity = clamp01(cfg.opacity);
+    let shadow = clamp01(cfg.shadow);
+
+    // Draw a single shadow silhouette. It is not accumulated separately for
+    // every glyph pixel, so the slider controls one consistent shadow layer.
+    if shadow > 0.001 {
+        let offset = (scale / 2).max(1) as i32;
+        for my in 0..mask_height {
+            for mx in 0..mask_width {
+                if mask[my * mask_width + mx] == 0 { continue; }
+                blend_pixel(
+                    rgba, width, height,
+                    origin_x + mx as i32 + offset,
+                    origin_y + my as i32 + offset,
+                    [0.0,0.0,0.0], shadow * 0.72,
+                );
+            }
+        }
+    }
+
+    // Build a separate outline mask. This prevents later glyph pixels from
+    // painting black over already-rendered white parts of adjacent glyphs.
+    let outline_radius = cfg.outline.round().clamp(0.0,2.0) as usize;
+    if outline_radius > 0 {
+        let pad = outline_radius;
+        let out_width = mask_width + pad * 2;
+        let out_height = mask_height + pad * 2;
+        let mut outline_mask = vec![0u8; out_width * out_height];
+        for my in 0..mask_height {
+            for mx in 0..mask_width {
+                if mask[my * mask_width + mx] == 0 { continue; }
+                for dy in 0..=pad * 2 {
+                    for dx in 0..=pad * 2 {
+                        let tx = mx + dx;
+                        let ty = my + dy;
+                        if mask[my * mask_width + mx] != 0 {
+                            outline_mask[ty * out_width + tx] = 1;
+                        }
+                    }
+                }
+            }
+        }
+        for oy in 0..out_height {
+            for ox in 0..out_width {
+                if outline_mask[oy * out_width + ox] == 0 { continue; }
+                let mx = ox as i32 - pad as i32;
+                let my = oy as i32 - pad as i32;
+                if mx >= 0 && my >= 0 && (mx as usize) < mask_width
+                    && (my as usize) < mask_height
+                    && mask[my as usize * mask_width + mx as usize] != 0 {
+                    continue;
+                }
+                blend_pixel(
+                    rgba, width, height,
+                    origin_x + mx, origin_y + my,
+                    [0.0,0.0,0.0], opacity * 0.72,
+                );
+            }
+        }
+    }
+
+    // Always paint the light glyph body last, keeping Bitmap Mono readable.
+    let color = [0.94,0.95,0.92];
+    for my in 0..mask_height {
+        for mx in 0..mask_width {
+            if mask[my * mask_width + mx] == 0 { continue; }
+            blend_pixel(
+                rgba, width, height, origin_x + mx as i32, origin_y + my as i32,
+                color, opacity,
+            );
+        }
+    }
 }
 
+fn draw_text(rgba: &mut [u8], width: usize, height: usize, cfg: &TextConfig, frame_text: &str) {
+    if !cfg.enabled || frame_text.is_empty() || width == 0 || height == 0 { return; }
+    // VCR OSD Mono is rendered from its bundled original TTF. Bitmap Mono
+    // uses a separate mask-based pass so its light glyph fill remains clear.
+    if cfg.font_style == 0 && draw_vcr_font(rgba,width,height,cfg,frame_text) { return; }
+    draw_bitmap_text(rgba,width,height,cfg,frame_text);
+}
 pub fn compose(rgba: &mut [u8], width: usize, height: usize, frame: i64, cfg: &Config) {
     if width == 0 || height == 0 || rgba.len() < width.saturating_mul(height).saturating_mul(4) {
         return;
