@@ -6,7 +6,6 @@ pub const PRESET_NAMES: &[&str] = &[
     "Broadcast",
     "Broadcast Dropout Burst",
     "CD-ROM (low quality)",
-    "Cheap camcorder",
     "Chunky webcam",
     "Clean VHS",
     "Color Bleed",
@@ -63,7 +62,6 @@ pub const PRESETS: &[(&str, &str)] = &[
     ("Broadcast", include_str!(concat!("../../Presets/VHS Pro/", "Broadcast.json"))),
     ("Broadcast Dropout Burst", include_str!(concat!("../../Presets/VHS Glitches/", "Broadcast Dropout Burst.json"))),
     ("CD-ROM (low quality)", include_str!(concat!("../../Presets/", "CD-ROM (low quality).json"))),
-    ("Cheap camcorder", include_str!(concat!("../../Presets/", "Cheap camcorder.json"))),
     ("Chunky webcam", include_str!(concat!("../../Presets/", "Chunky webcam.json"))),
     ("Clean VHS", include_str!(concat!("../../Presets/", "Clean VHS.json"))),
     ("Color Bleed", include_str!(concat!("../../Presets/VHS Pro/", "Color Bleed.json"))),
@@ -120,7 +118,8 @@ pub fn default_index() -> usize {
 }
 
 
-const VHS_GLITCH_PRESETS: [&str; 11] = [
+const VHS_GLITCH_PRESETS: [&str; 12] = [
+    "Bad Tracking",
     "2 second dirty VCR loop", // explicitly grouped under VHS Glitches
     "90s VHS bootleg",
     "Damaged VHS - strong",
@@ -212,5 +211,12 @@ mod tests {
     #[test]
     fn clean_vhs_is_the_default() {
         assert_eq!(PRESETS[default_index()].0, "Clean VHS");
+    }
+
+    #[test]
+    fn bad_tracking_is_a_glitch_and_cheap_camcorder_is_removed() {
+        assert!(glitch_preset_indices().iter().any(|i| PRESETS[*i].0 == "Bad Tracking"));
+        assert!(!tape_preset_indices().iter().any(|i| PRESETS[*i].0 == "Bad Tracking"));
+        assert!(!PRESETS.iter().any(|(name, _)| *name == "Cheap camcorder"));
     }
 }
