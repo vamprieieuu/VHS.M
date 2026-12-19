@@ -377,6 +377,9 @@ fn build_controls() -> Result<ControlSet, String> {
                 ControlKind::Float { min: 0.0, max: 1_000.0, default: default * 1_000.0, step: 1.0 },
             NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 100.0, default: default * 100.0, step: 1.0 },
             NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
+            NtscKind::Float { .. } if setting.name == "luma_smear" => ControlKind::Float {
+                min: 0.0, max: 500.0, default: default * 100.0, step: 1.0
+            },
             NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => ControlKind::Float {
                 min: *min as f64 * 100.0, max: *max as f64 * 100.0, default: default * 100.0, step: 1.0
             },
@@ -430,7 +433,7 @@ fn build_controls() -> Result<ControlSet, String> {
     let sharpen_default = base.ntsc_settings.as_ref()
         .filter(|m| m.get("vhs_settings").and_then(Value::as_bool).unwrap_or(false)
             && m.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false))
-        .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0) * 100.0;
+        .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0) * 20.0;
     push_control(&mut groups, &mut all, &mut id, 5, "Sharpen", Binding::VhsProSharpen,
         ControlKind::Float { min: 0.0, max: 100.0, default: sharpen_default, step: 1.0 });
 
@@ -1266,7 +1269,7 @@ fn apply_controls(
                 look.raw.insert(key.into(), Value::Object(profile));
             }
             Binding::VhsProSharpen => {
-                let amount = value.clamp(0.0, 100.0) / 100.0;
+                let amount = value.clamp(0.0, 100.0) / 20.0;
                 let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 settings.insert("vhs_sharpen".into(), Value::from(amount));
                 settings.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
@@ -1929,7 +1932,7 @@ mod native_dsp_tests {
     }
     
     #[test]
-    fn tracking_modes_have_distinct_color_and_shape_profiles() {
+    fn tracking_modes_have_distinct_shape_profiles_without_palette_overlays() {
         let width = 160usize;
         let height = 120usize;
         let original = test_frame(width, height);
