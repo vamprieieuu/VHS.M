@@ -468,8 +468,8 @@ fn build_controls() -> Result<ControlSet, String> {
 
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
-            options: vec!["Off".into(), "Downward Tracking Sweep".into(),
-                "Wide RF Head Drift".into(), "Tape Edge Flutter".into()],
+            options: vec!["Off".into(), "Original VHS Tracking".into(),
+                "Wide RF Head Drift — Cyan".into(), "Tape Edge Flutter — Magenta".into()],
             values: vec![0.0, 1.0, 2.0, 3.0],
             default: 0.0,
         });
