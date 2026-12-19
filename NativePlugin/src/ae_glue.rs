@@ -40,6 +40,15 @@ struct ParamID(u16);
 
 ae::define_effect!(Plugin, Sequence, ParamID);
 
+fn luma_smear_to_ui(amount: f64) -> f64 {
+    if amount <= 1.0 { amount.max(0.0) * 100.0 } else { 100.0 + (amount - 1.0) * 400.0 }
+}
+
+fn luma_smear_from_ui(value: f64) -> f64 {
+    let value = value.clamp(0.0, 500.0);
+    if value <= 100.0 { value / 100.0 } else { 1.0 + (value - 100.0) / 400.0 }
+}
+
 #[derive(Clone)]
 enum Binding {
     NoiseEnabled,
@@ -70,6 +79,7 @@ enum Binding {
     NtscToggle(String),
     NtscPercent(String),
     NtscWidePercent(String),
+    NtscLumaSmear,
     GlitchEnabled,
     Glitch(String),
     ShaderEnabled,
@@ -378,7 +388,7 @@ fn build_controls() -> Result<ControlSet, String> {
             NtscKind::Percentage { .. } => ControlKind::Float { min: 0.0, max: 100.0, default: default * 100.0, step: 1.0 },
             NtscKind::Int { min, max } => ControlKind::Float { min: *min as f64, max: *max as f64, default, step: 1.0 },
             NtscKind::Float { .. } if setting.name == "luma_smear" => ControlKind::Float {
-                min: 0.0, max: 500.0, default: default * 100.0, step: 1.0
+                min: 0.0, max: 500.0, default: luma_smear_to_ui(default), step: 1.0
             },
             NtscKind::Float { min, max, .. } if *min >= -1.0 && *max <= 1.0 => ControlKind::Float {
                 min: *min as f64 * 100.0, max: *max as f64 * 100.0, default: default * 100.0, step: 1.0
@@ -410,7 +420,9 @@ fn build_controls() -> Result<ControlSet, String> {
         };
         let label = ntsc_setting_label(&setting.name, &setting.label);
 
-        let binding = if matches!(setting.name.as_str(), "composite_noise_intensity" | "luma_noise_intensity" | "chroma_noise_intensity" | "chroma_snow_intensity") {
+        let binding = if setting.name == "luma_smear" {
+            Binding::NtscLumaSmear
+        } else if matches!(setting.name.as_str(), "composite_noise_intensity" | "luma_noise_intensity" | "chroma_noise_intensity" | "chroma_snow_intensity") {
             Binding::NtscWidePercent(setting.name.clone())
         } else {
             match &setting.kind {
@@ -1010,6 +1022,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NtscWidePercent(key) => look.ntsc_settings.as_ref().and_then(|m| m.get(key)).and_then(Value::as_f64)
             .or_else(|| ntscrt_engine::ntsc_default_values().get(key).and_then(Value::as_f64))
             .map(|v| v * 1_000.0).unwrap_or_else(|| control_default(c)),
+        Binding::NtscLumaSmear => look.ntsc_settings.as_ref().and_then(|m| m.get("luma_smear")).and_then(Value::as_f64)
+            .or_else(|| ntscrt_engine::ntsc_default_values().get("luma_smear").and_then(Value::as_f64))
+            .map(luma_smear_to_ui).unwrap_or_else(|| control_default(c)),
         Binding::GlitchEnabled => look.glitch_enabled as u8 as f64,
         Binding::Glitch(key) => {
             let value = look.glitch_values.get(key);
@@ -1143,7 +1158,8 @@ impl AdobePluginGlobal for Plugin {
                         let mut required = Vec::new();
                         match &control.binding {
                             Binding::Digital(_) | Binding::DigitalPercent(_) => required.push("DigitalEnabled"),
-                                            Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) | Binding::NtscWidePercent(key) => {
+                                            Binding::NtscLumaSmear => required.push("NtscEnabled"),
+                            Binding::Ntsc(key) | Binding::NtscToggle(key) | Binding::NtscPercent(key) | Binding::NtscWidePercent(key) => {
                                 required.extend(ntsc_parent_toggles(key).iter().copied()
                                     .filter(|parent| !matches!(*parent, "composite_noise" | "luma_noise" | "chroma_noise" | "chroma_snow")));
                                 let enables_noise_child = matches!(&control.binding, Binding::NtscToggle(_))
@@ -1409,6 +1425,13 @@ fn apply_controls(
                     }
                 }
                 for keyframe in &mut look.keys { keyframe.ntsc.insert(key.clone(), stored.clone()); }
+            }
+            Binding::NtscLumaSmear => {
+                look.ntsc_enabled = Some(true);
+                let map = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+                let stored = Value::from(luma_smear_from_ui(value));
+                map.insert("luma_smear".into(), stored.clone());
+                for keyframe in &mut look.keys { keyframe.ntsc.insert("luma_smear".into(), stored.clone()); }
             }
             Binding::NtscPercent(key) => {
                 look.ntsc_enabled = Some(true);
