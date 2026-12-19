@@ -35,7 +35,7 @@ fn a_digital_look_sets_up_one_field_and_the_capture() {
     look_no_crt.shader_enabled = Some(false);
     let s = look_no_crt.render_settings((640, 480), &shaders, 0).expect("settings");
     let d = s.downscale.expect("downscale");
-    // 480 wide at 4:3 is 360 rows; One field keeps 180 lines, two rows each.
+    // 256 wide at 4:3 is 192 rows; One field keeps 96 lines, two rows each.
     assert_eq!((d.width, d.height, d.line_height, d.picture_height()), (256, 96, 2, 192));
     let digital = s.digital.expect("digital on");
     assert_eq!(digital.capture, (480, 360), "the camera captures the whole frame");
