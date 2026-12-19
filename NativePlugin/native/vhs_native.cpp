@@ -77,6 +77,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.position_x = std::clamp(position_x, -1.0f, 1.0f);
     params.position_y = std::clamp(position_y, -1.0f, 1.0f);
     params.max_bursts_per_row = static_cast<int>(std::round(16.0f * safe_intensity));
+    params.black_streak_density = safe_intensity;
     params.hold_frames = 1;
     params.replay_frames = 1;
 
