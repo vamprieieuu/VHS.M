@@ -89,6 +89,8 @@ struct TrackingParams {
     float band_top_y         = 0.00f;  // بداية الحزمة
     float band_bottom_y      = 0.44f;  // خط التمزق (head-switch seam)
     float band_feather       = 0.08f;  // نعومة حواف الحزمة
+    float position_x         = 0.0f;   // horizontal tracking error placement (-1..1)
+    float position_y         = 0.0f;   // vertical tracking error placement (-1..1)
     float tracking_chaos     = 0.92f;  // 0..1 شدة الانهيار الكلية
     float max_row_shear_px   = 64.f;   // أقصى إزاحة سطرية (عند reference_width)
     float head_switch_skew_px= 28.f;   // انحناء رأس الفيديو قرب خط التمزق
@@ -201,6 +203,8 @@ inline TrackingParams sanitize_params(TrackingParams p) {
     cl(p.band_bottom_y, 0.1f, 0.98f);
     if (p.band_bottom_y < p.band_top_y + 0.05f) p.band_bottom_y = std::min(0.98f, p.band_top_y + 0.05f);
     cl(p.band_feather, 0.005f, 0.3f);
+    cl(p.position_x, -1.f, 1.f);
+    cl(p.position_y, -1.f, 1.f);
     cl(p.tracking_chaos, 0.f, 1.f);
     cl(p.max_row_shear_px, 0.f, 512.f);
     cl(p.head_switch_skew_px, 0.f, 256.f);
@@ -312,8 +316,8 @@ inline Geom make_geom(const TrackingParams& p, int frame_idx) {
     g.time  = static_cast<float>(frame_idx) / p.fps;
     g.held  = frame_idx / std::max(1, p.hold_frames);
     g.drift = 0.045f * std::sin(g.time * 1.35f);
-    g.top   = std::clamp(p.band_top_y + g.drift * 0.4f, 0.f, 0.8f);
-    g.bot   = std::clamp(p.band_bottom_y + g.drift, 0.1f, 0.98f);
+    g.top   = std::clamp(p.band_top_y + g.drift * 0.4f + p.position_y, 0.f, 0.8f);
+    g.bot   = std::clamp(p.band_bottom_y + g.drift + p.position_y, 0.1f, 0.98f);
     return g;
 }
 
@@ -365,7 +369,7 @@ inline void palette_iq(int k, float& di, float& dq) {
 inline void build_row_params(const std::vector<RowState>& rs, std::vector<RowParams>& out,
                              const Geom& g, const TrackingParams& p, int W, int H) {
     const float sx = static_cast<float>(W) / p.reference_width;
-    const float cx = p.dropout_x;
+    const float cx = std::clamp(p.dropout_x + p.position_x, 0.f, 1.f);
     const float cy = std::clamp(p.dropout_y + g.drift, 0.f, 1.f);
 
     for (int y = 0; y < H; ++y) {
@@ -408,14 +412,14 @@ inline void build_row_params(const std::vector<RowState>& rs, std::vector<RowPar
                 const float start = rand01(p.seed + 71u + ks, y >> 1, g.held, 5);
                 const float lr    = rand01(p.seed + 83u + ks, y >> 1, g.held, 6);
                 const float len   = p.burst_len_min + (p.burst_len_max - p.burst_len_min) * lr * lr;
-                int x0 = static_cast<int>(start * W + (rand01(p.seed + 89u + ks, y, g.held, 7) - 0.5f) * 0.03f * W);
+                int x0 = static_cast<int>(start * W + p.position_x * W + (rand01(p.seed + 89u + ks, y, g.held, 7) - 0.5f) * 0.03f * W);
                 int x1 = x0 + static_cast<int>(len * W);
                 x0 = std::clamp(x0, 0, W - 1);
                 x1 = std::clamp(x1, 0, W - 1);
                 if (x1 <= x0) continue;
                 Burst b;
                 b.x0 = x0; b.x1 = x1;
-                palette_iq(static_cast<int>(rand01(p.seed + 97u + ks, y >> 2, g.held, 8) * 5.f), b.di, b.dq);
+                b.di = 0.0f; b.dq = 0.0f; // neutral monochrome tracking lines; no artificial blue/yellow/green palette
                 const float dph = (rand01(p.seed + 101u + ks, y, g.held, 9) - 0.5f) * 0.5f;
                 b.rot_c = std::cos(dph); b.rot_s = std::sin(dph);
                 b.amp = (0.45f + 0.55f * rand01(p.seed + 103u + ks, y, g.held, 10)) * p.spark_chroma_gain * (0.5f + 0.5f * t);
