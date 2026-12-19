@@ -94,6 +94,10 @@ enum Binding {
     ShaderPreset,
     Shader(String, String),
     ShaderPercent(String, String),
+    ScreenEnable, ScreenMode, ScreenOpacity, ScreenStrength,
+    DateEnabled, DateYear, DateMonth, DateDay, DateTimeMode, DateHour, DateMinute,
+    DateFormat, DateX, DateY, DateScale, DateOpacity, DateOutline, DateShadow,
+    OsdEnabled, OsdText, OsdFont, OsdX, OsdY, OsdScale, OsdOpacity, OsdOutline, OsdShadow,
 }
 
 #[derive(Clone)]
@@ -286,6 +290,7 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "VCR Tape".into(), controls: Vec::new() },
         ControlGroup { name: "VCR Deck".into(), controls: Vec::new() },
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
+        ControlGroup { name: "Screen Damage".into(), controls: Vec::new() },
     ];
     let mut all = Vec::new();
     let mut id = 3u16;
@@ -526,6 +531,71 @@ fn build_controls() -> Result<ControlSet, String> {
         let kind = glitch_control_kind(p.kind, p.default);
         push_control(&mut groups, &mut all, &mut id, 8, p.label, Binding::Glitch(p.id.into()), kind);
     }
+
+    // Generated screens and VCR overlays. Default bypass preserves old projects.
+    push_control(&mut groups, &mut all, &mut id, 9, "Enable Screen", Binding::ScreenEnable,
+        ControlKind::Toggle { default: 0.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Screen Type", Binding::ScreenMode,
+        ControlKind::Popup { options: vec!["Blue Screen".into(),"Green Screen".into(),"TV Error Bars".into(),"Signal Damage".into()],
+            values: vec![1.0,2.0,3.0,4.0], default: 3.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Screen Opacity", Binding::ScreenOpacity,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 100.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Damage Strength", Binding::ScreenStrength,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
+
+    push_control(&mut groups, &mut all, &mut id, 9, "Enable Date Stamp", Binding::DateEnabled,
+        ControlKind::Toggle { default: 0.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Format", Binding::DateFormat,
+        ControlKind::Popup { options: vec!["MM/DD/YY".into(),"DD/MM/YY".into(),"DD-MMM-YYYY".into(),"YYYY-MM-DD".into()],
+            values: vec![0.0,1.0,2.0,3.0], default: 0.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Year", Binding::DateYear,
+        ControlKind::Float { min: 1900.0, max: 2030.0, default: 1997.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Month", Binding::DateMonth,
+        ControlKind::Float { min: 1.0, max: 12.0, default: 8.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Day", Binding::DateDay,
+        ControlKind::Float { min: 1.0, max: 31.0, default: 12.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Time Display", Binding::DateTimeMode,
+        ControlKind::Popup { options: vec!["Off".into(),"24 Hour".into(),"12 Hour + AM/PM".into()],
+            values: vec![0.0,1.0,2.0], default: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Hour", Binding::DateHour,
+        ControlKind::Float { min: 0.0, max: 23.0, default: 17.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Minute", Binding::DateMinute,
+        ControlKind::Float { min: 0.0, max: 59.0, default: 45.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Position X", Binding::DateX,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 4.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Position Y", Binding::DateY,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 90.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Scale", Binding::DateScale,
+        ControlKind::Float { min: 1.0, max: 8.0, default: 2.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Opacity", Binding::DateOpacity,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 95.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Outline", Binding::DateOutline,
+        ControlKind::Float { min: 0.0, max: 3.0, default: 1.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Shadow", Binding::DateShadow,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
+
+    push_control(&mut groups, &mut all, &mut id, 9, "Enable VCR OSD", Binding::OsdEnabled,
+        ControlKind::Toggle { default: 0.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Text / Keyword", Binding::OsdText,
+        ControlKind::Popup { options: vec!["None".into(),"PLAY".into(),"STOP".into(),"PAUSE".into(),"FF".into(),"REW".into(),
+            "REC".into(),"EP".into(),"SP".into(),"LP".into(),"CP".into(),"INDEX".into(),"PLAY >".into(),"REC #".into(),
+            "COUNTER".into(),"NO TAPE".into(),"TAPE END".into(),"AUTO TRACK".into(),"CH 03".into(),"CUSTOM TEXT".into()],
+            values: (0..20).map(|v| v as f64).collect(), default: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Font", Binding::OsdFont,
+        ControlKind::Popup { options: vec!["VCR OSD".into(),"Secondary Mono".into()],
+            values: vec![0.0,1.0], default: 0.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Position X", Binding::OsdX,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 4.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Position Y", Binding::OsdY,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 5.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Scale", Binding::OsdScale,
+        ControlKind::Float { min: 1.0, max: 8.0, default: 2.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Opacity", Binding::OsdOpacity,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 95.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Outline", Binding::OsdOutline,
+        ControlKind::Float { min: 0.0, max: 3.0, default: 1.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Shadow", Binding::OsdShadow,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
 
     Ok(ControlSet { preset_default, groups, controls: all })
 }
@@ -956,6 +1026,33 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
 fn preset_control_value(look: &Look, c: &Control) -> f64 {
     let digital = look.digital.as_ref().map(|d| &d.1);
     match &c.binding {
+        Binding::ScreenEnable => screen_damage_number(look,"enabled",0.0),
+        Binding::ScreenMode => screen_damage_number(look,"mode",3.0),
+        Binding::ScreenOpacity => screen_damage_number(look,"opacity",100.0),
+        Binding::ScreenStrength => screen_damage_number(look,"strength",65.0),
+        Binding::DateEnabled => screen_damage_number(look,"date_enabled",0.0),
+        Binding::DateYear => screen_damage_number(look,"date_year",1997.0),
+        Binding::DateMonth => screen_damage_number(look,"date_month",8.0),
+        Binding::DateDay => screen_damage_number(look,"date_day",12.0),
+        Binding::DateTimeMode => screen_damage_number(look,"date_time_mode",1.0),
+        Binding::DateHour => screen_damage_number(look,"date_hour",17.0),
+        Binding::DateMinute => screen_damage_number(look,"date_minute",45.0),
+        Binding::DateFormat => screen_damage_number(look,"date_format",0.0),
+        Binding::DateX => screen_damage_number(look,"date_x",4.0),
+        Binding::DateY => screen_damage_number(look,"date_y",90.0),
+        Binding::DateScale => screen_damage_number(look,"date_scale",2.0),
+        Binding::DateOpacity => screen_damage_number(look,"date_opacity",95.0),
+        Binding::DateOutline => screen_damage_number(look,"date_outline",1.0),
+        Binding::DateShadow => screen_damage_number(look,"date_shadow",65.0),
+        Binding::OsdEnabled => screen_damage_number(look,"osd_enabled",0.0),
+        Binding::OsdText => screen_damage_number(look,"osd_text",1.0),
+        Binding::OsdFont => screen_damage_number(look,"osd_font",0.0),
+        Binding::OsdX => screen_damage_number(look,"osd_x",4.0),
+        Binding::OsdY => screen_damage_number(look,"osd_y",5.0),
+        Binding::OsdScale => screen_damage_number(look,"osd_scale",2.0),
+        Binding::OsdOpacity => screen_damage_number(look,"osd_opacity",95.0),
+        Binding::OsdOutline => screen_damage_number(look,"osd_outline",1.0),
+        Binding::OsdShadow => screen_damage_number(look,"osd_shadow",65.0),
         Binding::NoiseEnabled => {
             let defaults = ntscrt_engine::ntsc_default_values();
             let enabled = if look.ntsc_enabled == Some(false) {
@@ -1321,6 +1418,33 @@ const PRESET_JSON_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
 fn preset_binding_key(binding: &Binding) -> String {
     match binding {
+        Binding::ScreenEnable => "screen_damage.enabled".into(),
+        Binding::ScreenMode => "screen_damage.mode".into(),
+        Binding::ScreenOpacity => "screen_damage.opacity".into(),
+        Binding::ScreenStrength => "screen_damage.strength".into(),
+        Binding::DateEnabled => "screen_damage.date_enabled".into(),
+        Binding::DateYear => "screen_damage.date_year".into(),
+        Binding::DateMonth => "screen_damage.date_month".into(),
+        Binding::DateDay => "screen_damage.date_day".into(),
+        Binding::DateTimeMode => "screen_damage.date_time_mode".into(),
+        Binding::DateHour => "screen_damage.date_hour".into(),
+        Binding::DateMinute => "screen_damage.date_minute".into(),
+        Binding::DateFormat => "screen_damage.date_format".into(),
+        Binding::DateX => "screen_damage.date_x".into(),
+        Binding::DateY => "screen_damage.date_y".into(),
+        Binding::DateScale => "screen_damage.date_scale".into(),
+        Binding::DateOpacity => "screen_damage.date_opacity".into(),
+        Binding::DateOutline => "screen_damage.date_outline".into(),
+        Binding::DateShadow => "screen_damage.date_shadow".into(),
+        Binding::OsdEnabled => "screen_damage.osd_enabled".into(),
+        Binding::OsdText => "screen_damage.osd_text".into(),
+        Binding::OsdFont => "screen_damage.osd_font".into(),
+        Binding::OsdX => "screen_damage.osd_x".into(),
+        Binding::OsdY => "screen_damage.osd_y".into(),
+        Binding::OsdScale => "screen_damage.osd_scale".into(),
+        Binding::OsdOpacity => "screen_damage.osd_opacity".into(),
+        Binding::OsdOutline => "screen_damage.osd_outline".into(),
+        Binding::OsdShadow => "screen_damage.osd_shadow".into(),
         Binding::NoiseEnabled => "noise.enabled".into(),
         Binding::NoiseBlendIn(key) => format!("noise.blend_in.{key}"),
         Binding::TrackingBlendIn => "tracking.blend_in".into(),
@@ -1559,6 +1683,51 @@ fn apply_controls(
         let value = read_control(params, c)?;
         if (value - baseline).abs() <= 1e-7 { continue; }
         match &c.binding {
+            Binding::ScreenEnable | Binding::ScreenMode | Binding::ScreenOpacity | Binding::ScreenStrength
+            | Binding::DateEnabled | Binding::DateYear | Binding::DateMonth | Binding::DateDay | Binding::DateTimeMode
+            | Binding::DateHour | Binding::DateMinute | Binding::DateFormat | Binding::DateX | Binding::DateY
+            | Binding::DateScale | Binding::DateOpacity | Binding::DateOutline | Binding::DateShadow
+            | Binding::OsdEnabled | Binding::OsdText | Binding::OsdFont | Binding::OsdX | Binding::OsdY
+            | Binding::OsdScale | Binding::OsdOpacity | Binding::OsdOutline | Binding::OsdShadow => {
+                let mut screen: Map<String, Value> = look.raw.get("screen_damage")
+                    .and_then(Value::as_object).cloned().unwrap_or_default();
+                let (key, stored) = match &c.binding {
+                    Binding::ScreenEnable => ("enabled", Value::Bool(value >= 0.5)),
+                    Binding::ScreenMode => ("mode", Value::from(value.round().clamp(1.0,4.0))),
+                    Binding::ScreenOpacity => ("opacity", Value::from(value.clamp(0.0,100.0))),
+                    Binding::ScreenStrength => ("strength", Value::from(value.clamp(0.0,100.0))),
+                    Binding::DateEnabled => ("date_enabled", Value::Bool(value >= 0.5)),
+                    Binding::DateYear => ("date_year", Value::from(value.round().clamp(1900.0,2030.0))),
+                    Binding::DateMonth => ("date_month", Value::from(value.round().clamp(1.0,12.0))),
+                    Binding::DateDay => ("date_day", Value::from(value.round().clamp(1.0,31.0))),
+                    Binding::DateTimeMode => ("date_time_mode", Value::from(value.round().clamp(0.0,2.0))),
+                    Binding::DateHour => ("date_hour", Value::from(value.round().clamp(0.0,23.0))),
+                    Binding::DateMinute => ("date_minute", Value::from(value.round().clamp(0.0,59.0))),
+                    Binding::DateFormat => ("date_format", Value::from(value.round().clamp(0.0,3.0))),
+                    Binding::DateX => ("date_x", Value::from(value.clamp(0.0,100.0))),
+                    Binding::DateY => ("date_y", Value::from(value.clamp(0.0,100.0))),
+                    Binding::DateScale => ("date_scale", Value::from(value.round().clamp(1.0,8.0))),
+                    Binding::DateOpacity => ("date_opacity", Value::from(value.clamp(0.0,100.0))),
+                    Binding::DateOutline => ("date_outline", Value::from(value.round().clamp(0.0,3.0))),
+                    Binding::DateShadow => ("date_shadow", Value::from(value.clamp(0.0,100.0))),
+                    Binding::OsdEnabled => ("osd_enabled", Value::Bool(value >= 0.5)),
+                    Binding::OsdText => ("osd_text", Value::from(value.round().clamp(0.0,19.0))),
+                    Binding::OsdFont => ("osd_font", Value::from(value.round().clamp(0.0,1.0))),
+                    Binding::OsdX => ("osd_x", Value::from(value.clamp(0.0,100.0))),
+                    Binding::OsdY => ("osd_y", Value::from(value.clamp(0.0,100.0))),
+                    Binding::OsdScale => ("osd_scale", Value::from(value.round().clamp(1.0,8.0))),
+                    Binding::OsdOpacity => ("osd_opacity", Value::from(value.clamp(0.0,100.0))),
+                    Binding::OsdOutline => ("osd_outline", Value::from(value.round().clamp(0.0,3.0))),
+                    Binding::OsdShadow => ("osd_shadow", Value::from(value.clamp(0.0,100.0))),
+                    _ => unreachable!(),
+                };
+                screen.insert(key.into(), stored);
+                screen.entry("enabled").or_insert(Value::Bool(false));
+                screen.entry("mode").or_insert(Value::from(3));
+                screen.entry("opacity").or_insert(Value::from(100.0));
+                screen.entry("strength").or_insert(Value::from(65.0));
+                look.raw.insert("screen_damage".into(), Value::Object(screen));
+            }
             Binding::NoiseEnabled => {
                 let enabled = value >= 0.5;
                 look.noise_enabled = Some(enabled);
@@ -2105,6 +2274,89 @@ fn apply_post_noise_overlay(
     Ok(())
 }
 
+
+fn screen_damage_number(look: &Look, key: &str, default: f64) -> f64 {
+    look.raw.get("screen_damage").and_then(Value::as_object)
+        .and_then(|m| m.get(key)).and_then(Value::as_f64).unwrap_or(default)
+}
+
+fn screen_damage_bool(look: &Look, key: &str, default: bool) -> bool {
+    look.raw.get("screen_damage").and_then(Value::as_object)
+        .and_then(|m| m.get(key)).and_then(Value::as_bool).unwrap_or(default)
+}
+
+fn vcr_osd_keyword(index: usize, look: &Look) -> String {
+    const WORDS: [&str; 20] = [
+        "", "PLAY", "STOP", "PAUSE", "FF", "REW", "REC", "EP", "SP", "LP",
+        "CP", "INDEX", "PLAY >", "REC #", "00:00:00", "NO TAPE", "TAPE END",
+        "AUTO TRACK", "CH 03", "CUSTOM TEXT",
+    ];
+    if index == 19 {
+        look.raw.get("screen_damage").and_then(Value::as_object)
+            .and_then(|m| m.get("custom_text")).and_then(Value::as_str)
+            .unwrap_or("CUSTOM TEXT").chars().take(96).collect()
+    } else {
+        WORDS.get(index.min(WORDS.len()-1)).unwrap_or(&"").to_string()
+    }
+}
+
+fn date_stamp_text(look: &Look) -> String {
+    const MONTHS: [&str; 12] = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+    let year = screen_damage_number(look,"date_year",1997.0).round().clamp(1900.0,2030.0) as i32;
+    let month = screen_damage_number(look,"date_month",8.0).round().clamp(1.0,12.0) as usize;
+    let day = screen_damage_number(look,"date_day",12.0).round().clamp(1.0,31.0) as i32;
+    let date = match screen_damage_number(look,"date_format",0.0).round() as i32 {
+        1 => format!("{day:02}/{month:02}/{:02}",year%100),
+        2 => format!("{day:02}-{}-{year:04}",MONTHS[month-1]),
+        3 => format!("{year:04}-{month:02}-{day:02}"),
+        _ => format!("{month:02}/{day:02}/{:02}",year%100),
+    };
+    let time_mode = screen_damage_number(look,"date_time_mode",1.0).round() as i32;
+    if time_mode == 0 { return date; }
+    let hour = screen_damage_number(look,"date_hour",17.0).round().clamp(0.0,23.0) as i32;
+    let minute = screen_damage_number(look,"date_minute",45.0).round().clamp(0.0,59.0) as i32;
+    if time_mode == 2 {
+        let suffix = if hour >= 12 { "PM" } else { "AM" };
+        let h = match hour % 12 { 0 => 12, n => n };
+        format!("{date}  {h:02}:{minute:02} {suffix}")
+    } else {
+        format!("{date}  {hour:02}:{minute:02}")
+    }
+}
+
+fn screen_damage_config(look: &Look) -> crate::screen_damage::Config {
+    use crate::screen_damage::{Config, TextConfig};
+    let mut cfg = Config::default();
+    cfg.enabled = screen_damage_bool(look,"enabled",false);
+    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,4.0) as u8;
+    cfg.opacity = (screen_damage_number(look,"opacity",100.0)/100.0).clamp(0.0,1.0) as f32;
+    cfg.strength = (screen_damage_number(look,"strength",65.0)/100.0).clamp(0.0,1.0) as f32;
+    cfg.date_enabled = screen_damage_bool(look,"date_enabled",false);
+    cfg.date_text = date_stamp_text(look);
+    cfg.date = TextConfig {
+        enabled: cfg.date_enabled, text: cfg.date_text.clone(),
+        x_percent: screen_damage_number(look,"date_x",4.0) as f32,
+        y_percent: screen_damage_number(look,"date_y",90.0) as f32,
+        scale: screen_damage_number(look,"date_scale",2.0).round().clamp(1.0,8.0) as u32,
+        opacity: (screen_damage_number(look,"date_opacity",95.0)/100.0).clamp(0.0,1.0) as f32,
+        font_style: 0, outline: screen_damage_number(look,"date_outline",1.0) as f32,
+        shadow: (screen_damage_number(look,"date_shadow",65.0)/100.0).clamp(0.0,1.0) as f32,
+    };
+    let osd_index = screen_damage_number(look,"osd_text",1.0).round().clamp(0.0,19.0) as usize;
+    cfg.osd = TextConfig {
+        enabled: screen_damage_bool(look,"osd_enabled",false) && osd_index != 0,
+        text: vcr_osd_keyword(osd_index,look),
+        x_percent: screen_damage_number(look,"osd_x",4.0) as f32,
+        y_percent: screen_damage_number(look,"osd_y",5.0) as f32,
+        scale: screen_damage_number(look,"osd_scale",2.0).round().clamp(1.0,8.0) as u32,
+        opacity: (screen_damage_number(look,"osd_opacity",95.0)/100.0).clamp(0.0,1.0) as f32,
+        font_style: screen_damage_number(look,"osd_font",0.0).round().clamp(0.0,1.0) as u8,
+        outline: screen_damage_number(look,"osd_outline",1.0) as f32,
+        shadow: (screen_damage_number(look,"osd_shadow",65.0)/100.0).clamp(0.0,1.0) as f32,
+    };
+    cfg
+}
+
 fn render(
     in_data: &ae::InData,
     params: &ae::Parameters<ParamID>,
@@ -2131,6 +2383,11 @@ fn render(
     let time = in_data.current_timestamp();
     let source = Image::new(w as u32, h as u32, to_rgba8(input, w, h));
     let mut source = look.crop.map(|crop| crop.apply(&source)).unwrap_or(source);
+    // Bake the generated screen and independent OSD slots into the source
+    // before any tape/NTSC stages, so all downstream VHS processing affects them.
+    let screen_cfg = screen_damage_config(&look);
+    crate::screen_damage::compose(&mut source.rgba, source.width as usize,
+        source.height as usize, frame, &screen_cfg);
     let tint = look.raw.get("signal_tint").and_then(Value::as_object);
     apply_signal_tint(
         &mut source,
