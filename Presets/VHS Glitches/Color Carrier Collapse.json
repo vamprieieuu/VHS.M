@@ -195,165 +195,7 @@
         "shader": {}
       },
       {
-        "t": 0.020833333333333332,
-        "easing": "Hold",
-        "digital": {},
-        "glitch": {
-          "vcr": 1,
-          "tape_seed": 41,
-          "tape_speed": 1,
-          "tape_generation": 1,
-          "tape_wear": 0.12,
-          "tape_dropouts": 0.04,
-          "tape_scratches": 0.02,
-          "tape_creases": 0.025,
-          "tape_edge_damage": 0.03,
-          "tape_mold": 0,
-          "tape_sticky": 0,
-          "tape_vaseline": 0.02,
-          "head_wear": 0.1,
-          "head_dirt": 0.06,
-          "dirt_buildup": 0.08,
-          "head_mismatch": 0.12,
-          "head_switch": 1.1,
-          "back_tension": 0.04,
-          "transport_flutter": 0.08,
-          "tracking_offset": 0.2,
-          "dropout_compensation": 1,
-          "timebase_jitter": 0.025,
-          "rf": 1,
-          "rf_crawl": 0.25,
-          "rf_color": 1.25,
-          "rf_smear": 0.28,
-          "rf_soft": 0.08,
-          "rf_offset": 0.12,
-          "signal_strength": 0.84,
-          "ghost_level": 0.08,
-          "ghost_delay": 0.35,
-          "hum": 0.025
-        },
-        "ntsc": {
-          "filter_type": 1,
-          "composite_noise": true,
-          "composite_noise_intensity": 0.1,
-          "luma_noise": true,
-          "luma_noise_intensity": 0.04,
-          "chroma_noise": true,
-          "chroma_noise_intensity": 0.2,
-          "chroma_snow": false,
-          "chroma_snow_intensity": 0,
-          "snow_intensity": 0,
-          "head_switching": true,
-          "head_switching_height": 6,
-          "head_switching_offset": 3,
-          "head_switching_horizontal_shift": 20,
-          "head_switching_start_mid_line": false,
-          "ringing": true,
-          "ringing_power": 4.4,
-          "ringing_scale": 3.5,
-          "ringing_frequency": 0.45,
-          "chroma_phase_error": 0.018,
-          "chroma_phase_noise_intensity": 0.04,
-          "chroma_delay_horizontal": 3,
-          "chroma_delay_vertical": 1,
-          "luma_smear": 0.14,
-          "vhs_settings": true,
-          "vhs_edge_wave_enabled": true,
-          "vhs_edge_wave": 0.55,
-          "scale_settings": true,
-          "scale_with_video_size": true,
-          "bandwidth_scale": 0.3,
-          "vertical_scale": 0.3,
-          "random_seed": 0,
-          "use_field": 3,
-          "version": 1,
-          "head_switching_mid_line_jitter": 0.1,
-          "head_switching_mid_line_position": 0.82,
-          "head_switching_position_y": 1
-        },
-        "shader": {}
-      },
-      {
         "t": 0.041666666666666664,
-        "easing": "Hold",
-        "digital": {},
-        "glitch": {
-          "vcr": 1,
-          "tape_seed": 41,
-          "tape_speed": 1,
-          "tape_generation": 1,
-          "tape_wear": 0.12,
-          "tape_dropouts": 0.04,
-          "tape_scratches": 0.02,
-          "tape_creases": 0.025,
-          "tape_edge_damage": 0.03,
-          "tape_mold": 0,
-          "tape_sticky": 0,
-          "tape_vaseline": 0.02,
-          "head_wear": 0.1,
-          "head_dirt": 0.06,
-          "dirt_buildup": 0.08,
-          "head_mismatch": 0.12,
-          "head_switch": 1.1,
-          "back_tension": 0.04,
-          "transport_flutter": 0.08,
-          "tracking_offset": 0.2,
-          "dropout_compensation": 1,
-          "timebase_jitter": 0.025,
-          "rf": 1,
-          "rf_crawl": 0.25,
-          "rf_color": 1.25,
-          "rf_smear": 0.28,
-          "rf_soft": 0.08,
-          "rf_offset": 0.12,
-          "signal_strength": 0.84,
-          "ghost_level": 0.08,
-          "ghost_delay": 0.35,
-          "hum": 0.025
-        },
-        "ntsc": {
-          "filter_type": 1,
-          "composite_noise": true,
-          "composite_noise_intensity": 0.1,
-          "luma_noise": true,
-          "luma_noise_intensity": 0.04,
-          "chroma_noise": true,
-          "chroma_noise_intensity": 0.2,
-          "chroma_snow": false,
-          "chroma_snow_intensity": 0,
-          "snow_intensity": 0,
-          "head_switching": true,
-          "head_switching_height": 6,
-          "head_switching_offset": 3,
-          "head_switching_horizontal_shift": 20,
-          "head_switching_start_mid_line": false,
-          "ringing": true,
-          "ringing_power": 4.4,
-          "ringing_scale": 3.5,
-          "ringing_frequency": 0.45,
-          "chroma_phase_error": 0.018,
-          "chroma_phase_noise_intensity": 0.04,
-          "chroma_delay_horizontal": 3,
-          "chroma_delay_vertical": 1,
-          "luma_smear": 0.14,
-          "vhs_settings": true,
-          "vhs_edge_wave_enabled": true,
-          "vhs_edge_wave": 0.55,
-          "scale_settings": true,
-          "scale_with_video_size": true,
-          "bandwidth_scale": 0.3,
-          "vertical_scale": 0.3,
-          "random_seed": 0,
-          "use_field": 3,
-          "version": 1,
-          "head_switching_mid_line_jitter": 0.1,
-          "head_switching_mid_line_position": 0.82,
-          "head_switching_position_y": 1
-        },
-        "shader": {}
-      },
-      {
-        "t": 0.0625,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -511,7 +353,165 @@
         "shader": {}
       },
       {
-        "t": 0.10416666666666667,
+        "t": 0.125,
+        "easing": "Hold",
+        "digital": {},
+        "glitch": {
+          "vcr": 1,
+          "tape_seed": 41,
+          "tape_speed": 1,
+          "tape_generation": 1,
+          "tape_wear": 0.12,
+          "tape_dropouts": 0.04,
+          "tape_scratches": 0.02,
+          "tape_creases": 0.025,
+          "tape_edge_damage": 0.03,
+          "tape_mold": 0,
+          "tape_sticky": 0,
+          "tape_vaseline": 0.02,
+          "head_wear": 0.1,
+          "head_dirt": 0.06,
+          "dirt_buildup": 0.08,
+          "head_mismatch": 0.12,
+          "head_switch": 1.1,
+          "back_tension": 0.04,
+          "transport_flutter": 0.08,
+          "tracking_offset": 0.2,
+          "dropout_compensation": 1,
+          "timebase_jitter": 0.025,
+          "rf": 1,
+          "rf_crawl": 0.25,
+          "rf_color": 1.25,
+          "rf_smear": 0.28,
+          "rf_soft": 0.08,
+          "rf_offset": 0.12,
+          "signal_strength": 0.84,
+          "ghost_level": 0.08,
+          "ghost_delay": 0.35,
+          "hum": 0.025
+        },
+        "ntsc": {
+          "filter_type": 1,
+          "composite_noise": true,
+          "composite_noise_intensity": 0.1,
+          "luma_noise": true,
+          "luma_noise_intensity": 0.04,
+          "chroma_noise": true,
+          "chroma_noise_intensity": 0.2,
+          "chroma_snow": false,
+          "chroma_snow_intensity": 0,
+          "snow_intensity": 0,
+          "head_switching": true,
+          "head_switching_height": 6,
+          "head_switching_offset": 3,
+          "head_switching_horizontal_shift": 20,
+          "head_switching_start_mid_line": false,
+          "ringing": true,
+          "ringing_power": 4.4,
+          "ringing_scale": 3.5,
+          "ringing_frequency": 0.45,
+          "chroma_phase_error": 0.018,
+          "chroma_phase_noise_intensity": 0.04,
+          "chroma_delay_horizontal": 3,
+          "chroma_delay_vertical": 1,
+          "luma_smear": 0.14,
+          "vhs_settings": true,
+          "vhs_edge_wave_enabled": true,
+          "vhs_edge_wave": 0.55,
+          "scale_settings": true,
+          "scale_with_video_size": true,
+          "bandwidth_scale": 0.3,
+          "vertical_scale": 0.3,
+          "random_seed": 0,
+          "use_field": 3,
+          "version": 1,
+          "head_switching_mid_line_jitter": 0.1,
+          "head_switching_mid_line_position": 0.82,
+          "head_switching_position_y": 1
+        },
+        "shader": {}
+      },
+      {
+        "t": 0.16666666666666666,
+        "easing": "Hold",
+        "digital": {},
+        "glitch": {
+          "vcr": 1,
+          "tape_seed": 41,
+          "tape_speed": 1,
+          "tape_generation": 1,
+          "tape_wear": 0.12,
+          "tape_dropouts": 0.04,
+          "tape_scratches": 0.02,
+          "tape_creases": 0.025,
+          "tape_edge_damage": 0.03,
+          "tape_mold": 0,
+          "tape_sticky": 0,
+          "tape_vaseline": 0.02,
+          "head_wear": 0.1,
+          "head_dirt": 0.06,
+          "dirt_buildup": 0.08,
+          "head_mismatch": 0.12,
+          "head_switch": 1.1,
+          "back_tension": 0.04,
+          "transport_flutter": 0.08,
+          "tracking_offset": 0.2,
+          "dropout_compensation": 1,
+          "timebase_jitter": 0.025,
+          "rf": 1,
+          "rf_crawl": 0.25,
+          "rf_color": 1.25,
+          "rf_smear": 0.28,
+          "rf_soft": 0.08,
+          "rf_offset": 0.12,
+          "signal_strength": 0.84,
+          "ghost_level": 0.08,
+          "ghost_delay": 0.35,
+          "hum": 0.025
+        },
+        "ntsc": {
+          "filter_type": 1,
+          "composite_noise": true,
+          "composite_noise_intensity": 0.1,
+          "luma_noise": true,
+          "luma_noise_intensity": 0.04,
+          "chroma_noise": true,
+          "chroma_noise_intensity": 0.2,
+          "chroma_snow": false,
+          "chroma_snow_intensity": 0,
+          "snow_intensity": 0,
+          "head_switching": true,
+          "head_switching_height": 6,
+          "head_switching_offset": 3,
+          "head_switching_horizontal_shift": 20,
+          "head_switching_start_mid_line": false,
+          "ringing": true,
+          "ringing_power": 4.4,
+          "ringing_scale": 3.5,
+          "ringing_frequency": 0.45,
+          "chroma_phase_error": 0.018,
+          "chroma_phase_noise_intensity": 0.04,
+          "chroma_delay_horizontal": 3,
+          "chroma_delay_vertical": 1,
+          "luma_smear": 0.14,
+          "vhs_settings": true,
+          "vhs_edge_wave_enabled": true,
+          "vhs_edge_wave": 0.55,
+          "scale_settings": true,
+          "scale_with_video_size": true,
+          "bandwidth_scale": 0.3,
+          "vertical_scale": 0.3,
+          "random_seed": 0,
+          "use_field": 3,
+          "version": 1,
+          "head_switching_mid_line_jitter": 0.1,
+          "head_switching_mid_line_position": 0.82,
+          "head_switching_position_y": 1
+        },
+        "shader": {}
+      },
+      {
+        "t": 0.20833333333333334,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -590,7 +590,7 @@
         "shader": {}
       },
       {
-        "t": 0.125,
+        "t": 0.25,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -669,7 +669,7 @@
         "shader": {}
       },
       {
-        "t": 0.14583333333333334,
+        "t": 0.2916666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -748,7 +748,7 @@
         "shader": {}
       },
       {
-        "t": 0.16666666666666666,
+        "t": 0.3333333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -827,7 +827,7 @@
         "shader": {}
       },
       {
-        "t": 0.1875,
+        "t": 0.375,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -906,7 +906,7 @@
         "shader": {}
       },
       {
-        "t": 0.20833333333333334,
+        "t": 0.4166666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -985,7 +985,7 @@
         "shader": {}
       },
       {
-        "t": 0.22916666666666666,
+        "t": 0.4583333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1064,7 +1064,7 @@
         "shader": {}
       },
       {
-        "t": 0.25,
+        "t": 0.5,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1143,7 +1143,7 @@
         "shader": {}
       },
       {
-        "t": 0.2708333333333333,
+        "t": 0.5416666666666666,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1222,7 +1222,7 @@
         "shader": {}
       },
       {
-        "t": 0.2916666666666667,
+        "t": 0.5833333333333334,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1301,7 +1301,7 @@
         "shader": {}
       },
       {
-        "t": 0.3125,
+        "t": 0.625,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1380,7 +1380,7 @@
         "shader": {}
       },
       {
-        "t": 0.3333333333333333,
+        "t": 0.6666666666666666,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1459,7 +1459,7 @@
         "shader": {}
       },
       {
-        "t": 0.3541666666666667,
+        "t": 0.7083333333333334,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1538,7 +1538,7 @@
         "shader": {}
       },
       {
-        "t": 0.375,
+        "t": 0.75,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1617,7 +1617,7 @@
         "shader": {}
       },
       {
-        "t": 0.3958333333333333,
+        "t": 0.7916666666666666,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1696,7 +1696,7 @@
         "shader": {}
       },
       {
-        "t": 0.4166666666666667,
+        "t": 0.8333333333333334,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1775,7 +1775,7 @@
         "shader": {}
       },
       {
-        "t": 0.4375,
+        "t": 0.875,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1854,7 +1854,7 @@
         "shader": {}
       },
       {
-        "t": 0.4583333333333333,
+        "t": 0.9166666666666666,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -1933,7 +1933,7 @@
         "shader": {}
       },
       {
-        "t": 0.4791666666666667,
+        "t": 0.9583333333333334,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2012,7 +2012,7 @@
         "shader": {}
       },
       {
-        "t": 0.5,
+        "t": 1,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2091,7 +2091,7 @@
         "shader": {}
       },
       {
-        "t": 0.5208333333333334,
+        "t": 1.0416666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2170,7 +2170,7 @@
         "shader": {}
       },
       {
-        "t": 0.5416666666666666,
+        "t": 1.0833333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2249,7 +2249,7 @@
         "shader": {}
       },
       {
-        "t": 0.5625,
+        "t": 1.125,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2328,7 +2328,7 @@
         "shader": {}
       },
       {
-        "t": 0.5833333333333334,
+        "t": 1.1666666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2407,7 +2407,7 @@
         "shader": {}
       },
       {
-        "t": 0.6041666666666666,
+        "t": 1.2083333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2486,7 +2486,7 @@
         "shader": {}
       },
       {
-        "t": 0.625,
+        "t": 1.25,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2565,7 +2565,7 @@
         "shader": {}
       },
       {
-        "t": 0.6458333333333334,
+        "t": 1.2916666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2644,7 +2644,7 @@
         "shader": {}
       },
       {
-        "t": 0.6666666666666666,
+        "t": 1.3333333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2723,7 +2723,7 @@
         "shader": {}
       },
       {
-        "t": 0.6875,
+        "t": 1.375,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2802,7 +2802,7 @@
         "shader": {}
       },
       {
-        "t": 0.7083333333333334,
+        "t": 1.4166666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2881,7 +2881,7 @@
         "shader": {}
       },
       {
-        "t": 0.7291666666666666,
+        "t": 1.4583333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -2960,7 +2960,7 @@
         "shader": {}
       },
       {
-        "t": 0.75,
+        "t": 1.5,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3039,7 +3039,7 @@
         "shader": {}
       },
       {
-        "t": 0.7708333333333334,
+        "t": 1.5416666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3118,7 +3118,7 @@
         "shader": {}
       },
       {
-        "t": 0.7916666666666666,
+        "t": 1.5833333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3197,7 +3197,7 @@
         "shader": {}
       },
       {
-        "t": 0.8125,
+        "t": 1.625,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3276,7 +3276,7 @@
         "shader": {}
       },
       {
-        "t": 0.8333333333333334,
+        "t": 1.6666666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3355,7 +3355,7 @@
         "shader": {}
       },
       {
-        "t": 0.8541666666666666,
+        "t": 1.7083333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3434,7 +3434,7 @@
         "shader": {}
       },
       {
-        "t": 0.875,
+        "t": 1.75,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3513,7 +3513,7 @@
         "shader": {}
       },
       {
-        "t": 0.8958333333333334,
+        "t": 1.7916666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3592,7 +3592,7 @@
         "shader": {}
       },
       {
-        "t": 0.9166666666666666,
+        "t": 1.8333333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3671,7 +3671,7 @@
         "shader": {}
       },
       {
-        "t": 0.9375,
+        "t": 1.875,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3750,7 +3750,7 @@
         "shader": {}
       },
       {
-        "t": 0.9583333333333334,
+        "t": 1.9166666666666667,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3829,7 +3829,7 @@
         "shader": {}
       },
       {
-        "t": 0.9791666666666666,
+        "t": 1.9583333333333333,
         "easing": "Hold",
         "digital": {},
         "glitch": {
@@ -3908,7 +3908,7 @@
         "shader": {}
       },
       {
-        "t": 1,
+        "t": 2,
         "easing": "Hold",
         "digital": {},
         "glitch": {
