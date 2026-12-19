@@ -1139,8 +1139,24 @@ impl AdobePluginGlobal for Plugin {
         let glitch_refs = glitch_options.iter().map(String::as_str).collect::<Vec<_>>();
         let tape_default = tape_entries.iter().position(|(_, index)| *index == Some(set.preset_default))
             .map(|index| index as i32 + 2).unwrap_or(1);
-        params.add(ParamID(59_970), "Load Preset", ae::ButtonDef::setup(|_| {}))?;
-        params.add(ParamID(59_971), "Save Preset", ae::ButtonDef::setup(|_| {}))?;
+        // PF_Param_BUTTON requires a valid button_d.namesptr. The empty setup
+        // used previously left it null, which can crash AE while constructing
+        // the Effect Controls UI. SUPERVISE is also required for
+        // PF_Cmd_USER_CHANGED_PARAM to be delivered when the button is pressed.
+        params.add_with_flags(
+            ParamID(59_970),
+            "Load Preset",
+            ae::ButtonDef::setup(|d| { d.set_label("Load Preset"); }),
+            ae::ParamFlag::SUPERVISE,
+            ae::ParamUIFlags::NONE,
+        )?;
+        params.add_with_flags(
+            ParamID(59_971),
+            "Save Preset",
+            ae::ButtonDef::setup(|d| { d.set_label("Save Preset"); }),
+            ae::ParamFlag::SUPERVISE,
+            ae::ParamUIFlags::NONE,
+        )?;
         params.add_group(ParamID(59_980), ParamID(59_981), "Presets", false, |p| {
             p.add_with_flags(ParamID(1), "VHS Tape", ae::PopupDef::setup(|d| {
                 d.set_options(&tape_refs);
