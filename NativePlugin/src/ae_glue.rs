@@ -274,10 +274,8 @@ fn controls() -> Result<&'static ControlSet, ae::Error> {
 fn build_controls() -> Result<ControlSet, String> {
     let preset_default = default_index().min(PRESETS.len().saturating_sub(1));
     let base = Look::parse(PRESETS[preset_default].1).map_err(|e| e.to_string())?;
-    let shaders = shader_directory().map_err(|e| format!("shader extraction failed: {e:?}"))?;
-
-    // Keep the AE control panel compact and predictable. Every shader's
-    // parameters are gathered in the one CRT section below.
+    // Keep the AE control panel compact and predictable. CRT controls and
+    // shader rendering are intentionally removed from the VHS.M effect.
     let mut groups = vec![
         ControlGroup { name: "Noise".into(), controls: Vec::new() },
         ControlGroup { name: "Head Switching".into(), controls: Vec::new() },
@@ -288,7 +286,6 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "VCR Tape".into(), controls: Vec::new() },
         ControlGroup { name: "VCR Deck".into(), controls: Vec::new() },
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
-        ControlGroup { name: "CRT".into(), controls: Vec::new() },
     ];
     let mut all = Vec::new();
     let mut id = 3u16;
@@ -458,7 +455,7 @@ fn build_controls() -> Result<ControlSet, String> {
             && m.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false))
         .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0);
     push_control(&mut groups, &mut all, &mut id, 5, "Sharpen Intensity", Binding::VhsProSharpen,
-        ControlKind::Float { min: 0.0, max: 50.0, default: sharpen_engine_to_ui(sharpen_default), step: 0.1 });
+        ControlKind::Float { min: 0.0, max: 100.0, default: sharpen_engine_to_ui(sharpen_default), step: 0.1 });
     let sharpen_frequency_default = base.ntsc_settings.as_ref()
         .and_then(|m| m.get("vhs_sharpen_frequency")).and_then(Value::as_f64).unwrap_or(1.0);
     push_control(&mut groups, &mut all, &mut id, 5, "Sharpen Frequency", Binding::VhsProSharpenFrequency,
@@ -528,41 +525,6 @@ fn build_controls() -> Result<ControlSet, String> {
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Reception) {
         let kind = glitch_control_kind(p.kind, p.default);
         push_control(&mut groups, &mut all, &mut id, 8, p.label, Binding::Glitch(p.id.into()), kind);
-    }
-
-    push_control(&mut groups, &mut all, &mut id, 9, "Enable CRT display", Binding::ShaderEnabled,
-        ControlKind::Toggle { default: base.shader_enabled.unwrap_or(true) as u8 as f64 });
-    let shader_names = ntscrt_engine::CRT_SHADERS.iter().map(|s| shader_display_name(s.0, s.1)).collect::<Vec<_>>();
-    let shader_values = (0..shader_names.len()).map(|i| i as f64).collect::<Vec<_>>();
-    let shader_default = ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == base.shader_preset.as_deref()).unwrap_or(0) as f64;
-    push_control(&mut groups, &mut all, &mut id, 9, "CRT shader", Binding::ShaderPreset,
-        ControlKind::Popup { options: shader_names, values: shader_values, default: shader_default });
-
-    for (shader_id, _shader_label, relative) in ntscrt_engine::CRT_SHADERS.iter() {
-        // Keep each original shader's own controls inside this one CRT group.
-        let shader_group = 9;
-        let preset_path = shaders.join(*relative);
-        for p in ntscrt_engine::preset_parameters(&preset_path).map_err(|e| e.to_string())? {
-            if !keep_crt_parameter(&p.name) { continue; }
-            let default = if base.shader_preset.as_deref().unwrap_or("glow_gauss") == *shader_id {
-                base.shader_params.get(&p.name).copied()
-                    .or_else(|| ntscrt_engine::app_shader_defaults(shader_id).iter().find(|(name, _)| name == &p.name).map(|(_, v)| *v))
-                    .unwrap_or(p.initial) as f64
-            } else { p.initial as f64 };
-            let percent = p.minimum >= -1.0 && p.maximum <= 1.0;
-            let scale = if percent { 100.0 } else { 1.0 };
-            let kind = ControlKind::Float {
-                min: p.minimum as f64 * scale, max: p.maximum as f64 * scale,
-                default: default * scale, step: if p.step > 0.0 { p.step as f64 * scale } else { 0.01 * scale },
-            };
-            let label = shader_parameter_label(&p.name);
-            let binding = if percent {
-                Binding::ShaderPercent((*shader_id).into(), p.name)
-            } else {
-                Binding::Shader((*shader_id).into(), p.name)
-            };
-            push_control(&mut groups, &mut all, &mut id, shader_group, label, binding, kind);
-        }
     }
 
     Ok(ControlSet { preset_default, groups, controls: all })
@@ -726,12 +688,32 @@ fn read_control(params: &ae::Parameters<'_, ParamID>, c: &Control) -> Result<f64
 }
 
 fn sharpen_engine_to_ui(value: f64) -> f64 {
-    // Upstream ntsc-rs supports VHS sharpen intensity 0..5; the UI is tenfold.
-    (value * 10.0).clamp(0.0, 50.0)
+    // The UI spans 0..100 and the patched upstream engine accepts 0..20.
+    (value * 5.0).clamp(0.0, 100.0)
 }
 
 fn sharpen_ui_to_engine(value: f64) -> f64 {
-    (value / 10.0).clamp(0.0, 5.0)
+    (value / 5.0).clamp(0.0, 20.0)
+}
+
+fn set_vhs_sharpen(look: &mut Look, ui_value: f64) {
+    let amount = sharpen_ui_to_engine(ui_value);
+    let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
+    settings.insert("vhs_sharpen".into(), Value::from(amount));
+    settings.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
+    if amount > 0.0 {
+        settings.insert("vhs_settings".into(), Value::Bool(true));
+        look.ntsc_enabled = Some(true);
+    }
+    for keyframe in &mut look.keys {
+        keyframe.ntsc.insert("vhs_sharpen".into(), Value::from(amount));
+        keyframe.ntsc.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
+        if amount > 0.0 { keyframe.ntsc.insert("vhs_settings".into(), Value::Bool(true)); }
+    }
+    if let Some(mut profile) = look.raw.get("vhspro").and_then(Value::as_object).cloned() {
+        profile.insert("sharpen".into(), Value::from(amount));
+        look.raw.insert("vhspro".into(), Value::Object(profile));
+    }
 }
 
 fn tracking_intensity_to_engine(value: f64) -> f32 {
@@ -1363,19 +1345,7 @@ fn apply_controls(
                 let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 match &c.binding {
                     Binding::VhsProSharpen => {
-                        let amount = sharpen_ui_to_engine(value);
-                        settings.insert("vhs_sharpen".into(), Value::from(amount));
-                        settings.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
-                        if amount > 0.0 { settings.insert("vhs_settings".into(), Value::Bool(true)); look.ntsc_enabled = Some(true); }
-                        for keyframe in &mut look.keys {
-                            keyframe.ntsc.insert("vhs_sharpen".into(), Value::from(amount));
-                            keyframe.ntsc.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
-                            if amount > 0.0 { keyframe.ntsc.insert("vhs_settings".into(), Value::Bool(true)); }
-                        }
-                        if let Some(mut profile) = look.raw.get("vhspro").and_then(Value::as_object).cloned() {
-                            profile.insert("sharpen".into(), Value::from(amount));
-                            look.raw.insert("vhspro".into(), Value::Object(profile));
-                        }
+                        set_vhs_sharpen(&mut look, value);
                     }
                     Binding::VhsProSharpenFrequency => {
                         let frequency = value.clamp(0.5, 4.0);
@@ -1895,6 +1865,10 @@ fn render(
 
     let mut look = selected_look(params)?;
     apply_controls(&mut look, set, params)?;
+    // The CRT panel is removed; prevent presets from silently invoking shaders.
+    look.shader_enabled = Some(false);
+    look.shader_preset = None;
+    look.shader_params.clear();
 
     let frame = if in_data.time_step() > 0 {
         (in_data.current_time() / in_data.time_step()).max(0) as i64
@@ -1955,7 +1929,7 @@ fn render(
             source.width as i32, source.height as i32, frame.clamp(0, i32::MAX as i64) as i32,
             height, coverage, position_x, position_y, wave, snow, stretch, intensity, shadow, tracking_mode, direction); }
     }
-    let shaders = shader_directory()?;
+    let shaders = PathBuf::new();
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
     // The master Noise switch gates Composite, B&W, Color and Chroma Static
@@ -2328,13 +2302,37 @@ mod native_dsp_tests {
     }
 
     #[test]
+    fn sharpen_is_independent_and_available_for_every_tape_preset() {
+        let control = Control {
+            id: 0,
+            label: "Sharpen Intensity".into(),
+            binding: Binding::VhsProSharpen,
+            kind: ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 0.1 },
+        };
+        for (name, json) in PRESETS {
+            let mut look = Look::parse(json).unwrap_or_else(|e| panic!("preset {name} failed to parse: {e}"));
+            let preset_value = preset_control_value(&look, &control);
+            assert!((0.0..=100.0).contains(&preset_value), "preset {name} returned invalid Sharpen value");
+            set_vhs_sharpen(&mut look, 100.0);
+            let settings = look.ntsc_settings.as_ref().expect("Sharpen settings must exist");
+            assert_eq!(settings.get("vhs_sharpen").and_then(Value::as_f64), Some(20.0),
+                "Sharpen must apply to preset {name}");
+            assert_eq!(settings.get("vhs_sharpen_enabled").and_then(Value::as_bool), Some(true),
+                "Sharpen must enable itself in preset {name}");
+            assert_eq!(preset_control_value(&look, &control), 100.0,
+                "the selected preset's own Sharpen control must read back in {name}");
+        }
+    }
+
+    #[test]
     fn sharpen_tenfold_ui_scale_preserves_original_engine_value_and_frequency() {
         let preset_intensity = 0.25;
         let ui_value = sharpen_engine_to_ui(preset_intensity);
         assert_eq!(ui_value, 2.5);
         assert_eq!(sharpen_ui_to_engine(ui_value), preset_intensity);
-        assert_eq!(sharpen_ui_to_engine(10.0), 1.0);
-        assert_eq!(sharpen_ui_to_engine(50.0), 5.0, "Sharpen must reach the upstream 0..5 intensity range");
+        assert_eq!(sharpen_ui_to_engine(10.0), 2.0);
+        assert_eq!(sharpen_ui_to_engine(50.0), 10.0, "The old maximum must now be twice as strong");
+        assert_eq!(sharpen_ui_to_engine(100.0), 20.0, "Sharpen must reach the patched upstream 0..20 range");
         assert_eq!(tracking_intensity_to_engine(100.0), 1.0);
         assert_eq!(tracking_intensity_to_engine(500.0), 5.0, "Tracking Lines at 500 must multiply the native line-density input by five");
         let original_frequency = 1.75;
