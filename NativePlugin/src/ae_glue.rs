@@ -2325,10 +2325,30 @@ mod native_dsp_tests {
     }
 
     #[test]
-    fn sharpen_tenfold_ui_scale_preserves_original_engine_value_and_frequency() {
+    fn upstream_sharpen_accepts_values_above_its_original_five_point_limit() {
+        let render = |intensity: f64| {
+            let mut values = ntscrt_engine::ntsc_default_values();
+            values.insert("vhs_settings".into(), Value::Bool(true));
+            values.insert("vhs_sharpen_enabled".into(), Value::Bool(true));
+            values.insert("vhs_sharpen".into(), Value::from(intensity));
+            values.insert("vhs_sharpen_frequency".into(), Value::from(1.0));
+            let settings = NtscSettings::Json(Value::Object(values).to_string());
+            let mut image = Image::new(96, 64, test_frame(96, 64));
+            ntscrt_engine::apply_ntsc(&mut image, &settings, 0)
+                .expect("patched ntsc-rs must parse and render the extended Sharpen range");
+            image.rgba
+        };
+        let original_limit = render(5.0);
+        let extended = render(20.0);
+        assert_ne!(extended, original_limit,
+            "intensity 20 must produce a stronger NTSC sharpen pass than the original intensity-5 ceiling");
+    }
+
+    #[test]
+    fn sharpen_fivefold_ui_scale_preserves_original_engine_value_and_frequency() {
         let preset_intensity = 0.25;
         let ui_value = sharpen_engine_to_ui(preset_intensity);
-        assert_eq!(ui_value, 2.5);
+        assert_eq!(ui_value, 1.25);
         assert_eq!(sharpen_ui_to_engine(ui_value), preset_intensity);
         assert_eq!(sharpen_ui_to_engine(10.0), 2.0);
         assert_eq!(sharpen_ui_to_engine(50.0), 10.0, "The old maximum must now be twice as strong");
