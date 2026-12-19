@@ -107,7 +107,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         // Legacy internal mode retained for old project compatibility; neutral output.
         params.green_bias_i = 0.0f;
         params.green_bias_q = 0.0f;
-        params.spark_chroma_gain = 1.0f;
         // Downward Tracking Sweep: a coherent, image-derived RF band travels
         // from the top to the bottom over a seamless two-second cycle.
         const float phase = std::fmod(static_cast<float>(std::max(0, frame)), 48.0f) / 47.0f;
@@ -129,7 +128,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         // Tracking Error 1: broad, correlated RF failure with independently moving lines.
         params.green_bias_i = 0.0f;
         params.green_bias_q = 0.0f;
-        params.spark_chroma_gain = 1.0f;
         // Broad horizontal displacement and coherent tracking bands.
         params.band_top_y = 0.02f;
         params.band_bottom_y = std::clamp(0.08f + safe_coverage * 0.92f, 0.22f, 0.72f);
@@ -152,7 +150,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         // Tracking Error 2: compact lower-edge sync failure with faster line flutter.
         params.green_bias_i = 0.0f;
         params.green_bias_q = 0.0f;
-        params.spark_chroma_gain = 1.0f;
         params.band_top_y = std::clamp(1.0f - safe_coverage * 0.25f, 0.72f, 0.94f);
         params.band_bottom_y = 0.995f;
         params.band_feather = 0.018f;
@@ -171,6 +168,10 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_y = 0.0f;
         params.jitter_hz = 18.0f;
     }
+    // Tracking Error is intentionally monochrome: prevent colored RF spark
+    // scanlines in every direction (LTR, RTL, vertical and reverse vertical).
+    params.spark_chroma_gain = 0.0f;
+
     // Keep each Tracking Error profile's original band placement. Height
     // moves its upper edge; Coverage scales that profile's band span.
     const float profile_top = params.band_top_y;
