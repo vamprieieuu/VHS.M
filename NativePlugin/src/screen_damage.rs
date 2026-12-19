@@ -106,6 +106,7 @@ fn screen_color(mode: u8, x: usize, y: usize, width: usize, height: usize,
             [0.015 * scan, (0.42 + 0.12 * strength) * pulse * scan, 0.025 * scan]
         }
         3 => {
+            let n = noise(x, y, frame);
             // Broadcast test/error pattern: seven standard luma/chroma bars,
             // then darker reference blocks and a lower grayscale/chroma strip.
             const BARS: [[f32; 3]; 7] = [
