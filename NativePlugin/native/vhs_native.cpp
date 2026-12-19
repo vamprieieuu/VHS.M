@@ -25,8 +25,8 @@ void vhs_native_destroy(void* opaque) {
 }
 
 void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height,
-                         int frame, float tracking_height, float coverage, float wave, float snow, float stretch,
-                         int mode, int direction) {
+                         int frame, float tracking_height, float coverage, float position_x, float position_y,
+                         float wave, float snow, float stretch, float intensity, int mode, int direction) {
     if (!opaque || !rgba || width < 2 || height < 2) return;
     auto& state = *static_cast<VhsNativeState*>(opaque);
     const std::size_t count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
@@ -72,7 +72,13 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     const float safe_coverage = std::clamp(coverage, 0.10f, 0.98f);
     const float safe_wave = std::clamp(wave, 0.0f, 1.0f);
     const float safe_snow = std::clamp(snow, 0.0f, 1.0f);
-    const float safe_stretch = std::clamp(stretch, 0.25f, 3.0f);
+    const float safe_stretch = std::clamp(stretch, 0.0f, 3.0f);
+    const float safe_intensity = std::clamp(intensity, 0.0f, 1.0f);
+    params.position_x = std::clamp(position_x, -1.0f, 1.0f);
+    params.position_y = std::clamp(position_y, -1.0f, 1.0f);
+    params.max_bursts_per_row = static_cast<int>(std::round(16.0f * safe_intensity));
+    params.hold_frames = 1;
+    params.replay_frames = 1;
 
     // Preserve the three distinct analog profiles without painting black
     // dropout blobs over the source. The first profile restores the original
@@ -121,9 +127,9 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     } else if (mode == 2) {
         // Tracking Error — Signal Collapse: a broad, correlated RF failure with long,
         // correlated line displacement; no opaque dropout overlay.
-        params.green_bias_i = 0.16f * safe_wave;
-        params.green_bias_q = -0.11f * safe_wave;
-        params.spark_chroma_gain = 2.25f;
+        params.green_bias_i = 0.0f;
+        params.green_bias_q = 0.0f;
+        params.spark_chroma_gain = 1.0f;
         // Broad horizontal displacement and coherent tracking bands.
         params.band_top_y = 0.02f;
         params.band_bottom_y = std::clamp(0.08f + safe_coverage * 0.92f, 0.22f, 0.72f);
@@ -145,9 +151,9 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     } else if (mode == 3) {
         // Tape Edge Flutter: a distinct warm magenta/red chroma tear at the
         // lower edge, with short bursts and fast vertical flutter.
-        params.green_bias_i = -0.18f * safe_wave;
-        params.green_bias_q = 0.15f * safe_wave;
-        params.spark_chroma_gain = 2.10f;
+        params.green_bias_i = 0.0f;
+        params.green_bias_q = 0.0f;
+        params.spark_chroma_gain = 1.0f;
         params.band_top_y = std::clamp(1.0f - safe_coverage * 0.25f, 0.72f, 0.94f);
         params.band_bottom_y = 0.995f;
         params.band_feather = 0.018f;
@@ -177,6 +183,8 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.reference_width = 720.0f;
     params.use_openmp = false;
     params.stateless_rows = true;
+    params.hold_frames = 1;
+    params.replay_frames = 1;
 
     vhs_tracking_dsp::OSDStamp osd;
     osd.enabled = false;
