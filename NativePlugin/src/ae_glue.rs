@@ -22,6 +22,7 @@ extern "C" {
     fn vhs_native_engine(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32, params: *const f32,
     );
+    fn vhs_native_noise(rgba: *mut u8, width: i32, height: i32, frame: i32, overall_noise: f32, bottom_noise: f32);
 }
 
 
@@ -52,6 +53,9 @@ fn luma_smear_from_ui(value: f64) -> f64 {
 #[derive(Clone)]
 enum Binding {
     NoiseEnabled,
+    VhsNoiseEnabled,
+    VhsNoiseOverall,
+    VhsNoiseBottom,
     NoiseBlendIn(String),
     TrackingBlendIn,
     TapeWrinkleEnabled,
@@ -434,6 +438,16 @@ fn build_controls() -> Result<ControlSet, String> {
         push_control(&mut groups, &mut all, &mut id, target_group, label, binding, kind);
 
     }
+
+    // The original untodesu/vhs-noise effect is a separate, opt-in section
+    // at the very end of Noise, immediately after the native Chroma Static controls.
+    let vhs_noise = base.raw.get("vhs_noise").and_then(Value::as_object);
+    push_control(&mut groups, &mut all, &mut id, 0, "Enable VHS Noise", Binding::VhsNoiseEnabled,
+        ControlKind::Toggle { default: vhs_noise.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 0, "Overall Noise", Binding::VhsNoiseOverall,
+        ControlKind::Float { min: 75.0, max: 100.0, default: vhs_noise.and_then(|m| m.get("overall")).and_then(Value::as_f64).unwrap_or(95.0), step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 0, "Bottom VHS Noise", Binding::VhsNoiseBottom,
+        ControlKind::Float { min: 0.0, max: 50.0, default: vhs_noise.and_then(|m| m.get("bottom")).and_then(Value::as_f64).unwrap_or(0.0), step: 0.1 });
 
     let saturation_default = base.raw.get("vhspro").and_then(Value::as_object)
         .and_then(|m| m.get("saturation")).and_then(Value::as_f64)
@@ -953,6 +967,12 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             }) };
             if enabled { 1.0 } else { 0.0 }
         }
+        Binding::VhsNoiseEnabled => look.raw.get("vhs_noise").and_then(Value::as_object)
+            .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
+        Binding::VhsNoiseOverall => look.raw.get("vhs_noise").and_then(Value::as_object)
+            .and_then(|m| m.get("overall")).and_then(Value::as_f64).unwrap_or(95.0),
+        Binding::VhsNoiseBottom => look.raw.get("vhs_noise").and_then(Value::as_object)
+            .and_then(|m| m.get("bottom")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NoiseBlendIn(key) => look.raw.get("noise_blend_in").and_then(Value::as_object)
             .and_then(|m| m.get(key)).and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
         Binding::TrackingBlendIn => look.raw.get("tracking_blend_in").and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
@@ -1273,6 +1293,19 @@ fn apply_controls(
                 map.entry("chroma_snow").or_insert(Value::Bool(false));
                 map.entry("snow_intensity").or_insert(Value::from(0.0));
                 look.ntsc_enabled = Some(true);
+            }
+            Binding::VhsNoiseEnabled | Binding::VhsNoiseOverall | Binding::VhsNoiseBottom => {
+                let mut noise = look.raw.get("vhs_noise").and_then(Value::as_object).cloned().unwrap_or_default();
+                match &c.binding {
+                    Binding::VhsNoiseEnabled => { noise.insert("enabled".into(), Value::Bool(value >= 0.5)); }
+                    Binding::VhsNoiseOverall => { noise.insert("overall".into(), Value::from(value.clamp(75.0, 100.0))); }
+                    Binding::VhsNoiseBottom => { noise.insert("bottom".into(), Value::from(value.clamp(0.0, 50.0))); }
+                    _ => unreachable!(),
+                }
+                noise.entry("enabled").or_insert(Value::Bool(false));
+                noise.entry("overall").or_insert(Value::from(95.0));
+                noise.entry("bottom").or_insert(Value::from(0.0));
+                look.raw.insert("vhs_noise".into(), Value::Object(noise));
             }
             Binding::NoiseBlendIn(key) => {
                 let mut blend = look.raw.get("noise_blend_in").and_then(Value::as_object).cloned().unwrap_or_default();
@@ -1897,6 +1930,16 @@ fn render(
     }
 
     apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
+
+    let vhs_noise = look.raw.get("vhs_noise").and_then(Value::as_object);
+    if vhs_noise.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) {
+        let overall = vhs_noise.and_then(|m| m.get("overall")).and_then(Value::as_f64).unwrap_or(95.0) as f32 / 100.0;
+        let bottom = vhs_noise.and_then(|m| m.get("bottom")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+        unsafe {
+            vhs_native_noise(result.rgba.as_mut_ptr(), result.width as i32, result.height as i32,
+                frame.clamp(0, i32::MAX as i64) as i32, overall, bottom);
+        }
+    }
 
     if tracking_enabled && !tracking_blend_in {
         if *native_state == 0 {
