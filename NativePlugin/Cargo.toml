@@ -14,6 +14,7 @@ after-effects = { git = "https://github.com/virtualritz/after-effects", rev = "0
 ntscrt-engine = { path = "../NativeCore/engine" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 rfd = "0.15"
+ab_glyph = "0.2"
 
 [build-dependencies]
 pipl = { git = "https://github.com/virtualritz/after-effects", rev = "0e0b197" }
