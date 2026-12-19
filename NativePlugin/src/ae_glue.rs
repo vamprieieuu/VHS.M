@@ -472,6 +472,12 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Intensity (Lines)", Binding::NativeTrackingIntensity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Position X", Binding::NativeTrackingPositionX,
+        ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Position Y", Binding::NativeTrackingPositionY,
+        ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Tracking Intensity (Lines)", Binding::NativeTrackingIntensity,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 2, "DCP Wave Intensity", Binding::NativeTrackingWave,
         ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "DCP Snow Intensity", Binding::NativeTrackingSnow,
@@ -999,6 +1005,12 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NativeTrackingIntensity => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0),
+        Binding::NativeTrackingPositionX => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0),
+        Binding::NativeTrackingPositionY => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0),
+        Binding::NativeTrackingIntensity => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0),
         Binding::NativeTrackingWave => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0),
         Binding::NativeTrackingSnow => look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1359,6 +1371,9 @@ fn apply_controls(
                     }
                     Binding::NativeTrackingHeight => { native.insert("height".into(), Value::from(value.clamp(0.0, 90.0))); }
                     Binding::NativeTrackingCoverage => { native.insert("coverage".into(), Value::from(value.clamp(10.0, 98.0))); }
+                    Binding::NativeTrackingPositionX => { native.insert("position_x".into(), Value::from(value.clamp(-100.0, 100.0))); }
+                    Binding::NativeTrackingPositionY => { native.insert("position_y".into(), Value::from(value.clamp(-100.0, 100.0))); }
+                    Binding::NativeTrackingIntensity => { native.insert("intensity".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingPositionX => { native.insert("position_x".into(), Value::from(value.clamp(-100.0, 100.0))); }
                     Binding::NativeTrackingPositionY => { native.insert("position_y".into(), Value::from(value.clamp(-100.0, 100.0))); }
                     Binding::NativeTrackingIntensity => { native.insert("intensity".into(), Value::from(value.clamp(0.0, 100.0))); }
@@ -1842,6 +1857,9 @@ fn render(
         let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
+        let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+        let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+        let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
         let wave = tracking.and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0) as f32 / 100.0;
         let snow = tracking.and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let stretch = tracking.and_then(|m| m.get("stretch")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
@@ -1934,6 +1952,9 @@ fn render(
         }
         let height = tracking.and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let coverage = tracking.and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(44.0) as f32 / 100.0;
+        let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+        let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+        let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
         let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
