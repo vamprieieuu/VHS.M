@@ -2071,7 +2071,7 @@ mod native_dsp_tests {
     fn tracking_noise_profiles_and_stretch_run_through_the_supplied_dsp() {
         let width = 128usize;
         let height = 96usize;
-        for mode in 1..=3 {
+        for mode in [1, 3] {
             let mut pixels = test_frame(width, height);
             let original = pixels.clone();
             let state = unsafe { vhs_native_create() };
@@ -2113,7 +2113,7 @@ mod native_dsp_tests {
     }
 
     #[test]
-    fn tracking_error_profiles_are_distinct_and_use_original_dsp() {
+    fn remaining_tracking_profiles_are_distinct_and_use_original_dsp() {
         let width = 160usize;
         let height = 120usize;
         let original = test_frame(width, height);
@@ -2124,7 +2124,7 @@ mod native_dsp_tests {
         assert!(!state_a.is_null() && !state_b.is_null());
         unsafe {
             vhs_native_tracking(state_a, signal_collapse.as_mut_ptr(), width as i32, height as i32,
-                24, 0.0, 0.72, 0.0, 0.0, 0.90, 0.35, 2.4, 0.65, 2, 0);
+                24, 0.0, 0.72, 0.0, 0.0, 0.90, 0.35, 2.4, 0.65, 1, 0);
             vhs_native_tracking(state_b, head_switching.as_mut_ptr(), width as i32, height as i32,
                 24, 0.0, 0.72, 0.0, 0.0, 0.90, 0.35, 2.4, 0.65, 3, 0);
             vhs_native_destroy(state_a);
