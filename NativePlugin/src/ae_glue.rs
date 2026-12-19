@@ -2091,12 +2091,16 @@ mod native_dsp_tests {
             let original = pixels.clone();
             let state = unsafe { vhs_native_create() };
             assert!(!state.is_null(), "native tracking state should initialize");
+            let mut next_frame = original.clone();
             unsafe {
                 vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
                     12, 0.0, 0.48, 0.0, 0.0, 0.82, 0.22, 2.0, 0.65, mode, 0);
+                vhs_native_tracking(state, next_frame.as_mut_ptr(), width as i32, height as i32,
+                    13, 0.0, 0.48, 0.0, 0.0, 0.82, 0.22, 2.0, 0.65, mode, 0);
                 vhs_native_destroy(state);
             }
             assert_ne!(pixels, original, "tracking mode {mode} should change the frame");
+            assert_ne!(pixels, next_frame, "individual tracking lines must be regenerated on every frame");
         }
     }
     
