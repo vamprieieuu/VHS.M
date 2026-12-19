@@ -572,7 +572,7 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 9, "Date Outline", Binding::DateOutline,
         ControlKind::Float { min: 0.0, max: 3.0, default: 1.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Date Shadow", Binding::DateShadow,
-        ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
+        ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 1.0 });
 
     push_control(&mut groups, &mut all, &mut id, 9, "Enable VCR OSD", Binding::OsdEnabled,
         ControlKind::Toggle { default: 0.0 });
@@ -595,7 +595,7 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 9, "OSD Outline", Binding::OsdOutline,
         ControlKind::Float { min: 0.0, max: 3.0, default: 1.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "OSD Shadow", Binding::OsdShadow,
-        ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
+        ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 1.0 });
 
     Ok(ControlSet { preset_default, groups, controls: all })
 }
@@ -1043,7 +1043,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::DateScale => screen_damage_number(look,"date_scale",2.0),
         Binding::DateOpacity => screen_damage_number(look,"date_opacity",95.0),
         Binding::DateOutline => screen_damage_number(look,"date_outline",1.0),
-        Binding::DateShadow => screen_damage_number(look,"date_shadow",65.0),
+        Binding::DateShadow => screen_damage_number(look,"date_shadow",0.0),
         Binding::OsdEnabled => screen_damage_number(look,"osd_enabled",0.0),
         Binding::OsdText => screen_damage_number(look,"osd_text",1.0),
         Binding::OsdFont => screen_damage_number(look,"osd_font",0.0),
@@ -1052,7 +1052,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::OsdScale => screen_damage_number(look,"osd_scale",2.0),
         Binding::OsdOpacity => screen_damage_number(look,"osd_opacity",95.0),
         Binding::OsdOutline => screen_damage_number(look,"osd_outline",1.0),
-        Binding::OsdShadow => screen_damage_number(look,"osd_shadow",65.0),
+        Binding::OsdShadow => screen_damage_number(look,"osd_shadow",0.0),
         Binding::NoiseEnabled => {
             let defaults = ntscrt_engine::ntsc_default_values();
             let enabled = if look.ntsc_enabled == Some(false) {
