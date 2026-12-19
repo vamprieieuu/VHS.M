@@ -1009,7 +1009,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NativeTrackingHeight => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NativeTrackingCoverage => look.raw.get("native_tracking").and_then(Value::as_object)
-            .and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(44.0),
+            .and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(100.0),
+        Binding::NativeTrackingShadow => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("shadow")).and_then(Value::as_f64).unwrap_or(12.0),
         Binding::NativeTrackingPositionX => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NativeTrackingPositionY => look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1380,19 +1382,7 @@ fn apply_controls(
                         let mode = value.round().clamp(0.0, 3.0);
                         native.insert("mode".into(), Value::from(mode));
                         native.insert("enabled".into(), Value::Bool(mode > 0.0));
-                        // Mode 1 is the original ntsc-rs tracking-noise implementation,
-                        // not the later custom overlay. Keep its original chroma intact.
-                        let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                        settings.insert("tracking_noise".into(), Value::Bool(mode == 1.0));
-                        if mode == 1.0 {
-                            // Exact tracking-noise values from the repository's original
-                            // "Tracking Noise up" preset, retaining ntsc-rs's native color.
-                            settings.insert("tracking_noise_height".into(), Value::from(79.0));
-                            settings.insert("tracking_noise_noise_intensity".into(), Value::from(0.25));
-                            settings.insert("tracking_noise_snow_anisotropy".into(), Value::from(0.25));
-                            settings.insert("tracking_noise_snow_intensity".into(), Value::from(0.025));
-                            settings.insert("tracking_noise_wave_intensity".into(), Value::from(15.0));
-                        }
+                        // Independent switch: leave ntsc-rs Tracking Error untouched.
                     }
                     Binding::NativeTrackingHeight => { native.insert("height".into(), Value::from(value.clamp(0.0, 90.0))); }
                     Binding::NativeTrackingCoverage => { native.insert("coverage".into(), Value::from(value.clamp(0.0, 300.0))); }
@@ -2016,7 +2006,7 @@ fn render(
             *native_state = created as usize;
         }
         let height = tracking.and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
-        let coverage = tracking.and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(44.0) as f32 / 100.0;
+        let coverage = tracking.and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
         let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
@@ -2085,9 +2075,9 @@ mod native_dsp_tests {
             let mut next_frame = original.clone();
             unsafe {
                 vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
-                    12, 0.0, 0.48, 0.0, 0.0, 0.82, 0.22, 2.0, 0.65, mode, 0);
+                    12, 0.0, 1.0, 0.0, 0.0, 0.82, 0.22, 1.0, 0.65, 0.12, mode, 0);
                 vhs_native_tracking(state, next_frame.as_mut_ptr(), width as i32, height as i32,
-                    13, 0.0, 0.48, 0.0, 0.0, 0.82, 0.22, 2.0, 0.65, mode, 0);
+                    13, 0.0, 1.0, 0.0, 0.0, 0.82, 0.22, 1.0, 0.65, 0.12, mode, 0);
                 vhs_native_destroy(state);
             }
             assert_ne!(pixels, original, "tracking mode {mode} should change the frame");
@@ -2107,9 +2097,9 @@ mod native_dsp_tests {
         assert!(!state_dry.is_null() && !state_snow.is_null());
         unsafe {
             vhs_native_tracking(state_dry, dry.as_mut_ptr(), width as i32, height as i32,
-                18, 0.0, 0.48, 0.0, 0.0, 0.82, 0.0, 1.0, 0.65, 2, 0);
+                18, 0.0, 1.0, 0.0, 0.0, 0.82, 0.0, 1.0, 0.65, 0.12, 2, 0);
             vhs_native_tracking(state_snow, snowy.as_mut_ptr(), width as i32, height as i32,
-                18, 0.0, 0.48, 0.0, 0.0, 0.82, 1.0, 1.0, 0.65, 2, 0);
+                18, 0.0, 1.0, 0.0, 0.0, 0.82, 1.0, 1.0, 0.65, 0.12, 2, 0);
             vhs_native_destroy(state_dry);
             vhs_native_destroy(state_snow);
         }
@@ -2130,9 +2120,9 @@ mod native_dsp_tests {
         assert!(!state_a.is_null() && !state_b.is_null());
         unsafe {
             vhs_native_tracking(state_a, signal_collapse.as_mut_ptr(), width as i32, height as i32,
-                24, 0.0, 0.72, 0.0, 0.0, 0.90, 0.35, 2.4, 0.65, 1, 0);
+                24, 0.0, 1.0, 0.0, 0.0, 0.90, 0.35, 1.0, 0.65, 0.12, 1, 0);
             vhs_native_tracking(state_b, head_switching.as_mut_ptr(), width as i32, height as i32,
-                24, 0.0, 0.72, 0.0, 0.0, 0.90, 0.35, 2.4, 0.65, 3, 0);
+                24, 0.0, 1.0, 0.0, 0.0, 0.90, 0.35, 1.0, 0.65, 0.12, 3, 0);
             vhs_native_destroy(state_a);
             vhs_native_destroy(state_b);
         }
@@ -2154,9 +2144,9 @@ mod native_dsp_tests {
         assert!(!state_a.is_null() && !state_b.is_null());
         unsafe {
             vhs_native_tracking(state_a, frame_a.as_mut_ptr(), width as i32, height as i32,
-                30, 0.0, 0.48, 0.0, 0.0, 0.82, 0.0, 1.0, 0.15, 2, 0);
+                30, 0.0, 1.0, 0.0, 0.0, 0.82, 0.0, 1.0, 0.15, 0.12, 2, 0);
             vhs_native_tracking(state_b, frame_b.as_mut_ptr(), width as i32, height as i32,
-                30, 0.0, 0.48, 0.35, -0.25, 0.82, 0.0, 1.0, 1.0, 2, 0);
+                30, 0.0, 1.0, 0.35, -0.25, 0.82, 0.0, 1.0, 1.0, 0.12, 2, 0);
             vhs_native_destroy(state_a);
             vhs_native_destroy(state_b);
         }
@@ -2176,7 +2166,7 @@ mod native_dsp_tests {
             assert!(!state.is_null());
             unsafe {
                 vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
-                    24, 0.0, 0.48, 0.0, 0.0, wave, snow, 1.0, 0.65, 3, 0);
+                    24, 0.0, 1.0, 0.0, 0.0, wave, snow, 1.0, 0.65, 0.12, 3, 0);
                 vhs_native_destroy(state);
             }
             for y in 0..90 {
@@ -2211,7 +2201,7 @@ mod native_dsp_tests {
             assert!(!state.is_null());
             unsafe {
                 vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
-                    31, 0.0, 0.48, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 3, direction);
+                    31, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.12, 3, direction);
                 vhs_native_destroy(state);
             }
             for (index, pixel) in pixels.chunks_exact(4).enumerate() {
