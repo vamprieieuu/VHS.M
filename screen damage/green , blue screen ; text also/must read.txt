@@ -1,0 +1,56 @@
+تمام، فهمت النظامين بالكامل:
+مولّد الشاشات الداخلي (Green Screen + Blue Screen): الشاشة الخضراء (مثل صورة المعاينة MPAA) والشاشة الزرقاء لازم يتولّدان رياضياً/إجرائياً داخل المحرك كـ Signal Source مدمج، ويدخلان في بداية سلسلة المعالجة حتى أي بريسيت أو إفيكت تضيفه فوقهما يأثر فيهما (بدون أن يقلب ترتيب البريسيت أو يفرض قفل يمنع تشويههما).
+نظام التكست / التايم كود (OSD Date-Time Engine): قسم مستقل داخل البلجن (مثل 17:14:35 و22. 7. 2009 بحواف/هالة داكنة وتسرّب لوني)، يتفعّل أو ينطفئ، ويكون تحت البريسيتات/الإفيكتات (قبل تمرير NTSCRT) حتى يتشوّه ويتلطّخ مع الإشارة نفسها، مو كطبقة نظيفة فوق كل شيء.
+نص جاهز للنسخ إلى الـ AI Agent
+ابنِ نظامين مدمجين داخل البلجن/المحرك (وليسا أوفرلاي خارجياً)، مع احترام ترتيب التنفيذ (Pipeline Order) التالي:
+ترتيب السلسلة الإلزامي (Pre-DSP → Preset/NTSCRT Passes):
+Source / Screen Stage (أول مرحلة): إذا كان المقطع عادياً يمر كما هو؛ وإذا فُعِّل Blue Screen أو Green Screen يولِّدهما المحرك رياضياً كإشارة داخلية.
+OSD / Text Stage (تحت البريسيتات): يُرسم النص داخل نفس البفر قبل إفيكتات البريسيت، بحيث أي بريسيت (مثل Sync Tear، Chroma Unlock، RF Snow، VHold Split) يطبَّق فوقه يشوّهه ويمزّقه ويجري عليه chroma bleed بنفس معادلاته.
+Preset & NTSCRT Math Passes (آخر مرحلة): تمرّ الإشارة الناتجة (مقطع أو شاشة خضراء/زرقاء + النص) عبر بريسيتات الـ Agent.
+1) نظام الشاشات المولّدة رياضياً (Green & Blue Screen Generator)
+أضف وضعين داخليين في المحرك: blue_screen_gen وgreen_screen_gen (بنفس معمارية محرك الشاشة الزرقاء السابق).
+Green Screen (مرجع المعاينة): توليد أرضية خضراء بتدرّج VHS خفيف + نص THE FOLLOWING PREVIEW HAS BEEN APPROVED FOR ALL AUDIENCES وBY THE MOTION PICTURE ASSOCIATION OF AMERICA إجرائياً، مع إمكانية تفعيل/إطفاء النص الداخلي للشاشة.
+قابلية التأثر بالبريسيتات: الشاشة الخضراء/الزرقاء لا تملك override يمنع البريسيتات؛ بل تُغذّى مباشرة إلى UV warp، row_seed، H-shear، وchroma comb الخاصة بأي بريسيت يختاره المستخدم فوقها.
+2) قسم مستقل للـ Text / Timestamp داخل البلجن
+أضف قسماً خاصاً باسم Text / OSD System يحتوي على:
+text_enable (تفعيل/تعطيل).
+render_order: افتراضياً under_presets (يُحقن قبل البريسيتات، وليس فوقها).
+year: نطاق من 1900 إلى 2030.
+month_mode: اختيار نصي (January, February, ..., September, ..., December) أو رقمي (1–12).
+day: 1–31.
+time_hms: ساعة/دقيقة/ثانية (مع دعم تنسيق مثل 17:14:35 وتنسيق التاريخ مثل 22. 7. 2009 أو Month DD, YYYY).
+pos_x, pos_y (تحريك حر)، scale، وoutline_strength (هالة/حد داكن حول الحروف مثل الصورة المرجعية حتى تبقى قابلة للتمييز قبل أن يمزّقها البريسيت).
+Blueprint مختصر للـ Agent
+{
+  "pipeline_order": [
+    "internal_screen_generator",
+    "osd_text_engine",
+    "active_presets_and_ntscrt_passes"
+  ],
+  "forbid_external_overlay": true,
+  "screen_generator": {
+    "modes": ["off", "blue_screen", "green_screen"],
+    "green_screen_preset": {
+      "base_rgb": [0.05, 0.46, 0.08],
+      "mpaa_text_enabled": true,
+      "affected_by_top_presets": true
+    }
+  },
+  "text_system": {
+    "enabled": true,
+    "under_presets": true,
+    "year_range": [1900, 2030],
+    "month_enum": [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ],
+    "month_number_range": [1, 12],
+    "day_range": [1, 31],
+    "time_hms": "17:14:35",
+    "date_format": "D. M. YYYY",
+    "position": { "x": 0.5, "y": 0.8 },
+    "scale": 1.0,
+    "outline_halo": 0.65
+  }
+}
+استخدم نفس الخط الموجود تماماً فالصوره

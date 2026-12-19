@@ -1,0 +1,341 @@
+حقك عليّ، والترتيب اللي صححته واضح وما بي أي لف ودوران:
+
+1. الشاشة أولاً (الصورة الأصلية أو Blue Screen / Green Screen / Error-Damage Screen — يدوي أو من أحداث JSON).
+2. النصوص والختم فوقها مباشرة (Date Stamp + VCR OSD/Keywords + أي نص مخصص، وكل نص إله إحداثيات X / Y مستقلة تتحرك بحرية).
+3. كل مؤثرات الشريط والتراكينغ والجليتشات فوق الكل (Noise → VHS Noise → Tracking Error → Extra، مع Chroma Bleed وInterlacing والـ Head-Switch).
+
+البرومبت المُعاد كتابته (نسخة نظيفة ومباشرة)
+ابنِ داخل بلجن VHS.M محرك Signal / OSD / Date Stamp يعمل بهذا الترتيب الصارم: 1. Base Layer: الصورة الأصلية أو شاشة مولّدة رياضياً (Blue Screen, Green Screen, Error / Fault, Screen Damage — يدوي أو عبر أحداث JSON المستوحاة من ntsc-rs). 2. OSD & Date Stamp Layer (فوق الشاشة مباشرة): رسم النصوص بمصفوفة بكسل VCR OSD (8×12 Monospace) مع دعم:
+
+• Date Stamp: سنة 1900–2030 (كاملة أو رقمين)، شهر (رقم أو اسم مثل JAN / SEP)، يوم، وقت 12/24 ساعة مع AM / PM / مطفأ، وفواصل (/ - .).
+• كلمات ورموز VCR: PLAY, STOP, PAUSE, FF, REW, REC, EP, SP, LP, CP, INDEX, عداد الوقت، ونصوص مخصصة.
+• تحكم مستقل بالـ X و Y لكل نص على حدة (كل سطر أو كتلة نص إله x, y, scale, enabled خاص بي، مو موقع واحد مجبور).
+• تحكم بالظل والنعومة: Outline صلب + Shadow Opacity + Shadow Blur / Smoothness + Shadow Offset X/Y + Opacity. 3. Tape Pipeline (فوق الكل): تمرير الكل عبر Noise → VHS Noise → Tracking Error → Extra حتى يتأثر النص والشاشة بنفس التكسّر والـ Chroma Bleed والتراكينغ.
+
+لا تدمج صور ثابتة للناتج النهائي؛ المراجع البصرية للشاشات التالفة والنصوص للتوجيه الرياضي فقط، وإذا كان القسم مطفياً لا يستهلك رندر إضافي.
+
+الكود الجاهز (vhs_osd_engine.h)
+هذا هيدر C++ مستقل يجمع: مصفوفة الحروف 8×12 (مع EP وCP وPLAY وREC ورموز VCR)، X/Y مستقل لكل نص، Outline + Shadow Blur/Smoothness، ودالة تركيب كاملة تطبق الشاشة ← النصوص ← (ثم تترك الفريم جاهزاً لمحرك الشريط).
+
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace vhs_engine {
+
+constexpr int GLYPH_W = 8;
+constexpr int GLYPH_H = 12;
+
+struct PixelRGB {
+    float r = 0.0f;
+    float g = 0.0f;
+    float b = 0.0f;
+};
+
+struct FrameBuffer {
+    int width = 0;
+    int height = 0;
+    std::vector<PixelRGB> data;
+
+    PixelRGB& at(int x, int y) { return data[static_cast<size_t>(y) * width + x]; }
+    const PixelRGB& at(int x, int y) const { return data[static_cast<size_t>(y) * width + x]; }
+};
+
+enum class ScreenMode {
+    InputOnly = 0,
+    BlueScreen,
+    GreenScreen,
+    ErrorScreen,
+    DamageScreen
+};
+
+struct TextSlot {
+    bool enabled = false;
+    std::string text;
+    float x = 0.05f;          // نسبة من العرض (0.0 - 1.0) أو بكسل إذا use_pixels = true
+    float y = 0.05f;          // نسبة من الارتفاع (0.0 - 1.0) أو بكسل إذا use_pixels = true
+    bool use_pixels = false;
+    int scale = 2;
+    float opacity = 0.95f;
+    PixelRGB color{0.92f, 0.92f, 0.90f};
+
+    int outline_px = 1;       // إطار أسود صلب حول الحروف
+    float shadow_opacity = 0.85f;
+    float shadow_smoothness = 0.35f; // 0 = حاد، أعلى = ظل ناعم متدرج
+    int shadow_offset_x = 1;
+    int shadow_offset_y = 1;
+};
+
+struct DateStampConfig {
+    bool enabled = false;
+    int year = 1997;          // 1900 - 2030
+    bool two_digit_year = true;
+    int month = 1;            // 1 - 12
+    bool month_as_name = false;
+    int day = 23;
+    char sep = '/';
+    bool show_time = true;
+    int hour = 17;
+    int minute = 45;
+    int am_pm_mode = 0;       // 0 = Off (24h), 1 = AM, 2 = PM
+    TextSlot slot;
+};
+
+struct ScreenEvent {
+    int start_frame = 0;
+    int end_frame = 0;
+    ScreenMode mode = ScreenMode::InputOnly;
+    float opacity = 1.0f;
+    float strength = 0.6f;
+    std::vector<TextSlot> texts; // نصوص تظهر فوق هذه الشاشة بالذات قبل مؤثرات الشريط
+};
+
+inline std::array<uint8_t, GLYPH_H> glyph_8x12(char c) {
+    switch (c) {
+        case '0': return {0x00,0x3C,0x66,0x6E,0x76,0x66,0x66,0x66,0x3C,0x00,0x00,0x00};
+        case '1': return {0x00,0x18,0x38,0x78,0x18,0x18,0x18,0x18,0x7E,0x00,0x00,0x00};
+        case '2': return {0x00,0x3C,0x66,0x06,0x0C,0x18,0x30,0x66,0x7E,0x00,0x00,0x00};
+case '3': return {0x00,0x3C,0x66,0x06,0x1C,0x06,0x06,0x66,0x3C,0x00,0x00,0x00};
+        case '4': return {0x00,0x0C,0x1C,0x3C,0x6C,0x6C,0x7E,0x0C,0x1E,0x00,0x00,0x00};
+        case '5': return {0x00,0x7E,0x60,0x7C,0x66,0x06,0x06,0x66,0x3C,0x00,0x00,0x00};
+        case '6': return {0x00,0x1C,0x30,0x60,0x7C,0x66,0x66,0x66,0x3C,0x00,0x00,0x00};
+        case '7': return {0x00,0x7E,0x66,0x06,0x0C,0x18,0x18,0x18,0x18,0x00,0x00,0x00};
+        case '8': return {0x00,0x3C,0x66,0x66,0x3C,0x66,0x66,0x66,0x3C,0x00,0x00,0x00};
+        case '9': return {0x00,0x3C,0x66,0x66,0x3E,0x06,0x0C,0x18,0x38,0x00,0x00,0x00};
+        case 'A': return {0x00,0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x66,0x00,0x00,0x00};
+        case 'B': return {0x00,0x7C,0x66,0x66,0x7C,0x66,0x66,0x66,0x7C,0x00,0x00,0x00};
+        case 'C': return {0x00,0x3C,0x66,0x60,0x60,0x60,0x60,0x66,0x3C,0x00,0x00,0x00};
+        case 'D': return {0x00,0x78,0x6C,0x66,0x66,0x66,0x66,0x6C,0x78,0x00,0x00,0x00};
+        case 'E': return {0x00,0x7E,0x62,0x60,0x78,0x60,0x60,0x62,0x7E,0x00,0x00,0x00};
+        case 'F': return {0x00,0x7E,0x62,0x60,0x78,0x60,0x60,0x60,0x60,0x00,0x00,0x00};
+        case 'G': return {0x00,0x3C,0x66,0x60,0x60,0x6E,0x66,0x66,0x3E,0x00,0x00,0x00};
+        case 'H': return {0x00,0x66,0x66,0x66,0x7E,0x66,0x66,0x66,0x66,0x00,0x00,0x00};
+        case 'I': return {0x00,0x3C,0x18,0x18,0x18,0x18,0x18,0x18,0x3C,0x00,0x00,0x00};
+        case 'J': return {0x00,0x1E,0x0C,0x0C,0x0C,0x0C,0x6C,0x6C,0x38,0x00,0x00,0x00};
+        case 'K': return {0x00,0x66,0x6C,0x78,0x70,0x78,0x6C,0x66,0x66,0x00,0x00,0x00};
+        case 'L': return {0x00,0x60,0x60,0x60,0x60,0x60,0x60,0x62,0x7E,0x00,0x00,0x00};
+        case 'M': return {0x00,0x63,0x77,0x7F,0x6B,0x63,0x63,0x63,0x63,0x00,0x00,0x00};
+        case 'N': return {0x00,0x66,0x76,0x7E,0x7E,0x6E,0x66,0x66,0x66,0x00,0x00,0x00};
+        case 'O': return {0x00,0x3C,0x66,0x66,0x66,0x66,0x66,0x66,0x3C,0x00,0x00,0x00};
+        case 'P': return {0x00,0x7C,0x66,0x66,0x7C,0x60,0x60,0x60,0x60,0x00,0x00,0x00};
+        case 'Q': return {0x00,0x3C,0x66,0x66,0x66,0x66,0x6E,0x3C,0x0E,0x00,0x00,0x00};
+        case 'R': return {0x00,0x7C,0x66,0x66,0x7C,0x6C,0x66,0x66,0x66,0x00,0x00,0x00};
+        case 'S': return {0x00,0x3C,0x66,0x60,0x3C,0x06,0x06,0x66,0x3C,0x00,0x00,0x00};
+        case 'T': return {0x00,0x7E,0x5A,0x18,0x18,0x18,0x18,0x18,0x3C,0x00,0x00,0x00};
+        case 'U': return {0x00,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x3C,0x00,0x00,0x00};
+        case 'V': return {0x00,0x66,0x66,0x66,0x66,0x66,0x3C,0x3C,0x18,0x00,0x00,0x00};
+        case 'W': return {0x00,0x63,0x63,0x63,0x63,0x6B,0x7F,0x77,0x63,0x00,0x00,0x00};
+        case 'X': return {0x00,0x66,0x66,0x3C,0x18,0x3C,0x66,0x66,0x66,0x00,0x00,0x00};
+        case 'Y': return {0x00,0x66,0x66,0x66,0x3C,0x18,0x18,0x18,0x3C,0x00,0x00,0x00};
+        case 'Z': return {0x00,0x7E,0x66,0x0C,0x18,0x30,0x60,0x66,0x7E,0x00,0x00,0x00};
+        case ':': return {0x00,0x00,0x18,0x18,0x00,0x00,0x18,0x18,0x00,0x00,0x00,0x00};
+        case '/': return {0x00,0x06,0x06,0x0C,0x18,0x18,0x30,0x60,0x60,0x00,0x00,0x00};
+        case '-': return {0x00,0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+        case '.': return {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00};
+        case '>': return {0x00,0x60,0x70,0x78,0x7C,0x78,0x70,0x60,0x00,0x00,0x00,0x00}; // رمز ▶ مبسط
+        case '#': return {0x00,0x00,0x3C,0x7E,0x7E,0x7E,0x3C,0x00,0x00,0x00,0x00,0x00}; // رمز ● REC
+        default:  return {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+    }
+}
+
+inline uint32_t hash_u32(uint32_t x) {
+    x ^= x >> 16; x *= 0x7feb352dU;
+    x ^= x >> 15; x *= 0x846ca68bU;
+    x ^= x >> 16;
+    return x;
+}
+
+inline float rand01(int x, int y, int frame) {
+    uint32_t h = hash_u32(static_cast<uint32_t>(x * 374761393 + y * 668265263 + frame * 1442695041));
+    return (h & 0x00FFFFFFu) / 16777215.0f;
+}
+
+// 1) توليد الشاشة الرياضية (Blue / Green / Error / Damage)
+inline void apply_screen_mode(FrameBuffer& fb, ScreenMode mode, int frame, float opacity, float strength) {if (mode == ScreenMode::InputOnly || opacity <= 0.001f) return;
+
+    const float op = std::clamp(opacity, 0.0f, 1.0f);
+    const float st = std::clamp(strength, 0.0f, 1.0f);
+
+    for (int y = 0; y < fb.height; ++y) {
+        float ny = static_cast<float>(y) / std::max(1, fb.height - 1);
+        float scan = 0.92f + 0.08f * std::sin(y * 1.35f + frame * 0.4f);
+        float band = rand01(0, y, frame);
+
+        for (int x = 0; x < fb.width; ++x) {
+            PixelRGB base{0.0f, 0.0f, 0.0f};
+            float n = rand01(x, y, frame);
+
+            if (mode == ScreenMode::BlueScreen) {
+                base = {0.03f, 0.08f + 0.08f * (1.0f - ny), 0.42f + 0.25f * st};
+            } else if (mode == ScreenMode::GreenScreen) {
+                base = {0.02f, 0.26f + 0.22f * st, 0.07f};
+            } else if (mode == ScreenMode::ErrorScreen) {
+                float tear = (band > (0.94f - 0.12f * st)) ? 1.0f : 0.0f;
+                base = {0.45f * tear + 0.08f, 0.03f + 0.12f * n * tear, 0.06f + 0.25f * (1.0f - tear) * st};
+            } else if (mode == ScreenMode::DamageScreen) {
+                float stripe = std::fmod(std::fabs(band * 17.0f + n * st), 1.0f);
+                base = {stripe, std::fmod(stripe * 1.7f + 0.2f, 1.0f), std::fmod(stripe * 2.3f + 0.5f, 1.0f)};
+            }
+
+            base.r *= scan; base.g *= scan; base.b *= scan;
+            auto& p = fb.at(x, y);
+            p.r = p.r * (1.0f - op) + base.r * op;
+            p.g = p.g * (1.0f - op) + base.g * op;
+            p.b = p.b * (1.0f - op) + base.b * op;
+        }
+    }
+}
+
+// 2) رسم نص واحد بإحداثيات X/Y مستقلة + Outline + Shadow Smoothness
+inline void draw_text_slot(FrameBuffer& fb, const TextSlot& s) {
+    if (!s.enabled  s.text.empty()  s.opacity <= 0.001f) return;
+
+    const int scale = std::max(1, s.scale);
+    const int adv = GLYPH_W * scale;
+    const int start_x = s.use_pixels ? static_cast<int>(s.x) : static_cast<int>(s.x * fb.width);
+    const int start_y = s.use_pixels ? static_cast<int>(s.y) : static_cast<int>(s.y * fb.height);
+
+    // طبقة ظل ناعم (Smooth Shadow / Blur)
+    const int blur_r = std::max(0, static_cast<int>(std::round(s.shadow_smoothness * 4.0f)));
+    if (s.shadow_opacity > 0.001f) {
+        std::vector<float> mask(static_cast<size_t>(fb.width) * fb.height, 0.0f);
+        for (size_t i = 0; i < s.text.size(); ++i) {
+            char ch = static_cast<char>(std::toupper(static_cast<unsigned char>(s.text[i])));
+            if (ch == ' ') continue;
+            auto rows = glyph_8x12(ch);
+            int ox = start_x + static_cast<int>(i) * adv + s.shadow_offset_x;
+            int oy = start_y + s.shadow_offset_y;
+
+            for (int gy = 0; gy < GLYPH_H; ++gy) {
+                for (int gx = 0; gx < GLYPH_W; ++gx) {
+                    if ((rows[gy] & (0x80 >> gx)) == 0) continue;
+                    for (int sy = 0; sy < scale; ++sy) {
+                        for (int sx = 0; sx < scale; ++sx) {
+                            int px = ox + gx * scale + sx;
+                            int py = oy + gy * scale + sy;
+                            if (px >= 0 && px < fb.width && py >= 0 && py < fb.height) {
+                                mask[static_cast<size_t>(py) * fb.width + px] = 1.0f;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        const int rad = std::max(s.outline_px, blur_r);
+        for (int y = 0; y < fb.height; ++y) {
+            for (int x = 0; x < fb.width; ++x) {
+                float acc = 0.0f;
+                int count = 0;
+                for (int dy = -rad; dy <= rad; ++dy) {
+                    int yy = y + dy;
+                    if (yy < 0 || yy >= fb.height) continue;
+                    for (int dx = -rad; dx <= rad; ++dx) {
+                        int xx = x + dx;
+                        if (xx < 0 || xx >= fb.width) continue;
+                        float d2 = static_cast<float>(dx * dx + dy * dy);
+                        float w = (blur_r > 0) ? std::exp(-d2 / (2.0f * blur_r * blur_r + 0.001f)): ((std::abs(dx) <= s.outline_px && std::abs(dy) <= s.outline_px) ? 1.0f : 0.0f);
+                        acc += mask[static_cast<size_t>(yy) * fb.width + xx] * w;
+                        count++;
+                    }
+                }
+                float sh = std::clamp((acc / std::max(1, count)) * s.shadow_opacity * (blur_r > 0 ? 3.5f : 1.0f), 0.0f, 1.0f);
+                if (sh > 0.001f) {
+                    auto& p = fb.at(x, y);
+                    p.r *= (1.0f - sh);
+                    p.g *= (1.0f - sh);
+                    p.b *= (1.0f - sh);
+                }
+            }
+        }
+    }
+
+    // رسم الحروف الأساسية
+    for (size_t i = 0; i < s.text.size(); ++i) {
+        char ch = static_cast<char>(std::toupper(static_cast<unsigned char>(s.text[i])));
+        if (ch == ' ') continue;
+        auto rows = glyph_8x12(ch);
+        int ox = start_x + static_cast<int>(i) * adv;
+
+        for (int gy = 0; gy < GLYPH_H; ++gy) {
+            for (int gx = 0; gx < GLYPH_W; ++gx) {
+                if ((rows[gy] & (0x80 >> gx)) == 0) continue;
+                for (int sy = 0; sy < scale; ++sy) {
+                    for (int sx = 0; sx < scale; ++sx) {
+                        int px = ox + gx * scale + sx;
+                        int py = start_y + gy * scale + sy;
+                        if (px >= 0 && px < fb.width && py >= 0 && py < fb.height) {
+                            auto& p = fb.at(px, py);
+                            p.r = std::clamp(p.r * (1.0f - s.opacity) + s.color.r * s.opacity, 0.0f, 1.0f);
+                            p.g = std::clamp(p.g * (1.0f - s.opacity) + s.color.g * s.opacity, 0.0f, 1.0f);
+                            p.b = std::clamp(p.b * (1.0f - s.opacity) + s.color.b * s.opacity, 0.0f, 1.0f);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+inline std::string format_date_stamp(const DateStampConfig& cfg) {
+    static const char* months[12] = {"JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"};
+    int y = std::clamp(cfg.year, 1900, 2030);
+    int m = std::clamp(cfg.month, 1, 12);
+    int d = std::clamp(cfg.day, 1, 31);
+
+    std::string m_str = cfg.month_as_name ? months[m - 1]
+                                          : ((m < 10 ? "0" : "") + std::to_string(m));
+    std::string y_str = cfg.two_digit_year ? ((y % 100 < 10 ? "0" : "") + std::to_string(y % 100))
+                                           : std::to_string(y);
+    std::string d_str = (d < 10 ? "0" : "") + std::to_string(d);
+
+    std::string out = d_str + cfg.sep + m_str + cfg.sep + y_str;
+    if (cfg.show_time) {
+        int h = std::clamp(cfg.hour, 0, 23);
+        int min = std::clamp(cfg.minute, 0, 59);
+        std::string h_str = (h < 10 ? "0" : "") + std::to_string(h);
+        std::string min_str = (min < 10 ? "0" : "") + std::to_string(min);
+        out += "  " + h_str + ":" + min_str;
+        if (cfg.am_pm_mode == 1) out += " AM";
+        else if (cfg.am_pm_mode == 2) out += " PM";
+    }
+    return out;
+}
+
+// 3) الدمج الكامل قبل تمرير مؤثرات الشريط والتراكينغ في VHS.M
+inline void render_pre_tape_stage(FrameBuffer& fb,
+                                  int frame,
+                                  const std::vector<ScreenEvent>& events,
+                                  const DateStampConfig& date_cfg,
+                                  const std::vector<TextSlot>& extra_slots) {
+    // أولاً: الشاشة (من أحداث JSON إن وجدت)
+    for (const auto& ev : events) {
+        if (frame >= ev.start_frame && frame <= ev.end_frame) {
+            apply_screen_mode(fb, ev.mode, frame, ev.opacity, ev.strength);
+            for (const auto& t : ev.texts) {
+                draw_text_slot(fb, t);
+            }
+        }
+    }
+
+    // ثانياً: Date Stamp فوق الشاشة مباشرة
+    if (date_cfg.enabled) {
+        TextSlot ds = date_cfg.slot;
+        ds.enabled = true;
+        ds.text = format_date_stamp(date_cfg);
+        draw_text_slot(fb, ds);
+    }
+
+    // ثالثاً: أي كلمات/أحداث إضافية (PLAY, EP, CP, REC...) بإحداثيات X/Y مستقلةfor (const auto& s : extra_slots) {
+        draw_text_slot(fb, s);
+    }
+}
+
+} // namespace vhs_engine
+ملاحظة عملية قبل الدمج
+
+دالة shadow_smoothness في الكود أعلاه تعمل بلفّ جوار 3x3 / blur_r على كل بكسل؛ إذا كانت دقة الكومب عالية (مثل 4K)، اربطها بـ Half-Res أو Downsample داخل البلجن حتى يبقى الأداء سريعاً قبل تمرير الشريط.
