@@ -97,7 +97,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.row_correlation = 0.72f;
     params.row_contrast = 0.58f;
     params.spark_density = 0.25f + 0.30f * safe_wave;
-    params.luma_noise = 0.08f * safe_snow;
+    params.luma_noise = 0.0f; // DCP Snow is composited separately with the tracking-band mask.
     params.burst_len_min = std::clamp(0.02f * safe_stretch, 0.005f, 0.90f);
     params.burst_len_max = std::clamp(0.18f * safe_stretch, 0.005f, 0.95f);
     params.chroma_smear_px = 10.0f * safe_stretch;
@@ -142,7 +142,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.burst_len_max = std::clamp(0.38f * safe_stretch, 0.005f, 0.95f);
         params.chroma_smear_px = 16.0f * safe_stretch;
         params.luma_lag_px = 0.95f;
-        params.luma_noise = 0.04f * safe_snow;
+        params.luma_noise = 0.0f; // DCP Snow is composited separately with the tracking-band mask.
         params.global_jitter_x = 0.0f; // Keep wave motion confined to the tracking band.
         params.global_jitter_y = 0.0f;
         params.jitter_hz = 4.5f;
@@ -163,7 +163,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.spark_density = 0.38f + 0.25f * safe_wave;
         params.chroma_smear_px = 9.0f * safe_stretch;
         params.luma_lag_px = 0.35f;
-        params.luma_noise = 0.02f * safe_snow;
+        params.luma_noise = 0.0f; // DCP Snow is composited separately with the tracking-band mask.
         params.global_jitter_x = 0.0f; // Keep wave motion confined to the tracking band.
         params.global_jitter_y = 0.0f;
         params.jitter_hz = 18.0f;
@@ -263,7 +263,7 @@ void vhs_native_engine(void* opaque, std::uint8_t* rgba, int width, int height, 
         params.saturation = values[3]; params.bias_i = values[4]; params.bias_q = values[5];
         params.luma_soft_px = values[6]; params.edge_amount = values[7]; params.edge_radius_px = values[8];
         params.chroma_soft_px = values[9]; params.chroma_shift_px = values[10]; params.chroma_vblur = values[11];
-        params.luma_noise = values[12]; params.chroma_noise = values[13]; params.grain_len_px = values[14];
+        params.luma_noise = 0.0f; // DCP Snow is composited separately with the tracking-band mask. params.chroma_noise = values[13]; params.grain_len_px = values[14];
         params.scanline_depth = values[15]; params.jitter_px = values[16]; params.track_band = values[17];
         params.track_amount_px = values[18]; params.dropout_rate = values[19]; params.feedback = values[20];
         params.mix = values[21];
