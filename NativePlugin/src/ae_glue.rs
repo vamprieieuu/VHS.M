@@ -998,17 +998,11 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .unwrap_or_else(|| if look.raw.get("native_tracking").and_then(Value::as_object)
                  .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 2.0 }
                 else if look.ntsc_settings.as_ref().and_then(|m| m.get("tracking_noise"))
-                    .and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 }),
+                    .and_then(Value::as_bool).unwrap_or(false) { 2.0 } else { 0.0 }),
         Binding::NativeTrackingHeight => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NativeTrackingCoverage => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(44.0),
-        Binding::NativeTrackingPositionX => look.raw.get("native_tracking").and_then(Value::as_object)
-            .and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0),
-        Binding::NativeTrackingPositionY => look.raw.get("native_tracking").and_then(Value::as_object)
-            .and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0),
-        Binding::NativeTrackingIntensity => look.raw.get("native_tracking").and_then(Value::as_object)
-            .and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0),
         Binding::NativeTrackingPositionX => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NativeTrackingPositionY => look.raw.get("native_tracking").and_then(Value::as_object)
