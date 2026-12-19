@@ -996,7 +996,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NativeTrackingPreset => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("mode")).and_then(Value::as_f64)
             .unwrap_or_else(|| if look.raw.get("native_tracking").and_then(Value::as_object)
-                .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 1.0 }
+                 .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 2.0 }
                 else if look.ntsc_settings.as_ref().and_then(|m| m.get("tracking_noise"))
                     .and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 }),
         Binding::NativeTrackingHeight => look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1386,9 +1386,6 @@ fn apply_controls(
                     }
                     Binding::NativeTrackingHeight => { native.insert("height".into(), Value::from(value.clamp(0.0, 90.0))); }
                     Binding::NativeTrackingCoverage => { native.insert("coverage".into(), Value::from(value.clamp(10.0, 98.0))); }
-                    Binding::NativeTrackingPositionX => { native.insert("position_x".into(), Value::from(value.clamp(-100.0, 100.0))); }
-                    Binding::NativeTrackingPositionY => { native.insert("position_y".into(), Value::from(value.clamp(-100.0, 100.0))); }
-                    Binding::NativeTrackingIntensity => { native.insert("intensity".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingPositionX => { native.insert("position_x".into(), Value::from(value.clamp(-100.0, 100.0))); }
                     Binding::NativeTrackingPositionY => { native.insert("position_y".into(), Value::from(value.clamp(-100.0, 100.0))); }
                     Binding::NativeTrackingIntensity => { native.insert("intensity".into(), Value::from(value.clamp(0.0, 100.0))); }
