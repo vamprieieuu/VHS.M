@@ -49,7 +49,7 @@ fn the_stage_changes_the_picture_and_its_noise_moves() {
         eprintln!("no GPU: skipped");
         return;
     };
-    let mut look = cheap_camcorder();
+    let mut look = chunky_webcam();
     look.shader_enabled = Some(false);
     look.ntsc_enabled = Some(false);
     look.glitch_enabled = false;
@@ -105,7 +105,7 @@ fn background_digital_reruns_land_on_the_exact_frame() {
         eprintln!("no GPU: skipped");
         return;
     };
-    let mut look = cheap_camcorder();
+    let mut look = chunky_webcam();
     look.shader_enabled = Some(false);
     look.ntsc_enabled = Some(false);
     look.glitch_enabled = false;
