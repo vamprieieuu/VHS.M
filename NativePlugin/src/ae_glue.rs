@@ -1437,20 +1437,43 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
     let root: Value = serde_json::from_slice(&bytes)
         .map_err(|e| format!("Preset JSON is damaged or invalid: {e}"))?;
     let object = root.as_object().ok_or_else(|| "Preset root must be a JSON object".to_string())?;
-    if object.get("format").and_then(Value::as_str).is_some_and(|v| v != "vhs-m-preset") {
-        return Err("This JSON file is not a VHS.M preset".into());
+    if let Some(format) = object.get("format") {
+        if format.as_str() != Some("vhs-m-preset") {
+            return Err("This JSON file is not a VHS.M preset".into());
+        }
     }
-    let schema = object.get("schemaVersion").and_then(Value::as_u64).unwrap_or(1);
+    let schema = match object.get("schemaVersion") {
+        None => 1, // Accept pre-versioned JSON as schema 1 for backward compatibility.
+        Some(value) => value.as_u64().ok_or_else(|| "schemaVersion must be a positive integer".to_string())?,
+    };
     if schema == 0 || schema > PRESET_JSON_SCHEMA_VERSION {
         return Err(format!("Unsupported VHS.M preset schemaVersion {schema}; this build supports 1"));
     }
 
-    if let Some(base) = object.get("base").and_then(Value::as_object) {
-        if let Some(tape) = base.get("tape").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
-            set_popup_param(params, ParamID(1), tape.clamp(1, 256)).map_err(|e| format!("Invalid VHS Tape selector: {e}"))?;
+    if let Some(base_value) = object.get("base") {
+        let base = base_value.as_object().ok_or_else(|| "The base section must be a JSON object".to_string())?;
+        let tape_max = tape_choice_entries().len() as i32 + 1;
+        let glitch_max = glitch_preset_display_names().len() as i32 + 1;
+        if let Some(value) = base.get("tape") {
+            let tape = value.as_i64().and_then(|v| i32::try_from(v).ok())
+                .ok_or_else(|| "base.tape must be an integer selector".to_string())?;
+            if !(1..=tape_max).contains(&tape) {
+                return Err(format!("base.tape selector {tape} is outside the supported range 1..={tape_max}"));
+            }
+            set_popup_param(params, ParamID(1), tape).map_err(|e| format!("Invalid VHS Tape selector: {e}"))?;
         }
-        if let Some(glitch) = base.get("glitch").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
-            set_popup_param(params, ParamID(2), glitch.clamp(1, 256)).map_err(|e| format!("Invalid VHS Glitches selector: {e}"))?;
+        if let Some(value) = base.get("glitch") {
+            let glitch = value.as_i64().and_then(|v| i32::try_from(v).ok())
+                .ok_or_else(|| "base.glitch must be an integer selector".to_string())?;
+            if !(1..=glitch_max).contains(&glitch) {
+                return Err(format!("base.glitch selector {glitch} is outside the supported range 1..={glitch_max}"));
+            }
+            set_popup_param(params, ParamID(2), glitch).map_err(|e| format!("Invalid VHS Glitches selector: {e}"))?;
+        }
+    }
+    if let Some(parameters) = object.get("parameters") {
+        if !parameters.is_object() {
+            return Err("The parameters section must be a JSON object".into());
         }
     }
 
@@ -2494,6 +2517,20 @@ mod native_dsp_tests {
         update_native_tracking_mode(&mut native, 0.0);
         assert_eq!(native.get("enabled").and_then(Value::as_bool), Some(false));
         assert_eq!(look.ntsc_settings.as_ref().and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool), Some(true));
+    }
+
+    #[test]
+    fn json_preset_binding_keys_are_unique_and_stable() {
+        let set = controls().expect("control schema must build");
+        let mut keys = std::collections::HashSet::new();
+        for control in &set.controls {
+            let key = preset_binding_key(&control.binding);
+            assert!(!key.is_empty(), "every exposed control needs a JSON mapping key");
+            assert!(keys.insert(key.clone()), "duplicate JSON mapping key: {key}");
+        }
+        assert_eq!(preset_binding_key(&Binding::Ntsc("chroma_noise".into())), "ntsc.chroma_noise");
+        assert_eq!(preset_binding_key(&Binding::NativeTrackingPreset), "tracking_error.mode");
+        assert_eq!(preset_binding_key(&Binding::VhsProSharpen), "vhs.sharpen");
     }
 
     #[test]
