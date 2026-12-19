@@ -18,8 +18,8 @@ fn picture(w: u32, h: u32) -> Image {
     Image::new(w, h, rgba)
 }
 
-fn cheap_camcorder() -> Look {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../presets/Cheap camcorder.json");
+fn chunky_webcam() -> Look {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Presets/Chunky webcam.json");
     Look::parse(&std::fs::read_to_string(root).expect("preset")).expect("look")
 }
 
@@ -28,7 +28,7 @@ static GPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
 fn a_digital_look_sets_up_one_field_and_the_capture() {
-    let look = cheap_camcorder();
+    let look = chunky_webcam();
     assert!(look.unported().is_empty());
     let shaders = std::path::PathBuf::from("/nonexistent");
     let mut look_no_crt = look.clone();
@@ -36,7 +36,7 @@ fn a_digital_look_sets_up_one_field_and_the_capture() {
     let s = look_no_crt.render_settings((640, 480), &shaders, 0).expect("settings");
     let d = s.downscale.expect("downscale");
     // 480 wide at 4:3 is 360 rows; One field keeps 180 lines, two rows each.
-    assert_eq!((d.width, d.height, d.line_height, d.picture_height()), (480, 180, 2, 360));
+    assert_eq!((d.width, d.height, d.line_height, d.picture_height()), (256, 96, 2, 192));
     let digital = s.digital.expect("digital on");
     assert_eq!(digital.capture, (480, 360), "the camera captures the whole frame");
     assert_eq!(digital.settings.get("fields"), 1.0);
