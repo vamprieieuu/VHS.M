@@ -1371,6 +1371,13 @@ fn save_preset_json(params: &ae::Parameters<ParamID>) -> Result<(), String> {
     let set = controls().map_err(|e| format!("Could not read effect controls: {e}"))?;
     let tape = params.get(ParamID(1)).map_err(|e| e.to_string())?.as_popup().map_err(|e| e.to_string())?.value();
     let glitch = params.get(ParamID(2)).map_err(|e| e.to_string())?.as_popup().map_err(|e| e.to_string())?.value();
+    let tape_name = if tape <= 1 { "None".to_string() } else {
+        tape_choice_entries().get((tape - 2) as usize).map(|entry| entry.0.clone()).unwrap_or_else(|| "None".into())
+    };
+    let glitch_names = glitch_preset_display_names();
+    let glitch_name = if glitch <= 1 { "None".to_string() } else {
+        glitch_names.get((glitch - 2) as usize).cloned().unwrap_or_else(|| "None".into())
+    };
     let mut parameters = Map::new();
     for control in &set.controls {
         let value = read_control(params, control).map_err(|e| format!("Could not read {}: {e}", control.label))?;
@@ -1383,7 +1390,12 @@ fn save_preset_json(params: &ae::Parameters<ParamID>) -> Result<(), String> {
     let mut root = Map::new();
     root.insert("format".into(), Value::String("vhs-m-preset".into()));
     root.insert("schemaVersion".into(), Value::from(PRESET_JSON_SCHEMA_VERSION));
-    root.insert("base".into(), serde_json::json!({ "tape": tape, "glitch": glitch }));
+    // Keep human-readable preset identities as well as legacy selector indexes.
+    // Reordering or inserting presets will therefore not silently change a saved look.
+    root.insert("base".into(), serde_json::json!({
+        "tape": tape, "glitch": glitch,
+        "tapeName": tape_name, "glitchName": glitch_name
+    }));
     root.insert("parameters".into(), Value::Object(parameters));
     let bytes = serde_json::to_vec_pretty(&Value::Object(root))
         .map_err(|e| format!("Could not encode JSON: {e}"))?;
@@ -1454,7 +1466,12 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
         let base = base_value.as_object().ok_or_else(|| "The base section must be a JSON object".to_string())?;
         let tape_max = tape_choice_entries().len() as i32 + 1;
         let glitch_max = glitch_preset_display_names().len() as i32 + 1;
-        if let Some(value) = base.get("tape") {
+        if let Some(name) = base.get("tapeName").and_then(Value::as_str) {
+            let tape = if name == "None" { 1 } else {
+                tape_choice_entries().iter().position(|entry| entry.0 == name).map(|i| i as i32 + 2).unwrap_or(1)
+            };
+            set_popup_param(params, ParamID(1), tape).map_err(|e| format!("Invalid VHS Tape selector: {e}"))?;
+        } else if let Some(value) = base.get("tape") {
             let tape = value.as_i64().and_then(|v| i32::try_from(v).ok())
                 .ok_or_else(|| "base.tape must be an integer selector".to_string())?;
             if !(1..=tape_max).contains(&tape) {
@@ -1462,7 +1479,13 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
             }
             set_popup_param(params, ParamID(1), tape).map_err(|e| format!("Invalid VHS Tape selector: {e}"))?;
         }
-        if let Some(value) = base.get("glitch") {
+        if let Some(name) = base.get("glitchName").and_then(Value::as_str) {
+            let names = glitch_preset_display_names();
+            let glitch = if name == "None" { 1 } else {
+                names.iter().position(|candidate| candidate == name).map(|i| i as i32 + 2).unwrap_or(1)
+            };
+            set_popup_param(params, ParamID(2), glitch).map_err(|e| format!("Invalid VHS Glitches selector: {e}"))?;
+        } else if let Some(value) = base.get("glitch") {
             let glitch = value.as_i64().and_then(|v| i32::try_from(v).ok())
                 .ok_or_else(|| "base.glitch must be an integer selector".to_string())?;
             if !(1..=glitch_max).contains(&glitch) {
