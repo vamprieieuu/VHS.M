@@ -263,7 +263,7 @@ void vhs_native_engine(void* opaque, std::uint8_t* rgba, int width, int height, 
         params.saturation = values[3]; params.bias_i = values[4]; params.bias_q = values[5];
         params.luma_soft_px = values[6]; params.edge_amount = values[7]; params.edge_radius_px = values[8];
         params.chroma_soft_px = values[9]; params.chroma_shift_px = values[10]; params.chroma_vblur = values[11];
-        params.luma_noise = 0.0f; // DCP Snow is composited separately with the tracking-band mask. params.chroma_noise = values[13]; params.grain_len_px = values[14];
+        params.luma_noise = values[12]; params.chroma_noise = values[13]; params.grain_len_px = values[14];
         params.scanline_depth = values[15]; params.jitter_px = values[16]; params.track_band = values[17];
         params.track_amount_px = values[18]; params.dropout_rate = values[19]; params.feedback = values[20];
         params.mix = values[21];
