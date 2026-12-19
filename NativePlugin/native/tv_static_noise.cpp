@@ -136,7 +136,10 @@ extern "C" void vhs_native_static_noise(
                 const float gl_y = static_cast<float>(height - y) - 0.5f;
                 // A zero evolve value makes e=fract(evolve*0.01) equal zero,
                 // collapsing the original shader equation at AE's timeline origin.
-                sample = shader_two(gl_x, gl_y, std::max(0.001f, time_seconds));
+                // The source shader is mathematically degenerate at u_time=0 (e=0).
+                // A 100 ms startup phase avoids a flat first AE frame while leaving
+                // the original noise equation and subsequent timeline time unchanged.
+                sample = shader_two(gl_x, gl_y, std::max(0.1f, time_seconds));
             }
             const auto gray = static_cast<std::uint8_t>(
                 std::lround(std::clamp(sample, 0.0f, 1.0f) * 255.0f));
