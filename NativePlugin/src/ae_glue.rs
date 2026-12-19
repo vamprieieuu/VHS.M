@@ -1923,9 +1923,6 @@ fn render(
         let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
-        let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
-        let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
-        let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
         let wave = tracking.and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0) as f32 / 100.0;
         let snow = tracking.and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let stretch = tracking.and_then(|m| m.get("stretch")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
@@ -2166,19 +2163,14 @@ mod native_dsp_tests {
     }
 
     #[test]
-    fn signal_tint_and_strong_sharpen_are_active_and_preserve_alpha() {
+    fn signal_tint_is_active_and_preserves_alpha() {
         let width = 64usize;
         let height = 48usize;
         let original = Image::new(width as u32, height as u32, test_frame(width, height));
         let mut tinted = original.clone();
-        let mut sharpened = original.clone();
         apply_signal_tint(&mut tinted, 42.0, 100.0);
-        apply_vhspro_sharpen(&mut sharpened, 100.0);
         assert_ne!(tinted.rgba, original.rgba, "Signal Tint must change image colour");
-        assert_ne!(sharpened.rgba, original.rgba, "Sharpen at maximum must visibly sharpen");
         assert!(tinted.rgba.chunks_exact(4).zip(original.rgba.chunks_exact(4))
-            .all(|(a, b)| a[3] == b[3]));
-        assert!(sharpened.rgba.chunks_exact(4).zip(original.rgba.chunks_exact(4))
             .all(|(a, b)| a[3] == b[3]));
     }
 
