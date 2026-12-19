@@ -1139,6 +1139,8 @@ impl AdobePluginGlobal for Plugin {
         let glitch_refs = glitch_options.iter().map(String::as_str).collect::<Vec<_>>();
         let tape_default = tape_entries.iter().position(|(_, index)| *index == Some(set.preset_default))
             .map(|index| index as i32 + 2).unwrap_or(1);
+        params.add(ParamID(59_970), "Load Preset", ae::ButtonDef::setup(|_| {}))?;
+        params.add(ParamID(59_971), "Save Preset", ae::ButtonDef::setup(|_| {}))?;
         params.add_group(ParamID(59_980), ParamID(59_981), "Presets", false, |p| {
             p.add_with_flags(ParamID(1), "VHS Tape", ae::PopupDef::setup(|d| {
                 d.set_options(&tape_refs);
@@ -1173,6 +1175,20 @@ impl AdobePluginGlobal for Plugin {
         match command {
             ae::Command::About => out_data.set_return_msg("VHS.M — NTSCRT native processing engine"),
             ae::Command::UserChangedParam { param_index } => {
+                if params.index(ParamID(59_970)) == Some(param_index) {
+                    match load_preset_json(params) {
+                        Ok(()) => {}
+                        Err(error) => out_data.set_return_msg(&format!("VHS.M Load Preset failed: {error}")),
+                    }
+                    return Ok(());
+                }
+                if params.index(ParamID(59_971)) == Some(param_index) {
+                    match save_preset_json(params) {
+                        Ok(()) => {}
+                        Err(error) => out_data.set_return_msg(&format!("VHS.M Save Preset failed: {error}")),
+                    }
+                    return Ok(());
+                }
                 let tape_changed = params.index(ParamID(1)) == Some(param_index);
                 let glitch_changed = params.index(ParamID(2)) == Some(param_index);
                 if tape_changed || glitch_changed {
