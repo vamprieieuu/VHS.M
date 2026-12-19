@@ -316,8 +316,14 @@ inline Geom make_geom(const TrackingParams& p, int frame_idx) {
     g.time  = static_cast<float>(frame_idx) / p.fps;
     g.held  = frame_idx / std::max(1, p.hold_frames);
     g.drift = 0.045f * std::sin(g.time * 1.35f);
-    g.top   = std::clamp(p.band_top_y + g.drift * 0.4f + p.position_y, 0.f, 0.8f);
-    g.bot   = std::clamp(p.band_bottom_y + g.drift + p.position_y, 0.1f, 1.0f);
+    const bool full_frame_band = p.band_top_y <= 0.0001f
+        && p.band_bottom_y >= 0.9999f && std::fabs(p.position_y) <= 0.0001f;
+    // A 300% Height Stretch is a true full-frame band, not a drifting band
+    // whose upper edge occasionally leaves the first scanlines untouched.
+    g.top   = full_frame_band ? 0.0f
+        : std::clamp(p.band_top_y + g.drift * 0.4f + p.position_y, 0.f, 0.8f);
+    g.bot   = full_frame_band ? 1.0f
+        : std::clamp(p.band_bottom_y + g.drift + p.position_y, 0.1f, 1.0f);
     return g;
 }
 
