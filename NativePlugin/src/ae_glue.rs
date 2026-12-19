@@ -1342,12 +1342,12 @@ fn apply_controls(
                 look.raw.insert("signal_tint".into(), Value::Object(tint));
             }
             Binding::VhsProSharpen | Binding::VhsProSharpenFrequency => {
-                let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                 match &c.binding {
                     Binding::VhsProSharpen => {
                         set_vhs_sharpen(&mut look, value);
                     }
                     Binding::VhsProSharpenFrequency => {
+                        let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
                         let frequency = value.clamp(0.5, 4.0);
                         settings.insert("vhs_sharpen_frequency".into(), Value::from(frequency));
                         settings.insert("vhs_sharpen_enabled".into(), Value::Bool(true));
