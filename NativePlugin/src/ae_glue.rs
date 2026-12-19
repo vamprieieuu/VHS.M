@@ -1312,7 +1312,14 @@ impl AdobePluginGlobal for Plugin {
                             Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage | Binding::NativeTrackingShadow
                             | Binding::NativeTrackingPositionX | Binding::NativeTrackingPositionY | Binding::NativeTrackingIntensity
                             | Binding::NativeTrackingWave | Binding::NativeTrackingSnow
-                            | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection) {
+                            | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection
+                            | Binding::ScreenEnable | Binding::ScreenMode | Binding::ScreenOpacity | Binding::ScreenStrength
+                            | Binding::DateEnabled | Binding::DateYear | Binding::DateMonth | Binding::DateDay
+                            | Binding::DateTimeMode | Binding::DateHour | Binding::DateMinute | Binding::DateFormat
+                            | Binding::DateX | Binding::DateY | Binding::DateScale | Binding::DateOpacity
+                            | Binding::DateOutline | Binding::DateShadow
+                            | Binding::OsdEnabled | Binding::OsdText | Binding::OsdFont | Binding::OsdX
+                            | Binding::OsdY | Binding::OsdScale | Binding::OsdOpacity | Binding::OsdOutline | Binding::OsdShadow) {
                             continue;
                         }
                         let value = preset_control_value(&look, control);
@@ -2277,7 +2284,9 @@ fn apply_post_noise_overlay(
 
 fn screen_damage_number(look: &Look, key: &str, default: f64) -> f64 {
     look.raw.get("screen_damage").and_then(Value::as_object)
-        .and_then(|m| m.get(key)).and_then(Value::as_f64).unwrap_or(default)
+        .and_then(|m| m.get(key))
+        .and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 })))
+        .unwrap_or(default)
 }
 
 fn screen_damage_bool(look: &Look, key: &str, default: bool) -> bool {
