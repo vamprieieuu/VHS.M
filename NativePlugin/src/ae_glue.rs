@@ -60,6 +60,7 @@ enum Binding {
     TapeWrinkleRadius,
     VhsProSaturation,
     VhsProSharpen,
+    VhsProSharpenFrequency,
     SignalTintHue,
     SignalTintAmount,
     NoiseSnowIntensity,
@@ -455,8 +456,12 @@ fn build_controls() -> Result<ControlSet, String> {
         .filter(|m| m.get("vhs_settings").and_then(Value::as_bool).unwrap_or(false)
             && m.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false))
         .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0) * 20.0;
-    push_control(&mut groups, &mut all, &mut id, 5, "Sharpen", Binding::VhsProSharpen,
-        ControlKind::Float { min: 0.0, max: 100.0, default: sharpen_default, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 5, "Sharpen Intensity", Binding::VhsProSharpen,
+        ControlKind::Float { min: 0.0, max: 10.0, default: (sharpen_default / 20.0).clamp(0.0, 10.0), step: 0.1 });
+    let sharpen_frequency_default = base.ntsc_settings.as_ref()
+        .and_then(|m| m.get("vhs_sharpen_frequency")).and_then(Value::as_f64).unwrap_or(1.0);
+    push_control(&mut groups, &mut all, &mut id, 5, "Sharpen Frequency", Binding::VhsProSharpenFrequency,
+        ControlKind::Float { min: 0.5, max: 4.0, default: sharpen_frequency_default, step: 0.05 });
 
     let tracking_default = base.raw.get("native_tracking").and_then(Value::as_object)
         .and_then(|m| m.get("mode")).and_then(Value::as_f64)
@@ -988,7 +993,9 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::VhsProSharpen => look.ntsc_settings.as_ref()
             .filter(|m| m.get("vhs_settings").and_then(Value::as_bool).unwrap_or(false)
                 && m.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false))
-            .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0) * 20.0,
+            .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0),
+        Binding::VhsProSharpenFrequency => look.ntsc_settings.as_ref()
+            .and_then(|m| m.get("vhs_sharpen_frequency")).and_then(Value::as_f64).unwrap_or(1.0),
         Binding::SignalTintHue => look.raw.get("signal_tint").and_then(Value::as_object)
             .and_then(|m| m.get("hue")).and_then(Value::as_f64).unwrap_or(35.0),
         Binding::SignalTintAmount => look.raw.get("signal_tint").and_then(Value::as_object)
@@ -1208,7 +1215,7 @@ impl AdobePluginGlobal for Plugin {
                                 required.push("head_switching");
                                 required.push("NtscEnabled");
                             }
-                            Binding::NoiseEnabled | Binding::NoiseBlendIn(_) | Binding::VhsProSharpen => required.push("NtscEnabled"),
+                            Binding::NoiseEnabled | Binding::NoiseBlendIn(_) | Binding::VhsProSharpen | Binding::VhsProSharpenFrequency => required.push("NtscEnabled"),
                             Binding::NoiseSnowIntensity => required.push("NtscEnabled"),
                             _ => {}
                         }
@@ -1330,15 +1337,24 @@ fn apply_controls(
                 tint.entry("amount").or_insert(Value::from(0.0));
                 look.raw.insert("signal_tint".into(), Value::Object(tint));
             }
-            Binding::VhsProSharpen => {
-                let amount = value.clamp(0.0, 100.0) / 20.0;
+            Binding::VhsProSharpen | Binding::VhsProSharpenFrequency => {
                 let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
-                settings.insert("vhs_sharpen".into(), Value::from(amount));
-                settings.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
-                if amount > 0.0 { settings.insert("vhs_settings".into(), Value::Bool(true)); }
-                if let Some(mut profile) = look.raw.get("vhspro").and_then(Value::as_object).cloned() {
-                    profile.insert("sharpen".into(), Value::from(value.clamp(0.0, 100.0)));
-                    look.raw.insert("vhspro".into(), Value::Object(profile));
+                match &c.binding {
+                    Binding::VhsProSharpen => {
+                        let amount = value.clamp(0.0, 10.0);
+                        settings.insert("vhs_sharpen".into(), Value::from(amount));
+                        settings.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
+                        if amount > 0.0 { settings.insert("vhs_settings".into(), Value::Bool(true)); }
+                        if let Some(mut profile) = look.raw.get("vhspro").and_then(Value::as_object).cloned() {
+                            profile.insert("sharpen".into(), Value::from(amount));
+                            look.raw.insert("vhspro".into(), Value::Object(profile));
+                        }
+                    }
+                    Binding::VhsProSharpenFrequency => {
+                        settings.insert("vhs_sharpen_frequency".into(), Value::from(value.clamp(0.5, 4.0)));
+                        settings.insert("vhs_settings".into(), Value::Bool(true));
+                    }
+                    _ => unreachable!(),
                 }
             }
             Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius => {
@@ -1664,28 +1680,7 @@ fn apply_signal_tint(image: &mut Image, hue_degrees: f64, amount_percent: f64) {
     }
 }
 
-fn apply_vhspro_sharpen(image: &mut Image, amount_percent: f64) {
-    let width = image.width as usize;
-    let height = image.height as usize;
-    let amount = (amount_percent.clamp(0.0, 100.0) / 100.0 * 3.5) as f32;
-    if amount <= 0.0001 || width < 3 || height < 3 { return; }
-    let source = image.rgba.clone();
-    for y in 1..height-1 {
-        for x in 1..width-1 {
-            let at = (y*width+x)*4;
-            for ch in 0..3 {
-                let mut blur = 0.0f32;
-                for (dx,dy,w) in [(-1isize,0isize,1.0f32),(1,0,1.0),(0,-1,1.0),(0,1,1.0),(-1,-1,0.5),(1,-1,0.5),(-1,1,0.5),(1,1,0.5)] {
-                    let q = (((y as isize+dy) as usize)*width+(x as isize+dx) as usize)*4+ch;
-                    blur += source[q] as f32*w;
-                }
-                blur /= 6.0;
-                let original = source[at+ch] as f32;
-                image.rgba[at+ch] = (original + (original-blur)*amount).round().clamp(0.0,255.0) as u8;
-            }
-        }
-    }
-}
+
 
 fn wrinkle_hash(mut value: u64) -> u64 {
     value ^= value >> 30;
@@ -1985,10 +1980,6 @@ fn render(
         .map_err(|e| { eprintln!("VHS.M render: {e:#}"); ae::Error::Generic })?;
     shared.active_look = Some(selected);
     shared.last_frame = Some(frame);
-    let sharpen = look.ntsc_settings.as_ref()
-        .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0) * 20.0;
-    apply_vhspro_sharpen(&mut result, sharpen);
-
     // RV Dark Capture is integrated after the original Medium VHS Tape/Glitch/CRT chain.
     if is_rv_dark_capture {
         if *native_state == 0 {
