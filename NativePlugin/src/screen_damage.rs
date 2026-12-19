@@ -380,6 +380,7 @@ mod tests {
         cfg.osd.y_percent = 0.0;
         cfg.osd.opacity = 1.0;
         cfg.osd.shadow = 0.0;
+        cfg.osd.font_style = 1; // Test crisp bitmap glyph coverage independently of TTF antialiasing.
         let mut pixels = vec![0u8; 120*24*4];
         compose(&mut pixels,120,24,0,&cfg);
         assert!(pixels.chunks_exact(4).filter(|p| p[0] > 200).count() > 10);
