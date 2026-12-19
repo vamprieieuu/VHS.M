@@ -536,8 +536,10 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 9, "Enable Screen", Binding::ScreenEnable,
         ControlKind::Toggle { default: 0.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Type", Binding::ScreenMode,
-        ControlKind::Popup { options: vec!["Blue Screen".into(),"Green Screen".into(),"TV Error Bars".into(),"Signal Damage".into()],
-            values: vec![1.0,2.0,3.0,4.0], default: 3.0 });
+        ControlKind::Popup {
+            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into()],
+            // Preserve existing numeric IDs so saved projects keep TV Error Bars and Signal Damage.
+            values: vec![1.0,2.0,5.0,6.0,3.0,4.0], default: 3.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Opacity", Binding::ScreenOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 100.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Damage Strength", Binding::ScreenStrength,
@@ -1758,7 +1760,7 @@ fn apply_controls(
                     .and_then(Value::as_object).cloned().unwrap_or_default();
                 let (key, stored) = match &c.binding {
                     Binding::ScreenEnable => ("enabled", Value::Bool(value >= 0.5)),
-                    Binding::ScreenMode => ("mode", Value::from(value.round().clamp(1.0,4.0))),
+                    Binding::ScreenMode => ("mode", Value::from(value.round().clamp(1.0,6.0))),
                     Binding::ScreenOpacity => ("opacity", Value::from(value.clamp(0.0,100.0))),
                     Binding::ScreenStrength => ("strength", Value::from(value.clamp(0.0,100.0))),
                     Binding::DateEnabled => ("date_enabled", Value::Bool(value >= 0.5)),
@@ -2393,13 +2395,14 @@ fn date_stamp_text(look: &Look) -> String {
     }
 }
 
-fn screen_damage_config(look: &Look) -> crate::screen_damage::Config {
+fn screen_damage_config(look: &Look, time_seconds: f32) -> crate::screen_damage::Config {
     use crate::screen_damage::{Config, TextConfig};
     let mut cfg = Config::default();
     cfg.enabled = screen_damage_bool(look,"enabled",false);
-    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,4.0) as u8;
+    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,6.0) as u8;
     cfg.opacity = (screen_damage_number(look,"opacity",100.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.strength = (screen_damage_number(look,"strength",65.0)/100.0).clamp(0.0,1.0) as f32;
+    cfg.time_seconds = time_seconds;
     cfg.date_enabled = screen_damage_bool(look,"date_enabled",false);
     cfg.date_text = date_stamp_text(look);
     cfg.date = TextConfig {
@@ -2454,7 +2457,7 @@ fn render(
     let mut source = look.crop.map(|crop| crop.apply(&source)).unwrap_or(source);
     // Bake the generated screen and independent OSD slots into the source
     // before any tape/NTSC stages, so all downstream VHS processing affects them.
-    let screen_cfg = screen_damage_config(&look);
+    let screen_cfg = screen_damage_config(&look, time as f32);
     crate::screen_damage::compose(&mut source.rgba, source.width as usize,
         source.height as usize, frame, &screen_cfg);
     let tint = look.raw.get("signal_tint").and_then(Value::as_object);

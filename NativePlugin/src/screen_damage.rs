@@ -1,5 +1,13 @@
 //! Mathematical TV-screen generation and VCR OSD compositing.
 //! This stage runs on the source image before the NTSCRT/VHS pipeline.
+
+#[cfg(windows)]
+extern "C" {
+    fn vhs_native_static_noise(
+        rgba: *mut u8, width: i32, height: i32, frame: i32,
+        time_seconds: f32, mode: i32, opacity: f32, strength: f32,
+    );
+}
 #[derive(Clone, Debug)]
 pub struct TextConfig {
     pub enabled: bool,
@@ -36,6 +44,8 @@ pub struct Config {
     pub mode: u8,
     pub opacity: f32,
     pub strength: f32,
+    /// Composition timestamp in seconds, used by the animated static shaders.
+    pub time_seconds: f32,
     pub date_enabled: bool,
     pub date_text: String,
     pub date: TextConfig,
@@ -49,6 +59,7 @@ impl Default for Config {
             mode: 3,
             opacity: 1.0,
             strength: 0.65,
+            time_seconds: 0.0,
             date_enabled: false,
             date_text: String::new(),
             date: TextConfig::default(),
@@ -366,12 +377,24 @@ pub fn compose(rgba: &mut [u8], width: usize, height: usize, frame: i64, cfg: &C
     if cfg.enabled && cfg.opacity > 0.0001 && cfg.mode != 0 {
         let opacity = clamp01(cfg.opacity);
         let strength = clamp01(cfg.strength);
-        for y in 0..height {
-            // One scanline modulation value per row, not one sine evaluation per pixel.
-            let scan = 0.965 + 0.035 * ((y as f32 * 1.7 + frame as f32 * 0.11).sin());
-            for x in 0..width {
-                let color = screen_color(cfg.mode, x, y, width, height, frame, strength, scan);
-                blend_pixel(rgba,width,height,x as i32,y as i32,color,opacity);
+        if cfg.mode >= 5 {
+            // One native call per frame: shader math runs in C++ without per-pixel FFI.
+            #[cfg(windows)]
+            unsafe {
+                vhs_native_static_noise(
+                    rgba.as_mut_ptr(), width as i32, height as i32,
+                    frame.clamp(0, i32::MAX as i64) as i32,
+                    cfg.time_seconds, cfg.mode as i32, opacity, strength,
+                );
+            }
+        } else {
+            for y in 0..height {
+                // One scanline modulation value per row, not one sine evaluation per pixel.
+                let scan = 0.965 + 0.035 * ((y as f32 * 1.7 + frame as f32 * 0.11).sin());
+                for x in 0..width {
+                    let color = screen_color(cfg.mode, x, y, width, height, frame, strength, scan);
+                    blend_pixel(rgba,width,height,x as i32,y as i32,color,opacity);
+                }
             }
         }
     }
@@ -513,4 +536,51 @@ mod tests {
         compose(&mut pixels,120,24,0,&cfg);
         assert!(pixels.chunks_exact(4).filter(|p| p[0] > 200).count() > 10);
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn static_noise_1_is_animated_grayscale_and_preserves_alpha() {
+        let mut cfg = Config::default();
+        cfg.enabled = true;
+        cfg.mode = 5;
+        cfg.opacity = 1.0;
+        cfg.time_seconds = 1.25;
+        let width = 128usize;
+        let height = 72usize;
+        let mut first = vec![40u8; width * height * 4];
+        for p in first.chunks_exact_mut(4) { p[3] = 177; }
+        let mut second = first.clone();
+        compose(&mut first, width, height, 30, &cfg);
+        cfg.time_seconds += 1.0 / 30.0;
+        compose(&mut second, width, height, 31, &cfg);
+        assert_ne!(first, second, "Static Noise 1 must update between rendered frames");
+        assert!(first.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]),
+            "Static Noise 1 must preserve the source shader's monochrome output");
+        assert!(first.chunks_exact(4).all(|p| p[3] == 177),
+            "Static Noise 1 must preserve alpha");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn static_noise_2_is_animated_grayscale_and_preserves_alpha() {
+        let mut cfg = Config::default();
+        cfg.enabled = true;
+        cfg.mode = 6;
+        cfg.opacity = 1.0;
+        cfg.time_seconds = 2.3;
+        let width = 128usize;
+        let height = 72usize;
+        let mut first = vec![40u8; width * height * 4];
+        for p in first.chunks_exact_mut(4) { p[3] = 177; }
+        let mut second = first.clone();
+        compose(&mut first, width, height, 69, &cfg);
+        cfg.time_seconds += 0.15;
+        compose(&mut second, width, height, 73, &cfg);
+        assert_ne!(first, second, "Static Noise 2 must evolve with its shader time uniform");
+        assert!(first.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]),
+            "Static Noise 2 must preserve the source shader's monochrome output");
+        assert!(first.chunks_exact(4).all(|p| p[3] == 177),
+            "Static Noise 2 must preserve alpha");
+    }
+
 }

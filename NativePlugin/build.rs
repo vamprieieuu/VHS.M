@@ -56,6 +56,7 @@ fn main() {
     }
 
     println!("cargo:rerun-if-changed=native/vhs_native.cpp");
+    println!("cargo:rerun-if-changed=native/tv_static_noise.cpp");
     println!("cargo:rerun-if-changed=native/vhs_tracking_dsp.hpp");
     println!("cargo:rerun-if-changed=native/vhs_engine.hpp");
     cc::Build::new()
@@ -63,6 +64,7 @@ fn main() {
         .std("c++17")
         .include(manifest.join("native"))
         .file(manifest.join("native/vhs_native.cpp"))
+        .file(manifest.join("native/tv_static_noise.cpp"))
         .warnings(false)
         .compile("vhs_native");
 
