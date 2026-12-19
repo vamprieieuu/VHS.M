@@ -2034,6 +2034,28 @@ mod native_dsp_tests {
     }
 
     #[test]
+    fn supplied_vhs_grain_is_a_real_source_overlay_with_independent_zero_intensity() {
+        let width = 96usize;
+        let height = 72usize;
+        let original = test_frame(width, height);
+        let mut grain = original.clone();
+        unsafe {
+            vhs_native_grain(grain.as_mut_ptr(), width as i32, height as i32,
+                0.72, 0.85, 0.60, 25.0);
+        }
+        assert_ne!(grain, original, "enabled VHS Grain must add its supplied grain layers");
+        assert!(grain.chunks_exact(4).zip(original.chunks_exact(4))
+            .all(|(after, before)| after[3] == before[3]),
+            "VHS Grain must preserve source alpha");
+        let mut disabled = original.clone();
+        unsafe {
+            vhs_native_grain(disabled.as_mut_ptr(), width as i32, height as i32,
+                0.72, 0.0, 0.60, 25.0);
+        }
+        assert_eq!(disabled, original, "zero VHS Grain intensity must leave the source unchanged");
+    }
+
+    #[test]
     fn tape_wrinkle_is_deterministic_and_has_a_real_scrolling_warp() {
         let width = 128usize;
         let height = 96usize;
