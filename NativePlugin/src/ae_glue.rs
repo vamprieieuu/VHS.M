@@ -2180,6 +2180,29 @@ mod native_dsp_tests {
     }
 
     #[test]
+    fn tracking_shadow_is_visible_and_preserves_alpha() {
+        let width = 160usize;
+        let height = 120usize;
+        let original = test_frame(width, height);
+        let mut no_shadow = original.clone();
+        let mut with_shadow = original.clone();
+        let a = unsafe { vhs_native_create() };
+        let b = unsafe { vhs_native_create() };
+        assert!(!a.is_null() && !b.is_null());
+        unsafe {
+            vhs_native_tracking(a, no_shadow.as_mut_ptr(), width as i32, height as i32,
+                26, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 3, 0);
+            vhs_native_tracking(b, with_shadow.as_mut_ptr(), width as i32, height as i32,
+                26, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 3, 0);
+            vhs_native_destroy(a);
+            vhs_native_destroy(b);
+        }
+        assert_ne!(with_shadow, no_shadow, "Shadow must add a visible dark offset to tracking lines");
+        assert!(with_shadow.chunks_exact(4).zip(original.chunks_exact(4))
+            .all(|(after, before)| after[3] == before[3]), "Tracking shadow must preserve alpha");
+    }
+
+    #[test]
     fn tracking_wave_and_snow_do_not_modify_pixels_outside_the_tracking_band() {
         let width = 160usize;
         let height = 120usize;
