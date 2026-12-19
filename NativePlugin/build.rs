@@ -58,6 +58,7 @@ fn main() {
     println!("cargo:rerun-if-changed=native/vhs_native.cpp");
     println!("cargo:rerun-if-changed=native/vhs_tracking_dsp.hpp");
     println!("cargo:rerun-if-changed=native/vhs_engine.hpp");
+    println!("cargo:rerun-if-changed=native/vhs_grain.hpp");
     cc::Build::new()
         .cpp(true)
         .std("c++17")
