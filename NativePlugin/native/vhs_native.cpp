@@ -27,7 +27,7 @@ void vhs_native_destroy(void* opaque) {
 }
 
 void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height,
-                         int frame, float coverage, float wave, float snow, float stretch,
+                         int frame, float height, float coverage, float wave, float snow, float stretch,
                          int mode, int direction) {
     if (!opaque || !rgba || width < 2 || height < 2) return;
     auto& state = *static_cast<VhsNativeState*>(opaque);
@@ -70,6 +70,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     view.format = vhs_tracking_dsp::PixelFormat::U8_ARGB;
 
     vhs_tracking_dsp::TrackingParams params;
+    const float safe_height = std::clamp(height, 0.0f, 0.90f);
     const float safe_coverage = std::clamp(coverage, 0.10f, 0.98f);
     const float safe_wave = std::clamp(wave, 0.0f, 1.0f);
     const float safe_snow = std::clamp(snow, 0.0f, 1.0f);
@@ -170,6 +171,11 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_y = 2.0f * safe_wave;
         params.jitter_hz = 18.0f;
     }
+    // Height and Coverage are separate native controls: Height raises the
+    // upper boundary while Coverage retains the lower boundary.
+    params.band_top_y = std::clamp(std::max(params.band_top_y, safe_height),
+        0.0f, std::max(0.0f, safe_coverage - 0.05f));
+    params.band_bottom_y = std::max(safe_coverage, params.band_top_y + 0.05f);
     params.reference_width = 720.0f;
     params.use_openmp = false;
     params.stateless_rows = true;
