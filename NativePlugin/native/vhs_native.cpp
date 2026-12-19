@@ -26,7 +26,7 @@ void vhs_native_destroy(void* opaque) {
 
 void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height,
                          int frame, float tracking_height, float coverage, float position_x, float position_y,
-                         float wave, float snow, float stretch, float intensity, int mode, int direction) {
+                         float wave, float snow, float stretch, float intensity, float shadow, int mode, int direction) {
     if (!opaque || !rgba || width < 2 || height < 2) return;
     auto& state = *static_cast<VhsNativeState*>(opaque);
     const std::size_t count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
@@ -69,7 +69,8 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
 
     vhs_tracking_dsp::TrackingParams params;
     const float safe_height = std::clamp(tracking_height, 0.0f, 0.90f);
-    const float safe_coverage = std::clamp(coverage, 0.10f, 0.98f);
+    const float safe_coverage = std::clamp(coverage, 0.0f, 3.0f);
+    const float safe_shadow = std::clamp(shadow, 0.0f, 1.0f);
     const float safe_wave = std::clamp(wave, 0.0f, 1.0f);
     const float safe_snow = std::clamp(snow, 0.0f, 1.0f);
     const float safe_stretch = std::clamp(stretch, 0.0f, 3.0f);
@@ -154,10 +155,11 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     // moves its upper edge; Coverage scales that profile's band span.
     const float profile_top = params.band_top_y;
     const float profile_span = std::max(0.05f, params.band_bottom_y - profile_top);
-    params.band_top_y = std::clamp(std::max(profile_top, safe_height), 0.0f, 0.93f);
-    const float coverage_scale = safe_coverage / 0.44f;
-    params.band_bottom_y = std::clamp(params.band_top_y + profile_span * coverage_scale,
-        params.band_top_y + 0.05f, 0.98f);
+    const float stretch_delta = (safe_coverage - 1.0f) * 0.36f;
+    params.band_top_y = std::clamp(profile_top - stretch_delta, 0.0f, 0.93f);
+    params.band_top_y = std::max(params.band_top_y, safe_height);
+    params.band_bottom_y = std::clamp(params.band_bottom_y + stretch_delta,
+        params.band_top_y + 0.05f, 0.995f);
     params.reference_width = 720.0f;
     params.use_openmp = false;
     params.stateless_rows = true;
@@ -167,6 +169,30 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     vhs_tracking_dsp::OSDStamp osd;
     osd.enabled = false;
     vhs_tracking_dsp::render_tracking_noise_frame(view, view, state.tracking, params, osd, frame);
+
+    // A subtle one-row drop shadow follows every generated tracking segment.
+    // It is composited from the DSP's own per-row burst geometry, so it tracks
+    // Position X/Y, direction and Height Stretch rather than becoming a frame overlay.
+    if (safe_shadow > 0.0f) {
+        const auto& rows = state.tracking.rp;
+        const float shadow_gain = safe_shadow * 0.32f;
+        for (int y = 1; y < oh; ++y) {
+            const auto& source_row = rows[static_cast<std::size_t>(y - 1)];
+            for (int k = 0; k < source_row.nb; ++k) {
+                const auto& burst = source_row.bursts[static_cast<std::size_t>(k)];
+                for (int x = burst.x0; x <= burst.x1; ++x) {
+                    const float edge = std::min({1.0f, static_cast<float>(x - burst.x0 + 1) / 3.0f,
+                        static_cast<float>(burst.x1 - x + 1) / 3.0f});
+                    const float amount = shadow_gain * edge;
+                    const std::size_t at = (static_cast<std::size_t>(y) * ow + x) * 4;
+                    for (int channel = 1; channel <= 3; ++channel) {
+                        oriented[at + channel] = static_cast<std::uint8_t>(
+                            std::clamp(static_cast<float>(oriented[at + channel]) * (1.0f - amount), 0.0f, 255.0f));
+                    }
+                }
+            }
+        }
+    }
 
     // DCP Snow is a visible, deterministic RF snow layer, not just the
     // low-amplitude luma-noise bed inside the tracking DSP. Keep source alpha.
@@ -181,9 +207,11 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
             const float band_mask = std::min(band_in, band_out);
             if (band_mask <= 0.0f) continue;
             for (int x = 0; x < ow; ++x) {
+                const int snow_x = (x - static_cast<int>(std::round(params.position_x * static_cast<float>(ow))) + ow) % ow;
+                const int snow_y = (y - static_cast<int>(std::round(params.position_y * static_cast<float>(oh))) + oh) % oh;
                 const std::uint32_t seed = static_cast<std::uint32_t>(frame) * 0x9E3779B9u
-                    ^ static_cast<std::uint32_t>(x) * 0x85EBCA6Bu
-                    ^ static_cast<std::uint32_t>(y) * 0xC2B2AE35u;
+                    ^ static_cast<std::uint32_t>(snow_x) * 0x85EBCA6Bu
+                    ^ static_cast<std::uint32_t>(snow_y) * 0xC2B2AE35u;
                 std::uint32_t h = seed;
                 h ^= h >> 16; h *= 0x7FEB352Du;
                 h ^= h >> 15; h *= 0x846CA68Bu;
