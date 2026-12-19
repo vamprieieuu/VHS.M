@@ -58,7 +58,7 @@ pub const PRESET_NAMES: &[&str] = &[
 ];
 
 pub const PRESETS: &[(&str, &str)] = &[
-    ("Bad Tracking", include_str!(concat!("../../Presets/VHS Pro/", "Bad Tracking.json"))),
+    ("Bad Tracking", include_str!(concat!("../../Presets/VHS Glitches/", "Bad Tracking.json"))),
     ("Broadcast", include_str!(concat!("../../Presets/VHS Pro/", "Broadcast.json"))),
     ("Broadcast Dropout Burst", include_str!(concat!("../../Presets/VHS Glitches/", "Broadcast Dropout Burst.json"))),
     ("CD-ROM (low quality)", include_str!(concat!("../../Presets/", "CD-ROM (low quality).json"))),
