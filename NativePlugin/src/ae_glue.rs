@@ -456,7 +456,7 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
             options: vec!["Off".into(), "Original VHS Tracking".into(),
-                "Wide RF Head Drift — Cyan".into(), "Tape Edge Flutter — Magenta".into()],
+                "Tracking Error — Signal Collapse".into(), "Tracking Error — Head Switching".into()],
             values: vec![0.0, 1.0, 2.0, 3.0],
             default: tracking_default,
         });
@@ -1982,27 +1982,27 @@ mod native_dsp_tests {
     }
     
     #[test]
-    fn tracking_modes_have_distinct_shape_profiles_without_palette_overlays() {
+    fn tracking_error_profiles_are_distinct_and_use_original_dsp() {
         let width = 160usize;
         let height = 120usize;
         let original = test_frame(width, height);
-        let mut wide_rf = original.clone();
-        let mut edge_flutter = original.clone();
+        let mut signal_collapse = original.clone();
+        let mut head_switching = original.clone();
         let state_a = unsafe { vhs_native_create() };
         let state_b = unsafe { vhs_native_create() };
         assert!(!state_a.is_null() && !state_b.is_null());
         unsafe {
-            vhs_native_tracking(state_a, wide_rf.as_mut_ptr(), width as i32, height as i32,
+            vhs_native_tracking(state_a, signal_collapse.as_mut_ptr(), width as i32, height as i32,
                 24, 0.0, 0.72, 0.90, 0.35, 2.4, 2, 0);
-            vhs_native_tracking(state_b, edge_flutter.as_mut_ptr(), width as i32, height as i32,
+            vhs_native_tracking(state_b, head_switching.as_mut_ptr(), width as i32, height as i32,
                 24, 0.0, 0.72, 0.90, 0.35, 2.4, 3, 0);
             vhs_native_destroy(state_a);
             vhs_native_destroy(state_b);
         }
-        assert_ne!(wide_rf, edge_flutter,
-            "Wide RF Head Drift and Tape Edge Flutter must not be the same monochrome pattern");
-        assert_ne!(wide_rf, original);
-        assert_ne!(edge_flutter, original);
+        assert_ne!(signal_collapse, head_switching,
+            "the two Tracking Error profiles must remain visually distinct");
+        assert_ne!(signal_collapse, original);
+        assert_ne!(head_switching, original);
     }
 
     #[test]
