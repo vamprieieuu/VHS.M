@@ -1300,6 +1300,183 @@ impl AdobePluginGlobal for Plugin {
     }
 }
 
+const PRESET_JSON_SCHEMA_VERSION: u64 = 1;
+const PRESET_JSON_MAX_BYTES: u64 = 16 * 1024 * 1024;
+
+fn preset_binding_key(binding: &Binding) -> String {
+    match binding {
+        Binding::NoiseEnabled => "noise.enabled".into(),
+        Binding::NoiseBlendIn(key) => format!("noise.blend_in.{key}"),
+        Binding::TrackingBlendIn => "tracking.blend_in".into(),
+        Binding::TapeWrinkleEnabled => "tape_wrinkle.enabled".into(),
+        Binding::TapeWrinkleScrollSpeed => "tape_wrinkle.scroll_speed".into(),
+        Binding::TapeWrinkleChance => "tape_wrinkle.percent_chance".into(),
+        Binding::TapeWrinkleRadius => "tape_wrinkle.radius".into(),
+        Binding::VhsProSaturation => "vhs.saturation".into(),
+        Binding::VhsProSharpen => "vhs.sharpen".into(),
+        Binding::VhsProSharpenFrequency => "vhs.sharpen_frequency".into(),
+        Binding::SignalTintHue => "signal_tint.hue".into(),
+        Binding::SignalTintAmount => "signal_tint.amount".into(),
+        Binding::NoiseSnowIntensity => "noise.snow_intensity".into(),
+        Binding::NativeTrackingPreset => "tracking_error.mode".into(),
+        Binding::NativeTrackingHeight => "tracking_error.height".into(),
+        Binding::NativeTrackingCoverage => "tracking_error.height_stretch".into(),
+        Binding::NativeTrackingShadow => "tracking_error.shadow".into(),
+        Binding::NativeTrackingPositionX => "tracking_error.position_x".into(),
+        Binding::NativeTrackingPositionY => "tracking_error.position_y".into(),
+        Binding::NativeTrackingIntensity => "tracking_error.intensity".into(),
+        Binding::NativeTrackingWave => "tracking_error.wave".into(),
+        Binding::NativeTrackingSnow => "tracking_error.snow".into(),
+        Binding::NativeTrackingStretch => "tracking_error.stretch".into(),
+        Binding::NativeTrackingDirection => "tracking_error.direction".into(),
+        Binding::DownscaleEnabled => "downscale.enabled".into(),
+        Binding::DownscaleWidth => "downscale.width".into(),
+        Binding::DownscaleMethod => "downscale.method".into(),
+        Binding::DigitalEnabled => "digital.enabled".into(),
+        Binding::DigitalFormat => "digital.format".into(),
+        Binding::Digital(key) => format!("digital.{key}"),
+        Binding::DigitalPercent(key) => format!("digital.{key}"),
+        Binding::NtscEnabled => "ntsc.enabled".into(),
+        Binding::Ntsc(key) => format!("ntsc.{key}"),
+        Binding::NtscToggle(key) => format!("ntsc.{key}"),
+        Binding::NtscPercent(key) => format!("ntsc.{key}"),
+        Binding::NtscWidePercent(key) => format!("ntsc.{key}"),
+        Binding::NtscLumaSmear => "ntsc.luma_smear".into(),
+        Binding::GlitchEnabled => "glitch.enabled".into(),
+        Binding::Glitch(key) => format!("glitch.{key}"),
+        Binding::ShaderEnabled => "shader.enabled".into(),
+        Binding::ShaderPreset => "shader.preset".into(),
+        Binding::Shader(shader, key) => format!("shader.{shader}.{key}"),
+        Binding::ShaderPercent(shader, key) => format!("shader.{shader}.{key}"),
+    }
+}
+
+fn preset_file_dialog(save: bool) -> Option<PathBuf> {
+    let dialog = rfd::FileDialog::new()
+        .add_filter("VHS.M Preset (*.json)", &["json"])
+        .set_title(if save { "Save VHS.M Preset" } else { "Load VHS.M Preset" });
+    if save {
+        dialog.set_file_name("VHS.M Preset.json").save_file()
+    } else {
+        dialog.pick_file()
+    }
+}
+
+fn save_preset_json(params: &ae::Parameters<ParamID>) -> Result<(), String> {
+    let Some(mut path) = preset_file_dialog(true) else { return Ok(()); };
+    if path.extension().and_then(|s| s.to_str()).is_none_or(|s| !s.eq_ignore_ascii_case("json")) {
+        path.set_extension("json");
+    }
+
+    let set = controls().map_err(|e| format!("Could not read effect controls: {e}"))?;
+    let tape = params.get(ParamID(1)).map_err(|e| e.to_string())?.as_popup().map_err(|e| e.to_string())?.value();
+    let glitch = params.get(ParamID(2)).map_err(|e| e.to_string())?.as_popup().map_err(|e| e.to_string())?.value();
+    let mut parameters = Map::new();
+    for control in &set.controls {
+        let value = read_control(params, control).map_err(|e| format!("Could not read {}: {e}", control.label))?;
+        if !value.is_finite() {
+            return Err(format!("{} contains a non-finite value", control.label));
+        }
+        parameters.insert(preset_binding_key(&control.binding), Value::from(value));
+    }
+
+    let mut root = Map::new();
+    root.insert("format".into(), Value::String("vhs-m-preset".into()));
+    root.insert("schemaVersion".into(), Value::from(PRESET_JSON_SCHEMA_VERSION));
+    root.insert("base".into(), serde_json::json!({ "tape": tape, "glitch": glitch }));
+    root.insert("parameters".into(), Value::Object(parameters));
+    let bytes = serde_json::to_vec_pretty(&Value::Object(root))
+        .map_err(|e| format!("Could not encode JSON: {e}"))?;
+    if bytes.len() as u64 > PRESET_JSON_MAX_BYTES {
+        return Err("Preset exceeds the 16 MiB safety limit".into());
+    }
+
+    let parent = path.parent().ok_or_else(|| "Selected path has no parent directory".to_string())?;
+    let file_name = path.file_name().ok_or_else(|| "Selected path has no file name".to_string())?;
+    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?.as_nanos();
+    let temp_path = parent.join(format!(".{}.{}.{}.tmp", file_name.to_string_lossy(), std::process::id(), nonce));
+    let write_result = (|| -> Result<(), String> {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp_path)
+            .map_err(|e| format!("Could not create temporary preset file: {e}"))?;
+        file.write_all(&bytes).map_err(|e| format!("Could not write preset JSON: {e}"))?;
+        file.sync_all().map_err(|e| format!("Could not flush preset JSON: {e}"))?;
+        std::fs::rename(&temp_path, &path).map_err(|e| format!("Could not safely replace destination file: {e}"))?;
+        Ok(())
+    })();
+    if write_result.is_err() { let _ = std::fs::remove_file(&temp_path); }
+    write_result
+}
+
+fn set_popup_param(
+    params: &mut ae::Parameters<ParamID>,
+    id: ParamID,
+    value: i32,
+) -> Result<(), ae::Error> {
+    let mut param = params.get_mut(id)?;
+    {
+        let mut popup = param.as_popup_mut()?;
+        popup.set_default(value);
+        popup.set_value(value);
+    }
+    param.set_change_flag(ae::ChangeFlag::CHANGED_VALUE, true);
+    Ok(())
+}
+
+fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> {
+    let Some(path) = preset_file_dialog(false) else { return Ok(()); };
+    if path.extension().and_then(|s| s.to_str()).is_none_or(|s| !s.eq_ignore_ascii_case("json")) {
+        return Err("The selected file must have a .json extension".into());
+    }
+    let metadata = std::fs::metadata(&path).map_err(|e| format!("Could not inspect preset file: {e}"))?;
+    if metadata.len() > PRESET_JSON_MAX_BYTES {
+        return Err("Preset exceeds the 16 MiB safety limit".into());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("Could not read preset file: {e}"))?;
+    let root: Value = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Preset JSON is damaged or invalid: {e}"))?;
+    let object = root.as_object().ok_or_else(|| "Preset root must be a JSON object".to_string())?;
+    if object.get("format").and_then(Value::as_str).is_some_and(|v| v != "vhs-m-preset") {
+        return Err("This JSON file is not a VHS.M preset".into());
+    }
+    let schema = object.get("schemaVersion").and_then(Value::as_u64).unwrap_or(1);
+    if schema == 0 || schema > PRESET_JSON_SCHEMA_VERSION {
+        return Err(format!("Unsupported VHS.M preset schemaVersion {schema}; this build supports 1"));
+    }
+
+    if let Some(base) = object.get("base").and_then(Value::as_object) {
+        if let Some(tape) = base.get("tape").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
+            set_popup_param(params, ParamID(1), tape.clamp(1, 256)).map_err(|e| format!("Invalid VHS Tape selector: {e}"))?;
+        }
+        if let Some(glitch) = base.get("glitch").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
+            set_popup_param(params, ParamID(2), glitch.clamp(1, 256)).map_err(|e| format!("Invalid VHS Glitches selector: {e}"))?;
+        }
+    }
+
+    // Missing controls inherit the selected base preset's defaults. Unknown keys
+    // are ignored so presets remain forward-compatible as the UI grows.
+    let set = controls().map_err(|e| format!("Could not build the current control map: {e}"))?;
+    let look = selected_look(params).map_err(|e| format!("Could not resolve selected base preset: {e}"))?;
+    for control in &set.controls {
+        let default = preset_control_value(&look, control);
+        set_control_value(params, control, default)
+            .map_err(|e| format!("Could not restore default for {}: {e}", control.label))?;
+    }
+
+    if let Some(saved) = object.get("parameters").and_then(Value::as_object) {
+        for control in &set.controls {
+            let key = preset_binding_key(&control.binding);
+            let Some(value) = saved.get(&key).and_then(Value::as_f64).filter(|v| v.is_finite()) else {
+                continue;
+            };
+            set_control_value(params, control, value)
+                .map_err(|e| format!("Could not import {}: {e}", control.label))?;
+        }
+    }
+    Ok(())
+}
+
 fn update_native_tracking_mode(native: &mut Map<String, Value>, mode: f64) {
     let mode = mode.round().clamp(0.0, 3.0);
     native.insert("mode".into(), Value::from(mode));
