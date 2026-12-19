@@ -38,7 +38,7 @@ fn a_digital_look_sets_up_one_field_and_the_capture() {
     // 256 wide at 4:3 is 192 rows; One field keeps 96 lines, two rows each.
     assert_eq!((d.width, d.height, d.line_height, d.picture_height()), (256, 96, 2, 192));
     let digital = s.digital.expect("digital on");
-    assert_eq!(digital.capture, (480, 360), "the camera captures the whole frame");
+    assert_eq!(digital.capture, (256, 192), "the camera capture follows the selected webcam format");
     assert_eq!(digital.settings.get("fields"), 1.0);
 }
 
