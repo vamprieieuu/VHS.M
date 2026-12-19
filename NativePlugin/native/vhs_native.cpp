@@ -13,8 +13,6 @@ struct VhsNativeState {
     int tracking_mode = -1;
 };
 
-}
-
 extern "C" {
 
 void* vhs_native_create() {
@@ -27,7 +25,7 @@ void vhs_native_destroy(void* opaque) {
 }
 
 void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height,
-                         int frame, float height, float coverage, float wave, float snow, float stretch,
+                         int frame, float tracking_height, float coverage, float wave, float snow, float stretch,
                          int mode, int direction) {
     if (!opaque || !rgba || width < 2 || height < 2) return;
     auto& state = *static_cast<VhsNativeState*>(opaque);
@@ -70,7 +68,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     view.format = vhs_tracking_dsp::PixelFormat::U8_ARGB;
 
     vhs_tracking_dsp::TrackingParams params;
-    const float safe_height = std::clamp(height, 0.0f, 0.90f);
+    const float safe_height = std::clamp(tracking_height, 0.0f, 0.90f);
     const float safe_coverage = std::clamp(coverage, 0.10f, 0.98f);
     const float safe_wave = std::clamp(wave, 0.0f, 1.0f);
     const float safe_snow = std::clamp(snow, 0.0f, 1.0f);
