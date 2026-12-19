@@ -60,6 +60,8 @@ enum Binding {
     TapeWrinkleRadius,
     VhsProSaturation,
     VhsProSharpen,
+    SignalTintHue,
+    SignalTintAmount,
     NoiseSnowIntensity,
     NativeTrackingPreset,
     NativeTrackingHeight,
@@ -363,6 +365,10 @@ fn build_controls() -> Result<ControlSet, String> {
 
     push_control(&mut groups, &mut all, &mut id, 5, "Enable signal processing", Binding::NtscEnabled,
         ControlKind::Toggle { default: base.ntsc_enabled.unwrap_or(true) as u8 as f64 });
+    push_control(&mut groups, &mut all, &mut id, 5, "Signal Tint Hue", Binding::SignalTintHue,
+        ControlKind::Float { min: 0.0, max: 360.0, default: 35.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 5, "Signal Tint Amount", Binding::SignalTintAmount,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 1.0 });
     // Preset files may store only the settings they override. Fill the rest
     // from ntsc-rs defaults so group switches and noise controls start in the
     // same state the renderer actually uses, rather than appearing disabled.
@@ -989,6 +995,10 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .filter(|m| m.get("vhs_settings").and_then(Value::as_bool).unwrap_or(false)
                 && m.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false))
             .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0) * 20.0,
+        Binding::SignalTintHue => look.raw.get("signal_tint").and_then(Value::as_object)
+            .and_then(|m| m.get("hue")).and_then(Value::as_f64).unwrap_or(35.0),
+        Binding::SignalTintAmount => look.raw.get("signal_tint").and_then(Value::as_object)
+            .and_then(|m| m.get("amount")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NativeTrackingPreset => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("mode")).and_then(Value::as_f64)
             .unwrap_or_else(|| if look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1321,6 +1331,17 @@ fn apply_controls(
                 profile.insert("saturation".into(), Value::from(value.clamp(0.0, 200.0)));
                 look.raw.insert(key.into(), Value::Object(profile));
             }
+            Binding::SignalTintHue | Binding::SignalTintAmount => {
+                let mut tint: Map<String, Value> = look.raw.get("signal_tint").and_then(Value::as_object).cloned().unwrap_or_default();
+                match &c.binding {
+                    Binding::SignalTintHue => { tint.insert("hue".into(), Value::from(value.clamp(0.0, 360.0))); }
+                    Binding::SignalTintAmount => { tint.insert("amount".into(), Value::from(value.clamp(0.0, 100.0))); }
+                    _ => unreachable!(),
+                }
+                tint.entry("hue").or_insert(Value::from(35.0));
+                tint.entry("amount").or_insert(Value::from(0.0));
+                look.raw.insert("signal_tint".into(), Value::Object(tint));
+            }
             Binding::VhsProSharpen => {
                 let amount = value.clamp(0.0, 100.0) / 20.0;
                 let settings = look.ntsc_settings.get_or_insert_with(ntscrt_engine::ntsc_default_values);
@@ -1633,6 +1654,50 @@ fn apply_vhspro_saturation(image: &mut Image, saturation: f64) {
     }
 }
 
+fn apply_signal_tint(image: &mut Image, hue_degrees: f64, amount_percent: f64) {
+    let amount = (amount_percent.clamp(0.0, 100.0) / 100.0) as f32;
+    if amount <= 0.0001 { return; }
+    let angle = (hue_degrees.clamp(0.0, 360.0) as f32).to_radians();
+    let target_i = angle.cos() * 0.34;
+    let target_q = angle.sin() * 0.34;
+    for pixel in image.rgba.chunks_exact_mut(4) {
+        let r = pixel[0] as f32 / 255.0;
+        let g = pixel[1] as f32 / 255.0;
+        let b = pixel[2] as f32 / 255.0;
+        let y = 0.299*r + 0.587*g + 0.114*b;
+        let i = 0.596*r - 0.274*g - 0.322*b;
+        let q = 0.211*r - 0.523*g + 0.312*b;
+        let ti = i + (target_i * y - i) * amount;
+        let tq = q + (target_q * y - q) * amount;
+        pixel[0] = ((y + 0.956*ti + 0.621*tq) * 255.0).round().clamp(0.0,255.0) as u8;
+        pixel[1] = ((y - 0.272*ti - 0.647*tq) * 255.0).round().clamp(0.0,255.0) as u8;
+        pixel[2] = ((y - 1.106*ti + 1.703*tq) * 255.0).round().clamp(0.0,255.0) as u8;
+    }
+}
+
+fn apply_vhspro_sharpen(image: &mut Image, amount_percent: f64) {
+    let width = image.width as usize;
+    let height = image.height as usize;
+    let amount = (amount_percent.clamp(0.0, 100.0) / 100.0 * 3.5) as f32;
+    if amount <= 0.0001 || width < 3 || height < 3 { return; }
+    let source = image.rgba.clone();
+    for y in 1..height-1 {
+        for x in 1..width-1 {
+            let at = (y*width+x)*4;
+            for ch in 0..3 {
+                let mut blur = 0.0f32;
+                for (dx,dy,w) in [(-1isize,0isize,1.0f32),(1,0,1.0),(0,-1,1.0),(0,1,1.0),(-1,-1,0.5),(1,-1,0.5),(-1,1,0.5),(1,1,0.5)] {
+                    let q = (((y as isize+dy) as usize)*width+(x as isize+dx) as usize)*4+ch;
+                    blur += source[q] as f32*w;
+                }
+                blur /= 6.0;
+                let original = source[at+ch] as f32;
+                image.rgba[at+ch] = (original + (original-blur)*amount).round().clamp(0.0,255.0) as u8;
+            }
+        }
+    }
+}
+
 fn wrinkle_hash(mut value: u64) -> u64 {
     value ^= value >> 30;
     value = value.wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -1819,6 +1884,12 @@ fn render(
     let time = in_data.current_timestamp();
     let source = Image::new(w as u32, h as u32, to_rgba8(input, w, h));
     let mut source = look.crop.map(|crop| crop.apply(&source)).unwrap_or(source);
+    let tint = look.raw.get("signal_tint").and_then(Value::as_object);
+    apply_signal_tint(
+        &mut source,
+        tint.and_then(|m| m.get("hue")).and_then(Value::as_f64).unwrap_or(35.0),
+        tint.and_then(|m| m.get("amount")).and_then(Value::as_f64).unwrap_or(0.0),
+    );
     let blend_in = look.raw.get("noise_blend_in").and_then(Value::as_object)
         .and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     let tracking_blend_in = look.raw.get("tracking_blend_in").and_then(Value::as_bool).unwrap_or(true);
@@ -1914,6 +1985,9 @@ fn render(
         .map_err(|e| { eprintln!("VHS.M render: {e:#}"); ae::Error::Generic })?;
     shared.active_look = Some(selected);
     shared.last_frame = Some(frame);
+    let sharpen = look.ntsc_settings.as_ref()
+        .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0) * 20.0;
+    apply_vhspro_sharpen(&mut result, sharpen);
 
     // RV Dark Capture is integrated after the original Medium VHS Tape/Glitch/CRT chain.
     if is_rv_dark_capture {
