@@ -102,7 +102,7 @@ struct TrackingParams {
     float spark_density      = 0.22f;  // 0..1 كثافة الشرارات (عدد الحزم)
     float spark_chroma_gain  = 1.65f;  // سعة كروما الشرارات
     float comb_freq_x        = 0.55f;  // تردد التمشيط داخل الحزمة (rad/px)
-    float black_streak_density = 0.0f; // No opaque black streak overlays in tracking modes.
+    float black_streak_density = 0.50f;// 0..1 قيعان سوداء (sync tips)
     float grain_bed          = 0.60f;  // 0..1 حبيبات سوداء داخل منطقة الانهيار
 
     // ---- Dropout notch ----
@@ -110,7 +110,7 @@ struct TrackingParams {
     float dropout_y          = 0.44f;  // يتبع خط التمزق مع الانجراف
     float dropout_w          = 0.16f;  // نصف العرض
     float dropout_h          = 0.14f;  // نصف الارتفاع
-    float dropout_strength   = 0.0f;  // Prevents solid black dropout notches in tracking modes.
+    float dropout_strength   = 0.88f;  // 0..1
     float dropout_erosion    = 0.45f;  // 0..1 تشظي الحواف (أسنان المشط)
     float dropout_soft_px    = 7.f;    // نعومة الحافة (عند reference_width)
     float dropout_chroma_lag_px = 46.f;// طول ذيل استعادة الكروما بعد البقعة
@@ -119,8 +119,8 @@ struct TrackingParams {
     // ---- كروما ولوما ----
     float chroma_smear_px    = 14.f;   // ثابت زمن الـ one-pole للكروما (px)
     float luma_lag_px        = 0.9f;   // نطاق لوما محدود (soft VHS bandwidth)
-    float green_bias_i       =  0.00f; // neutral chroma bias; prevents a global blue/cyan cast
-    float green_bias_q       = 0.00f;
+    float green_bias_i       = -0.18f; // انحياز YIQ (أخضر/سماوي)
+    float green_bias_q       = 0.12f;
     float global_jitter_x    = 4.0f;   // px عند reference_width
     float global_jitter_y    = 2.0f;
     float jitter_hz          = 18.f;   // معدل تحديث الاهتزاز
@@ -261,7 +261,7 @@ inline OSDStamp sanitize_osd(OSDStamp o) {
 // ----------------------------------------------------------------------------
 // Per-row data
 // ----------------------------------------------------------------------------
-struct Burst  { int x0 = 0, x1 = 0; float amp = 0.f; };
+struct Burst  { int x0 = 0, x1 = 0; float di = 0.f, dq = 0.f, rot_c = 1.f, rot_s = 0.f, amp = 0.f; };
 struct Streak { int x0 = 0, x1 = 0; float depth = 0.f; };
 struct NotchRow { bool active = false; float xl = 0.f, xr = 0.f, soft = 1.f, vfall = 0.f; };
 
@@ -352,6 +352,13 @@ inline void advance_rows(std::vector<RowState>& rs, int H, const TrackingParams&
     }
 }
 
+inline void palette_iq(int k, float& di, float& dq) {
+    static const RGB pal[5] = {{0.f, 1.f, 1.f}, {1.f, 0.1f, 0.1f}, {0.1f, 1.f, 0.1f}, {1.f, 0.f, 1.f}, {0.1f, 0.1f, 1.f}};
+    const YIQ c = to_yiq(pal[((k % 5) + 5) % 5]);
+    const float n = std::sqrt(c.i * c.i + c.q * c.q);
+    di = c.i / n; dq = c.q / n;
+}
+
 // ----------------------------------------------------------------------------
 // Per-row parameter generation (bursts, streaks, shear, gain, notch)
 // ----------------------------------------------------------------------------
@@ -408,6 +415,9 @@ inline void build_row_params(const std::vector<RowState>& rs, std::vector<RowPar
                 if (x1 <= x0) continue;
                 Burst b;
                 b.x0 = x0; b.x1 = x1;
+                palette_iq(static_cast<int>(rand01(p.seed + 97u + ks, y >> 2, g.held, 8) * 5.f), b.di, b.dq);
+                const float dph = (rand01(p.seed + 101u + ks, y, g.held, 9) - 0.5f) * 0.5f;
+                b.rot_c = std::cos(dph); b.rot_s = std::sin(dph);
                 b.amp = (0.45f + 0.55f * rand01(p.seed + 103u + ks, y, g.held, 10)) * p.spark_chroma_gain * (0.5f + 0.5f * t);
                 rp.bursts[static_cast<size_t>(rp.nb++)] = b;
             }
@@ -708,16 +718,21 @@ inline void render_tracking_noise_frame(const ImageView& in, const ImageView& ou
             for (int x = s.x0; x <= s.x1; ++x) { lb.oY[x] *= m; lb.oI[x] *= m; lb.oQ[x] *= m; }
         }
 
-        // 4e) Image-derived RF streaks: luminance-only comb bursts.
-        // Preserve source chroma instead of painting cyan/yellow/magenta palettes.
+        // 4e) حزم شرارات الكروما (مرتبطة بالسطر، تدور بالطور تدريجياً)
         for (int k = 0; k < rp.nb; ++k) {
             const Burst& b = rp.bursts[static_cast<size_t>(k)];
+            float ci = b.di, cq = b.dq;
             for (int x = b.x0; x <= b.x1; ++x) {
                 const float gate = rand01(p.seed + 79, x >> 1, y, g.held);
                 const float comb = std::fabs(std::sin(static_cast<float>(x) * p.comb_freq_x + static_cast<float>(y) * 2.1f + g.time * 39.f));
                 const float edge = std::clamp(static_cast<float>(std::min(x - b.x0, b.x1 - x)) * 0.5f, 0.f, 1.f);
                 const float cov  = (gate < 0.78f ? 1.f : 0.35f) * edge;
-                lb.oY[x] = std::clamp(lb.oY[x] + 0.22f * comb * cov, 0.f, 1.f);
+                lb.oY[x] = std::clamp(lb.oY[x] + 0.35f * comb * cov, 0.f, 1.f);
+                lb.oI[x] += (ci * b.amp - lb.oI[x]) * cov;
+                lb.oQ[x] += (cq * b.amp - lb.oQ[x]) * cov;
+                const float ni = ci * b.rot_c - cq * b.rot_s;
+                const float nq = ci * b.rot_s + cq * b.rot_c;
+                ci = ni; cq = nq;
             }
         }
 
