@@ -469,8 +469,8 @@ fn build_controls() -> Result<ControlSet, String> {
             .and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool).unwrap_or(false) { 2.0 } else { 0.0 });
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
-            options: vec!["Off".into(), "Tracking Error 1".into(), "Tracking Error 2".into()],
-            values: vec![0.0, 2.0, 3.0],
+            options: vec!["Off".into(), "Tracking Error 2".into()],
+            values: vec![0.0, 3.0],
             default: tracking_default,
         });
     push_control(&mut groups, &mut all, &mut id, 2, "Height", Binding::NativeTrackingHeight,
