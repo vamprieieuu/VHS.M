@@ -2,6 +2,7 @@
 #include "vhs_engine.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
