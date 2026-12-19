@@ -74,7 +74,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     const float safe_wave = std::clamp(wave, 0.0f, 1.0f);
     const float safe_snow = std::clamp(snow, 0.0f, 1.0f);
     const float safe_stretch = std::clamp(stretch, 0.0f, 3.0f);
-    const float safe_intensity = std::clamp(intensity, 0.0f, 1.0f);
+    const float safe_intensity = std::clamp(intensity, 0.0f, 5.0f);
     params.position_x = std::clamp(position_x, -1.0f, 1.0f);
     params.position_y = std::clamp(position_y, -1.0f, 1.0f);
     params.max_bursts_per_row = static_cast<int>(std::round(16.0f * safe_intensity));
@@ -151,15 +151,21 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     // scanlines in every direction (LTR, RTL, vertical and reverse vertical).
     params.spark_chroma_gain = 0.0f;
 
-    // Keep each Tracking Error profile's original band placement. Height
-    // moves its upper edge; Coverage scales that profile's band span.
+    // Height Stretch expands the active tracking band down and up together.
+    // At 100 the original Tracking Error 2 band is preserved; at 300 it
+    // reaches the complete frame (0..1). Do not clamp the lower edge to 0.995:
+    // that leaves the final scanlines outside the effect and makes the
+    // advertised full-frame stretch impossible.
     const float profile_top = params.band_top_y;
     const float profile_span = std::max(0.05f, params.band_bottom_y - profile_top);
-    const float stretch_delta = (safe_coverage - 1.0f) * 0.36f;
-    params.band_top_y = std::clamp(profile_top - stretch_delta, 0.0f, 0.93f);
-    params.band_top_y = std::max(params.band_top_y, safe_height);
-    params.band_bottom_y = std::clamp(params.band_bottom_y + stretch_delta,
-        params.band_top_y + 0.05f, 0.995f);
+    const float expand = std::clamp((safe_coverage - 1.0f) / 2.0f, 0.0f, 1.0f);
+    params.band_top_y = profile_top * (1.0f - expand);
+    params.band_bottom_y = profile_top + profile_span
+        + (1.0f - (profile_top + profile_span)) * expand;
+    params.band_top_y = std::max(params.band_top_y, safe_height * (1.0f - expand));
+    params.band_top_y = std::clamp(params.band_top_y, 0.0f, 0.93f);
+    params.band_bottom_y = std::clamp(params.band_bottom_y,
+        params.band_top_y + 0.05f, 1.0f);
     params.reference_width = 720.0f;
     params.use_openmp = false;
     params.stateless_rows = true;
