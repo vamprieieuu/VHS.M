@@ -1186,7 +1186,7 @@ impl AdobePluginGlobal for Plugin {
                         if matches!(&control.binding,
                             Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage | Binding::NativeTrackingShadow
                             | Binding::NativeTrackingPositionX | Binding::NativeTrackingPositionY | Binding::NativeTrackingIntensity
-                            | Binding::NativeTrackingWave | Binding::NativeTrackingSnow | Binding::NativeTrackingShadow
+                            | Binding::NativeTrackingWave | Binding::NativeTrackingSnow
                             | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection) {
                             continue;
                         }
@@ -2259,6 +2259,27 @@ mod native_dsp_tests {
                 assert_eq!(pixel[3], 255, "Tracking Error 2 changed alpha in direction {direction}");
             }
         }
+    }
+
+    #[test]
+    fn tracking_snow_moves_with_position_x() {
+        let width = 128usize;
+        let height = 96usize;
+        let original = test_frame(width, height);
+        let mut left = original.clone();
+        let mut shifted = original.clone();
+        let a = unsafe { vhs_native_create() };
+        let b = unsafe { vhs_native_create() };
+        assert!(!a.is_null() && !b.is_null());
+        unsafe {
+            vhs_native_tracking(a, left.as_mut_ptr(), width as i32, height as i32,
+                22, 0.0, 1.0, 0.0, 0.0, 0.0, 0.85, 1.0, 0.0, 0.0, 3, 0);
+            vhs_native_tracking(b, shifted.as_mut_ptr(), width as i32, height as i32,
+                22, 0.0, 1.0, 0.45, 0.0, 0.0, 0.85, 1.0, 0.0, 0.0, 3, 0);
+            vhs_native_destroy(a);
+            vhs_native_destroy(b);
+        }
+        assert_ne!(left, shifted, "Snow grain must translate with Tracking Error Position X");
     }
 
     #[test]
