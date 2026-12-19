@@ -73,13 +73,15 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     const float safe_snow = std::clamp(snow, 0.0f, 1.0f);
     const float safe_stretch = std::clamp(stretch, 0.25f, 3.0f);
 
-    // Tracking noise must disturb the recorded picture, not recolor it.
-    // Keep the original chroma, disable opaque notches and black paint streaks.
+    // Preserve the three distinct analog profiles without painting black
+    // dropout blobs over the source. The first profile restores the original
+    // VHS tracking chroma bias; the other two use separate, restrained RF hues.
     params.green_bias_i = 0.0f;
     params.green_bias_q = 0.0f;
     params.black_streak_density = 0.0f;
     params.dropout_strength = 0.0f;
     params.grain_bed = 0.0f;
+    params.spark_chroma_gain = 1.85f;
     params.band_top_y = 0.0f;
     params.band_bottom_y = safe_coverage;
     params.band_feather = 0.035f;
@@ -96,6 +98,11 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.luma_lag_px = 0.55f;
 
     if (mode == 1) {
+        // Original VHS Tracking: restore the chroma character of the first
+        // tracking treatment while keeping the source image and band motion.
+        params.green_bias_i = -0.18f * safe_wave;
+        params.green_bias_q = 0.12f * safe_wave;
+        params.spark_chroma_gain = 2.05f;
         // Downward Tracking Sweep: a coherent, image-derived RF band travels
         // from the top to the bottom over a seamless two-second cycle.
         const float phase = std::fmod(static_cast<float>(std::max(0, frame)), 48.0f) / 47.0f;
@@ -114,8 +121,12 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_y = 0.8f * safe_wave;
         params.jitter_hz = 12.0f;
     } else if (mode == 2) {
-        // Wide RF Head Drift: broad horizontal displacement and coherent
-        // tracking bands; source color and luminance remain visible.
+        // Wide RF Head Drift: a soft cyan/green RF curtain with long,
+        // correlated line displacement; no opaque dropout overlay.
+        params.green_bias_i = 0.16f * safe_wave;
+        params.green_bias_q = -0.11f * safe_wave;
+        params.spark_chroma_gain = 2.25f;
+        // Broad horizontal displacement and coherent tracking bands.
         params.band_top_y = 0.02f;
         params.band_bottom_y = std::clamp(0.08f + safe_coverage * 0.92f, 0.22f, 0.72f);
         params.band_feather = 0.028f;
@@ -134,8 +145,11 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_y = 1.2f * safe_wave;
         params.jitter_hz = 4.5f;
     } else if (mode == 3) {
-        // Tape Edge Flutter: a narrow, fast lower-edge disturbance with
-        // short image-derived streaks, never a solid black patch or color wash.
+        // Tape Edge Flutter: a distinct warm magenta/red chroma tear at the
+        // lower edge, with short bursts and fast vertical flutter.
+        params.green_bias_i = -0.18f * safe_wave;
+        params.green_bias_q = 0.15f * safe_wave;
+        params.spark_chroma_gain = 2.10f;
         params.band_top_y = std::clamp(1.0f - safe_coverage * 0.25f, 0.72f, 0.94f);
         params.band_bottom_y = 0.995f;
         params.band_feather = 0.018f;
