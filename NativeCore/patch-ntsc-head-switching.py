@@ -220,6 +220,20 @@ std = replace_once(std, '''                horiz_shift: 6.0,
                 position_y: 1.0,
                 direction: HeadSwitchingDirection::BottomToTop,
                 mid_line: SettingsBlock {''', "legacy head-switching initializer")
+std = replace_once(std, '''                            label: "Intensity",
+                            description: Some("Amount of sharpening to apply."),
+                            kind: SettingKind::FloatRange {
+                                range: 0.0..=5.0,
+                                logarithmic: false,
+                            },
+                            id: setting_id::VHS_SHARPEN_INTENSITY,''', '''                            label: "Intensity",
+                            description: Some("Amount of sharpening to apply."),
+                            kind: SettingKind::FloatRange {
+                                range: 0.0..=20.0,
+                                logarithmic: false,
+                            },
+                            id: setting_id::VHS_SHARPEN_INTENSITY,''', "VHS Sharpen intensity headroom")
+
 std_path.write_text(std, encoding="utf-8", newline="\n")
 
 easy = easy_path.read_text(encoding="utf-8")
