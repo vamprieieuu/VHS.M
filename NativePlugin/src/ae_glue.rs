@@ -465,8 +465,7 @@ fn build_controls() -> Result<ControlSet, String> {
 
     let tracking_default = base.raw.get("native_tracking").and_then(Value::as_object)
         .and_then(|m| m.get("mode")).and_then(Value::as_f64)
-        .unwrap_or_else(|| if base.ntsc_settings.as_ref()
-            .and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool).unwrap_or(false) { 2.0 } else { 0.0 });
+        .unwrap_or(0.0);
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
             options: vec!["Off".into(), "Tracking Error 2".into()],
@@ -1003,9 +1002,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NativeTrackingPreset => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("mode")).and_then(Value::as_f64)
             .unwrap_or_else(|| if look.raw.get("native_tracking").and_then(Value::as_object)
-                 .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 2.0 }
-                else if look.ntsc_settings.as_ref().and_then(|m| m.get("tracking_noise"))
-                    .and_then(Value::as_bool).unwrap_or(false) { 2.0 } else { 0.0 }),
+                 .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) { 3.0 } else { 0.0 }),
         Binding::NativeTrackingHeight => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NativeTrackingCoverage => look.raw.get("native_tracking").and_then(Value::as_object)
@@ -2160,6 +2157,34 @@ mod native_dsp_tests {
         assert_ne!(frame_a, frame_b, "X/Y and line intensity must alter the tracking error");
         assert!(frame_b.chunks_exact(4).zip(original.chunks_exact(4))
             .all(|(after, before)| after[3] == before[3]), "tracking placement must preserve alpha");
+    }
+
+    #[test]
+    fn tracking_wave_and_snow_do_not_modify_pixels_outside_the_tracking_band() {
+        let width = 160usize;
+        let height = 120usize;
+        let original = test_frame(width, height);
+        for (wave, snow) in [(1.0f32, 0.0f32), (0.0f32, 1.0f32)] {
+            let mut pixels = original.clone();
+            let state = unsafe { vhs_native_create() };
+            assert!(!state.is_null());
+            unsafe {
+                vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
+                    24, 0.0, 0.48, 0.0, 0.0, wave, snow, 1.0, 0.65, 3, 0);
+                vhs_native_destroy(state);
+            }
+            for y in 0..90 {
+                for x in 0..width {
+                    let i = (y * width + x) * 4;
+                    for channel in 0..3 {
+                        let delta = (pixels[i + channel] as i16 - original[i + channel] as i16).abs();
+                        assert!(delta <= 2,
+                            "wave={wave}, snow={snow} changed an outside-band pixel at ({x},{y}), channel {channel}: delta={delta}");
+                    }
+                    assert_eq!(pixels[i + 3], original[i + 3], "tracking must preserve alpha outside the band");
+                }
+            }
+        }
     }
 
     #[test]
