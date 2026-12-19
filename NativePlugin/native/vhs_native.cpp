@@ -71,72 +71,87 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     const float safe_wave = std::clamp(wave, 0.0f, 1.0f);
     const float safe_snow = std::clamp(snow, 0.0f, 1.0f);
     const float safe_stretch = std::clamp(stretch, 0.25f, 3.0f);
+
+    // Tracking noise must disturb the recorded picture, not recolor it.
+    // Keep the original chroma, disable opaque notches and black paint streaks.
     params.green_bias_i = 0.0f;
     params.green_bias_q = 0.0f;
+    params.black_streak_density = 0.0f;
+    params.dropout_strength = 0.0f;
+    params.grain_bed = 0.0f;
     params.band_top_y = 0.0f;
     params.band_bottom_y = safe_coverage;
-    params.band_feather = 0.045f;
-    params.tracking_chaos = safe_wave;
-    params.max_row_shear_px = 256.0f * safe_wave;
-    params.head_switch_skew_px = 64.0f * safe_wave;
-    params.spark_density = 0.18f + 0.62f * safe_wave;
-    params.grain_bed = safe_snow;
-    params.luma_noise = 0.30f * safe_snow;
-    // Stretch lengthens the horizontal RF streaks and chroma tails, reducing
-    // the cramped, overlapping appearance without changing the original DSP.
-    params.burst_len_min = std::clamp(0.03f * safe_stretch, 0.005f, 0.90f);
-    params.burst_len_max = std::clamp(0.28f * safe_stretch, 0.005f, 0.95f);
-    params.chroma_smear_px = 14.0f * safe_stretch;
-    if (mode == 2) {
-        // Wide RF Head Drift: a broad cyan/green RF curtain with long,
-        // highly correlated horizontal streaks and slow whole-row displacement.
-        params.green_bias_i = 0.26f * safe_wave;
-        params.green_bias_q = -0.18f * safe_wave;
-        params.band_top_y = 0.0f;
-        params.band_bottom_y = std::clamp(safe_coverage * 1.48f, 0.35f, 0.99f);
-        params.band_feather = 0.018f;
-        params.tracking_chaos = 0.92f * safe_wave;
-        params.max_row_shear_px = 420.0f * safe_wave;
-        params.head_switch_skew_px = 132.0f * safe_wave;
-        params.row_correlation = 0.97f;
-        params.row_contrast = 1.42f;
-        params.burst_len_min = std::clamp(0.085f * safe_stretch, 0.005f, 0.90f);
-        params.burst_len_max = std::clamp(0.62f * safe_stretch, 0.005f, 0.95f);
-        params.spark_density = 0.68f + 0.30f * safe_wave;
-        params.black_streak_density = 0.90f;
-        params.dropout_strength = 0.86f;
-        params.dropout_erosion = 0.24f;
-        params.chroma_smear_px = 30.0f * safe_stretch;
-        params.luma_lag_px = 1.8f;
-        params.luma_noise = 0.08f + 0.22f * safe_snow;
-        params.global_jitter_x = 10.0f * safe_wave;
-        params.global_jitter_y = 3.0f * safe_wave;
+    params.band_feather = 0.035f;
+    params.tracking_chaos = 0.68f * safe_wave;
+    params.max_row_shear_px = 72.0f * safe_wave;
+    params.head_switch_skew_px = 24.0f * safe_wave;
+    params.row_correlation = 0.72f;
+    params.row_contrast = 0.58f;
+    params.spark_density = 0.25f + 0.30f * safe_wave;
+    params.luma_noise = 0.08f * safe_snow;
+    params.burst_len_min = std::clamp(0.02f * safe_stretch, 0.005f, 0.90f);
+    params.burst_len_max = std::clamp(0.18f * safe_stretch, 0.005f, 0.95f);
+    params.chroma_smear_px = 10.0f * safe_stretch;
+    params.luma_lag_px = 0.55f;
+
+    if (mode == 1) {
+        // Downward Tracking Sweep: a coherent, image-derived RF band travels
+        // from the top to the bottom over a seamless two-second cycle.
+        const float phase = std::fmod(static_cast<float>(std::max(0, frame)), 48.0f) / 47.0f;
+        params.band_top_y = phase * (1.0f - safe_coverage);
+        params.band_bottom_y = params.band_top_y + safe_coverage;
+        params.band_feather = 0.035f;
+        params.tracking_chaos = 0.68f * safe_wave;
+        params.max_row_shear_px = 72.0f * safe_wave;
+        params.head_switch_skew_px = 22.0f * safe_wave;
+        params.row_correlation = 0.78f;
+        params.row_contrast = 0.58f;
+        params.spark_density = 0.25f + 0.28f * safe_wave;
+        params.burst_len_min = std::clamp(0.02f * safe_stretch, 0.005f, 0.90f);
+        params.burst_len_max = std::clamp(0.20f * safe_stretch, 0.005f, 0.95f);
+        params.global_jitter_x = 2.0f * safe_wave;
+        params.global_jitter_y = 0.8f * safe_wave;
+        params.jitter_hz = 12.0f;
+    } else if (mode == 2) {
+        // Wide RF Head Drift: broad horizontal displacement and coherent
+        // tracking bands; source color and luminance remain visible.
+        params.band_top_y = 0.02f;
+        params.band_bottom_y = std::clamp(0.08f + safe_coverage * 0.92f, 0.22f, 0.72f);
+        params.band_feather = 0.028f;
+        params.tracking_chaos = 0.72f * safe_wave;
+        params.max_row_shear_px = 112.0f * safe_wave;
+        params.head_switch_skew_px = 36.0f * safe_wave;
+        params.row_correlation = 0.90f;
+        params.row_contrast = 0.64f;
+        params.spark_density = 0.36f + 0.24f * safe_wave;
+        params.burst_len_min = std::clamp(0.055f * safe_stretch, 0.005f, 0.90f);
+        params.burst_len_max = std::clamp(0.38f * safe_stretch, 0.005f, 0.95f);
+        params.chroma_smear_px = 16.0f * safe_stretch;
+        params.luma_lag_px = 0.95f;
+        params.luma_noise = 0.04f * safe_snow;
+        params.global_jitter_x = 3.0f * safe_wave;
+        params.global_jitter_y = 1.2f * safe_wave;
         params.jitter_hz = 4.5f;
     } else if (mode == 3) {
-        // Tape Edge Flutter: a narrow magenta/red lower-edge tear with
-        // low row correlation, short serrated bursts and fast vertical flutter.
-        params.green_bias_i = -0.28f * safe_wave;
-        params.green_bias_q = 0.24f * safe_wave;
-        params.band_top_y = std::clamp(1.0f - safe_coverage * 0.42f, 0.58f, 0.90f);
+        // Tape Edge Flutter: a narrow, fast lower-edge disturbance with
+        // short image-derived streaks, never a solid black patch or color wash.
+        params.band_top_y = std::clamp(1.0f - safe_coverage * 0.25f, 0.72f, 0.94f);
         params.band_bottom_y = 0.995f;
-        params.band_feather = 0.008f;
-        params.tracking_chaos = 0.96f * safe_wave;
-        params.max_row_shear_px = 460.0f * safe_wave;
-        params.head_switch_skew_px = 124.0f * safe_wave;
-        params.row_correlation = 0.22f;
-        params.row_contrast = 1.68f;
-        params.burst_len_min = std::clamp(0.008f * safe_stretch, 0.005f, 0.90f);
-        params.burst_len_max = std::clamp(0.115f * safe_stretch, 0.005f, 0.95f);
-        params.spark_density = 0.84f + 0.16f * safe_wave;
-        params.black_streak_density = 0.38f;
-        params.dropout_strength = 0.97f;
-        params.dropout_erosion = 0.82f;
-        params.chroma_smear_px = 7.0f * safe_stretch;
-        params.luma_lag_px = 0.45f;
-        params.luma_noise = 0.015f + 0.18f * safe_snow;
-        params.global_jitter_x = 2.0f * safe_wave;
-        params.global_jitter_y = 9.0f * safe_wave;
-        params.jitter_hz = 38.0f;
+        params.band_feather = 0.018f;
+        params.tracking_chaos = 0.70f * safe_wave;
+        params.max_row_shear_px = 96.0f * safe_wave;
+        params.head_switch_skew_px = 28.0f * safe_wave;
+        params.row_correlation = 0.35f;
+        params.row_contrast = 0.66f;
+        params.burst_len_min = std::clamp(0.012f * safe_stretch, 0.005f, 0.90f);
+        params.burst_len_max = std::clamp(0.09f * safe_stretch, 0.005f, 0.95f);
+        params.spark_density = 0.38f + 0.25f * safe_wave;
+        params.chroma_smear_px = 9.0f * safe_stretch;
+        params.luma_lag_px = 0.35f;
+        params.luma_noise = 0.02f * safe_snow;
+        params.global_jitter_x = 1.5f * safe_wave;
+        params.global_jitter_y = 2.0f * safe_wave;
+        params.jitter_hz = 18.0f;
     }
     params.reference_width = 720.0f;
     params.use_openmp = false;
