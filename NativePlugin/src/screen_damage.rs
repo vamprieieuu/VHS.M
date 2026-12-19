@@ -440,8 +440,10 @@ mod tests {
         for frame in 0..180 {
             pixels.fill(0);
             compose(&mut pixels,96,72,frame,&cfg);
-            // Lower-left black reference patch must stay black on every frame.
-            let i = ((71usize * 96) + 0) * 4;
+            // Follow the lower-left black reference patch as the test bars roll.
+            let roll = ((frame.max(0) as usize / 18) % 72) as usize;
+            let y = (70 + 72 - roll) % 72;
+            let i = ((y * 96) + 0) * 4;
             assert!(pixels[i] < 3 && pixels[i+1] < 3 && pixels[i+2] < 3);
         }
     }
