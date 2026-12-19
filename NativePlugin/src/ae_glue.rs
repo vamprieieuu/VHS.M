@@ -2188,6 +2188,37 @@ mod native_dsp_tests {
     }
 
     #[test]
+    fn tracking_error_2_does_not_generate_chroma_scanlines_in_any_direction() {
+        let width = 128usize;
+        let height = 96usize;
+        let mut original = vec![0u8; width * height * 4];
+        for (i, pixel) in original.chunks_exact_mut(4).enumerate() {
+            let value = ((i * 37 + i / width * 19) & 255) as u8;
+            pixel[0] = 255;
+            pixel[1] = value;
+            pixel[2] = value;
+            pixel[3] = value;
+        }
+        for direction in 0..4 {
+            let mut pixels = original.clone();
+            let state = unsafe { vhs_native_create() };
+            assert!(!state.is_null());
+            unsafe {
+                vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
+                    31, 0.0, 0.48, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 3, direction);
+                vhs_native_destroy(state);
+            }
+            for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+                assert_eq!(pixel[1], pixel[2],
+                    "Tracking Error 2 introduced chroma at pixel {index}, direction {direction}");
+                assert_eq!(pixel[2], pixel[3],
+                    "Tracking Error 2 introduced chroma at pixel {index}, direction {direction}");
+                assert_eq!(pixel[0], 255, "Tracking Error 2 changed alpha in direction {direction}");
+            }
+        }
+    }
+
+    #[test]
     fn signal_tint_is_active_and_preserves_alpha() {
         let width = 64usize;
         let height = 48usize;
