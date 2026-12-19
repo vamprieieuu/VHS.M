@@ -1374,7 +1374,7 @@ fn apply_controls(
                 wrinkle.entry("wrinkle_radius").or_insert(Value::from(40.0));
                 look.raw.insert("tape_wrinkle".into(), Value::Object(wrinkle));
             }
-            Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage | Binding::NativeTrackingPositionX | Binding::NativeTrackingPositionY | Binding::NativeTrackingIntensity | Binding::NativeTrackingWave
+            Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage | Binding::NativeTrackingShadow | Binding::NativeTrackingPositionX | Binding::NativeTrackingPositionY | Binding::NativeTrackingIntensity | Binding::NativeTrackingWave
             | Binding::NativeTrackingSnow | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection | Binding::NativeTrackingShadow => {
                 let mut native: Map<String, Value> = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
                 match &c.binding {
