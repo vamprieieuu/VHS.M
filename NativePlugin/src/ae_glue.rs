@@ -1346,7 +1346,7 @@ fn apply_controls(
                         let amount = value.clamp(0.0, 5.0);
                         settings.insert("vhs_sharpen".into(), Value::from(amount));
                         settings.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
-                        if amount > 0.0 { settings.insert("vhs_settings".into(), Value::Bool(true)); }
+                        if amount > 0.0 { settings.insert("vhs_settings".into(), Value::Bool(true)); look.ntsc_enabled = Some(true); }
                         if let Some(mut profile) = look.raw.get("vhspro").and_then(Value::as_object).cloned() {
                             profile.insert("sharpen".into(), Value::from(amount));
                             look.raw.insert("vhspro".into(), Value::Object(profile));
@@ -1355,6 +1355,7 @@ fn apply_controls(
                     Binding::VhsProSharpenFrequency => {
                         settings.insert("vhs_sharpen_frequency".into(), Value::from(value.clamp(0.5, 4.0)));
                         settings.insert("vhs_settings".into(), Value::Bool(true));
+                        look.ntsc_enabled = Some(true);
                     }
                     _ => unreachable!(),
                 }
@@ -2038,7 +2039,7 @@ fn render(
         let direction = tracking.and_then(|m| m.get("direction")).and_then(Value::as_f64).unwrap_or(0.0).round().clamp(0.0, 3.0) as i32;
         unsafe { vhs_native_tracking(*native_state as *mut std::ffi::c_void, result.rgba.as_mut_ptr(),
             result.width as i32, result.height as i32, frame.clamp(0, i32::MAX as i64) as i32,
-            height, coverage, position_x, position_y, wave, snow, stretch, intensity, tracking_mode, direction); }
+            height, coverage, position_x, position_y, wave, snow, stretch, intensity, shadow, tracking_mode, direction); }
     }
     from_rgba8(&result.rgba, &mut output);
     Ok(())
