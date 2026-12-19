@@ -1628,6 +1628,24 @@ fn from_rgba8(rgba: &[u8], output: &mut ae::Layer) {
     }
 }
 
+fn boost_vhs_sharpen_settings(ntsc: &mut Option<NtscSettings>) -> Result<(), ae::Error> {
+    // Keep the exact upstream ntsc-rs luma low-pass sharpening algorithm and
+    // frequency response. The requested 10x strength is applied only to its
+    // original Intensity coefficient; Frequency remains the original control.
+    if let Some(NtscSettings::Json(json)) = ntsc.as_mut() {
+        let mut values: Map<String, Value> = ntscrt_engine::serde_json::from_str(json)
+            .map_err(|e| { eprintln!("VHS.M Sharpen settings: {e}"); ae::Error::Generic })?;
+        if values.get("vhs_settings").and_then(Value::as_bool).unwrap_or(false)
+            && values.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false) {
+            if let Some(intensity) = values.get("vhs_sharpen").and_then(Value::as_f64) {
+                values.insert("vhs_sharpen".into(), Value::from(intensity * 10.0));
+            }
+        }
+        *json = Value::Object(values).to_string();
+    }
+    Ok(())
+}
+
 fn noise_master_enabled(look: &Look) -> bool {
     if look.ntsc_enabled == Some(false) { return false; }
     look.noise_enabled.unwrap_or_else(|| {
@@ -1927,6 +1945,7 @@ fn render(
     let shaders = shader_directory()?;
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
+    boost_vhs_sharpen_settings(&mut settings.ntsc)?;
     // The master Noise switch gates Composite, B&W, Color and Chroma Static
     // inside the main VHS render. Snow remains its own independent section.
     if !noise_enabled || !blend_in || (snow_full_frame && blend_in) {
@@ -2212,6 +2231,18 @@ mod native_dsp_tests {
                 assert_eq!(pixel[3], 255, "Tracking Error 2 changed alpha in direction {direction}");
             }
         }
+    }
+
+    #[test]
+    fn vhs_sharpen_uses_original_frequency_and_tenfold_intensity() {
+        let mut ntsc = Some(NtscSettings::Json(
+            r#"{"vhs_settings":true,"vhs_sharpen_enabled":true,"vhs_sharpen":2.5,"vhs_sharpen_frequency":1.75}"#.to_string()
+        ));
+        boost_vhs_sharpen_settings(&mut ntsc).unwrap();
+        let Some(NtscSettings::Json(json)) = ntsc else { panic!("expected NTSC JSON settings"); };
+        let values: Map<String, Value> = ntscrt_engine::serde_json::from_str(&json).unwrap();
+        assert_eq!(values.get("vhs_sharpen").and_then(Value::as_f64), Some(25.0));
+        assert_eq!(values.get("vhs_sharpen_frequency").and_then(Value::as_f64), Some(1.75));
     }
 
     #[test]
