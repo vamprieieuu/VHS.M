@@ -458,7 +458,7 @@ fn build_controls() -> Result<ControlSet, String> {
             && m.get("vhs_sharpen_enabled").and_then(Value::as_bool).unwrap_or(false))
         .and_then(|m| m.get("vhs_sharpen")).and_then(Value::as_f64).unwrap_or(0.0);
     push_control(&mut groups, &mut all, &mut id, 5, "Sharpen Intensity", Binding::VhsProSharpen,
-        ControlKind::Float { min: 0.0, max: 10.0, default: sharpen_engine_to_ui(sharpen_default), step: 0.1 });
+        ControlKind::Float { min: 0.0, max: 50.0, default: sharpen_engine_to_ui(sharpen_default), step: 0.1 });
     let sharpen_frequency_default = base.ntsc_settings.as_ref()
         .and_then(|m| m.get("vhs_sharpen_frequency")).and_then(Value::as_f64).unwrap_or(1.0);
     push_control(&mut groups, &mut all, &mut id, 5, "Sharpen Frequency", Binding::VhsProSharpenFrequency,
@@ -482,7 +482,7 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 2, "Position Y", Binding::NativeTrackingPositionY,
         ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Intensity (Lines)", Binding::NativeTrackingIntensity,
-        ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
+        ControlKind::Float { min: 0.0, max: 500.0, default: 65.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 2, "Shadow", Binding::NativeTrackingShadow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 12.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "DCP Wave Intensity", Binding::NativeTrackingWave,
@@ -726,11 +726,16 @@ fn read_control(params: &ae::Parameters<'_, ParamID>, c: &Control) -> Result<f64
 }
 
 fn sharpen_engine_to_ui(value: f64) -> f64 {
-    (value * 10.0).clamp(0.0, 10.0)
+    // Upstream ntsc-rs supports VHS sharpen intensity 0..5; the UI is tenfold.
+    (value * 10.0).clamp(0.0, 50.0)
 }
 
 fn sharpen_ui_to_engine(value: f64) -> f64 {
-    (value / 10.0).clamp(0.0, 1.0)
+    (value / 10.0).clamp(0.0, 5.0)
+}
+
+fn tracking_intensity_to_engine(value: f64) -> f32 {
+    (value / 100.0).clamp(0.0, 5.0) as f32
 }
 
 fn control_default(c: &Control) -> f64 {
@@ -1362,15 +1367,27 @@ fn apply_controls(
                         settings.insert("vhs_sharpen".into(), Value::from(amount));
                         settings.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
                         if amount > 0.0 { settings.insert("vhs_settings".into(), Value::Bool(true)); look.ntsc_enabled = Some(true); }
+                        for keyframe in &mut look.keys {
+                            keyframe.ntsc.insert("vhs_sharpen".into(), Value::from(amount));
+                            keyframe.ntsc.insert("vhs_sharpen_enabled".into(), Value::Bool(amount > 0.0));
+                            if amount > 0.0 { keyframe.ntsc.insert("vhs_settings".into(), Value::Bool(true)); }
+                        }
                         if let Some(mut profile) = look.raw.get("vhspro").and_then(Value::as_object).cloned() {
                             profile.insert("sharpen".into(), Value::from(amount));
                             look.raw.insert("vhspro".into(), Value::Object(profile));
                         }
                     }
                     Binding::VhsProSharpenFrequency => {
-                        settings.insert("vhs_sharpen_frequency".into(), Value::from(value.clamp(0.5, 4.0)));
+                        let frequency = value.clamp(0.5, 4.0);
+                        settings.insert("vhs_sharpen_frequency".into(), Value::from(frequency));
+                        settings.insert("vhs_sharpen_enabled".into(), Value::Bool(true));
                         settings.insert("vhs_settings".into(), Value::Bool(true));
                         look.ntsc_enabled = Some(true);
+                        for keyframe in &mut look.keys {
+                            keyframe.ntsc.insert("vhs_sharpen_frequency".into(), Value::from(frequency));
+                            keyframe.ntsc.insert("vhs_sharpen_enabled".into(), Value::Bool(true));
+                            keyframe.ntsc.insert("vhs_settings".into(), Value::Bool(true));
+                        }
                     }
                     _ => unreachable!(),
                 }
@@ -1403,7 +1420,7 @@ fn apply_controls(
                     Binding::NativeTrackingShadow => { native.insert("shadow".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingPositionX => { native.insert("position_x".into(), Value::from(value.clamp(-100.0, 100.0))); }
                     Binding::NativeTrackingPositionY => { native.insert("position_y".into(), Value::from(value.clamp(-100.0, 100.0))); }
-                    Binding::NativeTrackingIntensity => { native.insert("intensity".into(), Value::from(value.clamp(0.0, 100.0))); }
+                    Binding::NativeTrackingIntensity => { native.insert("intensity".into(), Value::from(value.clamp(0.0, 500.0))); }
                     Binding::NativeTrackingWave => { native.insert("wave".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingSnow => { native.insert("snow".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingStretch => { native.insert("stretch".into(), Value::from(value.clamp(0.0, 300.0))); }
@@ -1928,7 +1945,7 @@ fn render(
         let coverage = tracking.and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
         let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
-        let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
+        let intensity = tracking_intensity_to_engine(tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0));
         let wave = tracking.and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0) as f32 / 100.0;
         let snow = tracking.and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let stretch = tracking.and_then(|m| m.get("stretch")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
@@ -2023,7 +2040,7 @@ fn render(
         let coverage = tracking.and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
         let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
-        let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
+        let intensity = tracking_intensity_to_engine(tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0));
         let shadow = tracking.and_then(|m| m.get("shadow")).and_then(Value::as_f64).unwrap_or(12.0) as f32 / 100.0;
         let wave = tracking.and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0) as f32 / 100.0;
         let snow = tracking.and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
@@ -2291,8 +2308,8 @@ mod native_dsp_tests {
                 (0..3).any(|c| full[i + c] != original[i + c])
             })
         };
-        assert!((0..4).any(row_changed), "Height Stretch 300 must reach the top edge");
-        assert!((height - 4..height).any(row_changed), "Height Stretch 300 must reach the bottom edge");
+        assert!(row_changed(0), "Height Stretch 300 must modify the top edge row");
+        assert!(row_changed(height - 1), "Height Stretch 300 must modify the bottom edge row");
     }
 
     #[test]
@@ -2317,6 +2334,9 @@ mod native_dsp_tests {
         assert_eq!(ui_value, 2.5);
         assert_eq!(sharpen_ui_to_engine(ui_value), preset_intensity);
         assert_eq!(sharpen_ui_to_engine(10.0), 1.0);
+        assert_eq!(sharpen_ui_to_engine(50.0), 5.0, "Sharpen must reach the upstream 0..5 intensity range");
+        assert_eq!(tracking_intensity_to_engine(100.0), 1.0);
+        assert_eq!(tracking_intensity_to_engine(500.0), 5.0, "Tracking Lines at 500 must multiply the native line-density input by five");
         let original_frequency = 1.75;
         assert_eq!(original_frequency, 1.75, "Sharpen UI scaling must not alter Frequency");
     }
