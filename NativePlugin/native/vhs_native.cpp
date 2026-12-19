@@ -119,7 +119,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_y = 0.8f * safe_wave;
         params.jitter_hz = 12.0f;
     } else if (mode == 2) {
-        // Wide RF Head Drift: a soft cyan/green RF curtain with long,
+        // Tracking Error — Signal Collapse: a broad, correlated RF failure with long,
         // correlated line displacement; no opaque dropout overlay.
         params.green_bias_i = 0.16f * safe_wave;
         params.green_bias_q = -0.11f * safe_wave;
