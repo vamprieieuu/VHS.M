@@ -124,28 +124,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_x = 0.0f; // Keep wave motion confined to the tracking band.
         params.global_jitter_y = 0.0f;
         params.jitter_hz = 12.0f;
-    } else if (mode == 2) {
-        // Tracking Error 1: broad, correlated RF failure with independently moving lines.
-        params.green_bias_i = 0.0f;
-        params.green_bias_q = 0.0f;
-        // Broad horizontal displacement and coherent tracking bands.
-        params.band_top_y = 0.02f;
-        params.band_bottom_y = std::clamp(0.08f + safe_coverage * 0.92f, 0.22f, 0.72f);
-        params.band_feather = 0.028f;
-        params.tracking_chaos = 0.72f * safe_wave;
-        params.max_row_shear_px = 112.0f * safe_wave;
-        params.head_switch_skew_px = 36.0f * safe_wave;
-        params.row_correlation = 0.90f;
-        params.row_contrast = 0.64f;
-        params.spark_density = 0.36f + 0.24f * safe_wave;
-        params.burst_len_min = std::clamp(0.055f * safe_stretch, 0.005f, 0.90f);
-        params.burst_len_max = std::clamp(0.38f * safe_stretch, 0.005f, 0.95f);
-        params.chroma_smear_px = 16.0f * safe_stretch;
-        params.luma_lag_px = 0.95f;
-        params.luma_noise = 0.0f; // DCP Snow is composited separately with the tracking-band mask.
-        params.global_jitter_x = 0.0f; // Keep wave motion confined to the tracking band.
-        params.global_jitter_y = 0.0f;
-        params.jitter_hz = 4.5f;
     } else if (mode == 3) {
         // Tracking Error 2: compact lower-edge sync failure with faster line flutter.
         params.green_bias_i = 0.0f;
