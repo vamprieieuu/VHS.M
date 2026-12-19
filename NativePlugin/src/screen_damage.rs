@@ -429,6 +429,75 @@ mod tests {
         assert!(pixels.chunks_exact(4).all(|p| p[3] == 128));
     }
 
+
+    #[test]
+    fn tv_error_bars_do_not_add_random_white_snow() {
+        let mut cfg = Config::default();
+        cfg.enabled = true;
+        cfg.mode = 3;
+        cfg.opacity = 1.0;
+        let mut pixels = vec![0u8; 96*72*4];
+        for frame in 0..180 {
+            pixels.fill(0);
+            compose(&mut pixels,96,72,frame,&cfg);
+            // Lower-left black reference patch must stay black on every frame.
+            let i = ((71usize * 96) + 0) * 4;
+            assert!(pixels[i] < 3 && pixels[i+1] < 3 && pixels[i+2] < 3);
+        }
+    }
+
+    #[test]
+    fn signal_damage_keeps_its_animated_noise() {
+        let mut cfg = Config::default();
+        cfg.enabled = true;
+        cfg.mode = 4;
+        cfg.opacity = 1.0;
+        let mut a = vec![0u8; 64*48*4];
+        let mut b = a.clone();
+        compose(&mut a,64,48,0,&cfg);
+        compose(&mut b,64,48,1,&cfg);
+        assert_ne!(a,b);
+        assert!(a.chunks_exact(4).any(|p| p[0] > 210 && p[1] > 210 && p[2] > 210));
+    }
+
+    #[test]
+    fn bitmap_mono_keeps_a_light_glyph_body() {
+        let mut cfg = Config::default();
+        cfg.osd.enabled = true;
+        cfg.osd.text = "PLAY".into();
+        cfg.osd.font_style = 1;
+        cfg.osd.x_percent = 0.0;
+        cfg.osd.y_percent = 0.0;
+        cfg.osd.opacity = 1.0;
+        cfg.osd.outline = 1.0;
+        cfg.osd.shadow = 0.0;
+        let mut pixels = vec![24u8; 160*32*4];
+        compose(&mut pixels,160,32,0,&cfg);
+        let light = pixels.chunks_exact(4).filter(|p| p[0] > 210 && p[1] > 210 && p[2] > 200).count();
+        assert!(light > 40, "Bitmap Mono should have a readable light glyph body, got {light} pixels");
+    }
+
+    #[test]
+    fn bitmap_shadow_slider_adds_only_one_controlled_shadow_layer() {
+        let mut cfg = Config::default();
+        cfg.osd.enabled = true;
+        cfg.osd.text = "PLAY".into();
+        cfg.osd.font_style = 1;
+        cfg.osd.x_percent = 5.0;
+        cfg.osd.y_percent = 5.0;
+        cfg.osd.opacity = 1.0;
+        cfg.osd.outline = 0.0;
+        cfg.osd.shadow = 0.0;
+        let mut no_shadow = vec![128u8; 160*40*4];
+        let mut with_shadow = no_shadow.clone();
+        compose(&mut no_shadow,160,40,0,&cfg);
+        cfg.osd.shadow = 1.0;
+        compose(&mut with_shadow,160,40,0,&cfg);
+        let dark_without = no_shadow.chunks_exact(4).filter(|p| p[0] < 100).count();
+        let dark_with = with_shadow.chunks_exact(4).filter(|p| p[0] < 100).count();
+        assert!(dark_with > dark_without, "Shadow slider must add a single controllable shadow layer");
+    }
+
     #[test]
     fn text_overlay_changes_only_its_glyph_pixels() {
         let mut cfg = Config::default();
