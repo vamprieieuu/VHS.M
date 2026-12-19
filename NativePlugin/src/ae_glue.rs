@@ -582,7 +582,7 @@ fn build_controls() -> Result<ControlSet, String> {
             "COUNTER".into(),"NO TAPE".into(),"TAPE END".into(),"AUTO TRACK".into(),"CH 03".into(),"CUSTOM TEXT".into()],
             values: (0..20).map(|v| v as f64).collect(), default: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "OSD Font", Binding::OsdFont,
-        ControlKind::Popup { options: vec!["VCR OSD".into(),"Secondary Mono".into()],
+        ControlKind::Popup { options: vec!["VCR OSD".into(),"Bitmap Mono".into()],
             values: vec![0.0,1.0], default: 0.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "OSD Position X", Binding::OsdX,
         ControlKind::Float { min: 0.0, max: 100.0, default: 4.0, step: 0.1 });
@@ -1721,9 +1721,9 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
             set_control_value(params, control, value)
                 .map_err(|e| format!("Could not import {}: {e}", control.label))?;
         }
-        if let Some(text) = saved.get("screen_damage.custom_text").and_then(Value::as_str) {
-            set_custom_osd_text(text.to_string());
-        }
+        let custom_text = saved.get("screen_damage.custom_text")
+            .and_then(Value::as_str).unwrap_or_default();
+        set_custom_osd_text(custom_text.to_string());
     }
     Ok(())
 }
