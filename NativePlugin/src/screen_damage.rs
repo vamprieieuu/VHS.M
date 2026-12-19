@@ -196,8 +196,67 @@ fn glyph(c: char) -> [u8; 7] {
     }
 }
 
+fn draw_vcr_font_pass(
+    rgba: &mut [u8], width: usize, height: usize, font: &ab_glyph::FontArc,
+    text: &str, size: f32, start_x: f32, baseline: f32, offset_x: i32, offset_y: i32,
+    color: [f32; 3], opacity: f32,
+) {
+    use ab_glyph::{point, Font, PxScale, ScaleFont};
+    let px = PxScale::from(size);
+    let scaled = font.as_scaled(px);
+    let mut caret = start_x;
+    for ch in text.chars().take(96) {
+        let id = font.glyph_id(ch);
+        let glyph = id.with_scale_and_position(px, point(caret + offset_x as f32, baseline + offset_y as f32));
+        if let Some(outlined) = font.outline_glyph(glyph) {
+            let bounds = outlined.px_bounds();
+            outlined.draw(|gx, gy, coverage| {
+                let x = bounds.min.x.floor() as i32 + gx as i32;
+                let y = bounds.min.y.floor() as i32 + gy as i32;
+                blend_pixel(rgba, width, height, x, y, color, opacity * coverage);
+            });
+        }
+        caret += scaled.h_advance(id);
+    }
+}
+
+fn draw_vcr_font(rgba: &mut [u8], width: usize, height: usize, cfg: &TextConfig, text: &str) -> bool {
+    use ab_glyph::{Font, FontArc, ScaleFont};
+    static FONT: std::sync::OnceLock<Option<FontArc>> = std::sync::OnceLock::new();
+    let font = FONT.get_or_init(|| {
+        FontArc::try_from_slice(include_bytes!("../assets/VCR_OSD_MONO_1.001.ttf")).ok()
+    });
+    let Some(font) = font.as_ref() else { return false; };
+    let size = (cfg.scale.clamp(1, 8) as f32) * 7.0;
+    let scaled = font.as_scaled(ab_glyph::PxScale::from(size));
+    let start_x = cfg.x_percent.clamp(0.0,100.0) * width as f32 / 100.0;
+    let start_y = cfg.y_percent.clamp(0.0,100.0) * height as f32 / 100.0;
+    let baseline = start_y + scaled.ascent();
+    let white = [0.91,0.92,0.88];
+    let shadow = clamp01(cfg.shadow);
+    if shadow > 0.001 {
+        let off = (cfg.scale.clamp(1,8) as i32).max(1);
+        draw_vcr_font_pass(rgba,width,height,font,text,size,start_x,baseline,off,off,
+            [0.0,0.0,0.0],shadow*0.55);
+    }
+    let outline = cfg.outline.round().clamp(0.0,3.0) as i32;
+    if outline > 0 {
+        let radius = outline.max(1);
+        for (dx,dy) in [(-radius,0),(radius,0),(0,-radius),(0,radius),
+            (-radius,-radius),(radius,-radius),(-radius,radius),(radius,radius)] {
+            draw_vcr_font_pass(rgba,width,height,font,text,size,start_x,baseline,dx,dy,
+                [0.0,0.0,0.0],clamp01(cfg.opacity)*0.88);
+        }
+    }
+    draw_vcr_font_pass(rgba,width,height,font,text,size,start_x,baseline,0,0,white,clamp01(cfg.opacity));
+    true
+}
+
 fn draw_text(rgba: &mut [u8], width: usize, height: usize, cfg: &TextConfig, frame_text: &str) {
     if !cfg.enabled || frame_text.is_empty() || width == 0 || height == 0 { return; }
+    // The original VCR OSD Mono TTF is preferred. The secondary style remains
+    // a lightweight native bitmap fallback until its separate TTF is supplied.
+    if cfg.font_style == 0 && draw_vcr_font(rgba,width,height,cfg,frame_text) { return; }
     let scale = cfg.scale.clamp(1, 8) as i32;
     let glyph_width = if cfg.font_style == 1 { 6 } else { 5 };
     let advance = (glyph_width + 2) * scale;
