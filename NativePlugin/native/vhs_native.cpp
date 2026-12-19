@@ -198,6 +198,144 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
 }
 
 
+namespace {
+constexpr int kVhsNoiseWidth = 320;
+constexpr int kVhsNoiseHeight = 240;
+
+struct VhsNoiseRgb {
+    float r, g, b;
+};
+
+inline float vhs_noise_fract(float value) {
+    return value - std::floor(value);
+}
+
+// Direct C++ translation of pass_1.frag and pass_2.frag.
+// Keep the source constants, random function, thresholds, directional
+// weights, iteration count, and 320x240 source raster unchanged.
+inline float vhs_noise_rand(float x, float y, float time) {
+    const float dot = x * 12.9898f + y * 78.233f + time * 37.719f;
+    return vhs_noise_fract(std::sin(dot) * 143758.5453f);
+}
+
+inline std::uint8_t vhs_noise_unorm8(float value) {
+    return static_cast<std::uint8_t>(
+        std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+}
+
+inline int vhs_noise_wrap_x(int x) {
+    x %= kVhsNoiseWidth;
+    return x < 0 ? x + kVhsNoiseWidth : x;
+}
+
+inline VhsNoiseRgb vhs_noise_texel(const std::vector<VhsNoiseRgb>& image, int x, int y) {
+    x = vhs_noise_wrap_x(x); // OpenGL's default GL_REPEAT horizontal wrap.
+    y = std::clamp(y, 0, kVhsNoiseHeight - 1);
+    return image[static_cast<std::size_t>(y) * kVhsNoiseWidth + x];
+}
+}
+
+void vhs_native_noise(std::uint8_t* rgba, int width, int height, int frame,
+                     float overall_noise, float bottom_noise) {
+    if (!rgba || width < 1 || height < 1) return;
+
+    const float param_x = std::clamp(overall_noise, 0.75f, 1.0f);
+    const float param_y = std::clamp(bottom_noise, 0.0f, 0.5f);
+    // noise.c sends glfwGetTime() * 0.001 as time.y. A deterministic
+    // frame-time equivalent makes AE renders repeatable and scrubbable.
+    const float time = static_cast<float>(std::max(0, frame)) * (1.0f / 24.0f) * 0.001f;
+
+    std::vector<VhsNoiseRgb> pass1(
+        static_cast<std::size_t>(kVhsNoiseWidth) * kVhsNoiseHeight);
+    std::vector<VhsNoiseRgb> pass2(pass1.size());
+
+    // Original pass_1.frag at its exact fixed 320x240 resolution.
+    for (int y = 0; y < kVhsNoiseHeight; ++y) {
+        const float uv_y = 1.0f - (static_cast<float>(y) + 0.5f) / kVhsNoiseHeight;
+        for (int x = 0; x < kVhsNoiseWidth; ++x) {
+            const float uv_x = (static_cast<float>(x) + 0.5f) / kVhsNoiseWidth;
+            const float noise = vhs_noise_rand(5.0f * uv_x, 5.0f * uv_y, time);
+            const float nfx = 0.6f * vhs_noise_rand(noise, uv_x, time) + 0.7f;
+            const float nfy = 0.6f * vhs_noise_rand(noise, uv_y, time) + 0.7f;
+            const float nfz = 0.6f * vhs_noise_rand(nfx, nfy, time) + 0.7f;
+            const float edge = std::pow(1.0125f - uv_y, 8.0f);
+            const float threshold = std::min(param_x, 1.0f - param_y * std::sin(3.14159265359f * edge));
+            const float value = noise >= threshold ? 1.0f : 0.0f;
+            const std::size_t at = static_cast<std::size_t>(y) * kVhsNoiseWidth + x;
+            // The source creates an RGB8 texture between the two passes.
+            pass1[at] = {
+                vhs_noise_unorm8(value * nfx) / 255.0f,
+                vhs_noise_unorm8(value * nfy) / 255.0f,
+                vhs_noise_unorm8(value * nfz) / 255.0f
+            };
+        }
+    }
+
+    // Original pass_2.frag: same random seeds, 4 + ceil(8*fx) taps,
+    // and asymmetric 16x / 32x horizontal streak weights.
+    for (int y = 0; y < kVhsNoiseHeight; ++y) {
+        const float uv_y = 1.0f - (static_cast<float>(y) + 0.5f) / kVhsNoiseHeight;
+        for (int x = 0; x < kVhsNoiseWidth; ++x) {
+            const float uv_x = (static_cast<float>(x) + 0.5f) / kVhsNoiseWidth;
+            const float fx = vhs_noise_rand(uv_x, uv_y, time);
+            const float fy = vhs_noise_rand(fx, uv_x, time);
+            const float fz = vhs_noise_rand(fx, uv_y, time);
+            const int fsteps = 4 + static_cast<int>(std::ceil(8.0f * fx));
+            VhsNoiseRgb color = vhs_noise_texel(pass1, x, y);
+            for (int tap = 0; tap < fsteps; ++tap) {
+                const float i = static_cast<float>(tap) + 0.1f;
+                const VhsNoiseRgb right = vhs_noise_texel(pass1, x + tap, y);
+                const VhsNoiseRgb left = vhs_noise_texel(pass1, x - tap, y);
+                const float right_weight = 16.0f * fy / i;
+                const float left_weight = 32.0f * fz / i;
+                color.r += right.r * right_weight + left.r * left_weight;
+                color.g += right.g * right_weight + left.g * left_weight;
+                color.b += right.b * right_weight + left.b * left_weight;
+            }
+            const std::size_t at = static_cast<std::size_t>(y) * kVhsNoiseWidth + x;
+            // The second pass also writes to a normalized RGB8 framebuffer.
+            pass2[at] = {
+                vhs_noise_unorm8(color.r / fsteps) / 255.0f,
+                vhs_noise_unorm8(color.g / fsteps) / 255.0f,
+                vhs_noise_unorm8(color.b / fsteps) / 255.0f
+            };
+        }
+    }
+
+    // noise.c linearly blits the 320x240 second pass to the window. Match
+    // that scaling, then screen the black-backed noise over the AE picture.
+    for (int y = 0; y < height; ++y) {
+        const float sy = std::clamp(
+            (static_cast<float>(y) + 0.5f) * kVhsNoiseHeight / height - 0.5f,
+            0.0f, static_cast<float>(kVhsNoiseHeight - 1));
+        const int y0 = static_cast<int>(std::floor(sy));
+        const int y1 = std::min(y0 + 1, kVhsNoiseHeight - 1);
+        const float fy = sy - y0;
+        for (int x = 0; x < width; ++x) {
+            const float sx = std::clamp(
+                (static_cast<float>(x) + 0.5f) * kVhsNoiseWidth / width - 0.5f,
+                0.0f, static_cast<float>(kVhsNoiseWidth - 1));
+            const int x0 = static_cast<int>(std::floor(sx));
+            const int x1 = std::min(x0 + 1, kVhsNoiseWidth - 1);
+            const float fx = sx - x0;
+            const auto p00 = pass2[static_cast<std::size_t>(y0) * kVhsNoiseWidth + x0];
+            const auto p10 = pass2[static_cast<std::size_t>(y0) * kVhsNoiseWidth + x1];
+            const auto p01 = pass2[static_cast<std::size_t>(y1) * kVhsNoiseWidth + x0];
+            const auto p11 = pass2[static_cast<std::size_t>(y1) * kVhsNoiseWidth + x1];
+            const auto bilinear = [&](float VhsNoiseRgb::*channel) {
+                const float top = p00.*channel * (1.0f - fx) + p10.*channel * fx;
+                const float bottom = p01.*channel * (1.0f - fx) + p11.*channel * fx;
+                return top * (1.0f - fy) + bottom * fy;
+            };
+            const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4;
+            rgba[at + 0] = vhs_noise_unorm8(rgba[at + 0] / 255.0f + bilinear(&VhsNoiseRgb::r));
+            rgba[at + 1] = vhs_noise_unorm8(rgba[at + 1] / 255.0f + bilinear(&VhsNoiseRgb::g));
+            rgba[at + 2] = vhs_noise_unorm8(rgba[at + 2] / 255.0f + bilinear(&VhsNoiseRgb::b));
+            // Keep the source alpha exactly as it was.
+        }
+    }
+}
+
 void vhs_native_engine(void* opaque, std::uint8_t* rgba, int width, int height, int frame, const float* values) {
     if (!opaque || !rgba || width < 2 || height < 2) return;
     auto& state = *static_cast<VhsNativeState*>(opaque);
