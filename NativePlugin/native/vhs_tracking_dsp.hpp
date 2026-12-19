@@ -419,7 +419,9 @@ inline void build_row_params(const std::vector<RowState>& rs, std::vector<RowPar
                 if (x1 <= x0) continue;
                 Burst b;
                 b.x0 = x0; b.x1 = x1;
-                b.di = 0.0f; b.dq = 0.0f; // neutral monochrome tracking lines; no artificial blue/yellow/green palette
+                const float chroma_i = (rand01(p.seed + 97u + ks, y, g.held, 8) - 0.5f) * 1.6f;
+                const float chroma_q = (rand01(p.seed + 99u + ks, y, g.held, 8) - 0.5f) * 1.6f;
+                b.di = chroma_i; b.dq = chroma_q;
                 const float dph = (rand01(p.seed + 101u + ks, y, g.held, 9) - 0.5f) * 0.5f;
                 b.rot_c = std::cos(dph); b.rot_s = std::sin(dph);
                 b.amp = (0.45f + 0.55f * rand01(p.seed + 103u + ks, y, g.held, 10)) * p.spark_chroma_gain * (0.5f + 0.5f * t);
