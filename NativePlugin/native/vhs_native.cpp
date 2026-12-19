@@ -84,11 +84,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.hold_frames = 1;
     params.replay_frames = 1;
 
-    // Both Tracking Error profiles use the supplied analog tracking DSP,
-    // with neutral monochrome signal failures and no artificial hue overlays.
-    params.green_bias_i = 0.0f;
-    params.green_bias_q = 0.0f;
-    params.spark_chroma_gain = 0.0f;
+    // Keep the original analog YIQ chroma response for both Tracking Error profiles.
     params.band_top_y = 0.0f;
     params.band_bottom_y = safe_coverage;
     params.band_feather = 0.035f;
@@ -106,8 +102,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
 
     if (mode == 1) {
         // Legacy internal mode retained for old project compatibility; neutral output.
-        params.green_bias_i = 0.0f;
-        params.green_bias_q = 0.0f;
         // Downward Tracking Sweep: a coherent, image-derived RF band travels
         // from the top to the bottom over a seamless two-second cycle.
         const float phase = std::fmod(static_cast<float>(std::max(0, frame)), 48.0f) / 47.0f;
@@ -147,9 +141,6 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_y = 0.0f;
         params.jitter_hz = 18.0f;
     }
-    // Tracking Error is intentionally monochrome: prevent colored RF spark
-    // scanlines in every direction (LTR, RTL, vertical and reverse vertical).
-    params.spark_chroma_gain = 0.0f;
 
     // Height Stretch expands the active tracking band down and up together.
     // At 100 the original Tracking Error 2 band is preserved; at 300 it
