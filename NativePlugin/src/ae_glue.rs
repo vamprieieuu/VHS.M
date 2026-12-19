@@ -1400,7 +1400,11 @@ fn apply_controls(
                 }
                 native.entry("mode").or_insert(Value::from(0));
                 native.entry("enabled").or_insert(Value::Bool(false));
-                native.entry("height").or_insert(Value::from(44.0));
+                native.entry("height").or_insert(Value::from(0.0));
+                native.entry("coverage").or_insert(Value::from(44.0));
+                native.entry("position_x").or_insert(Value::from(0.0));
+                native.entry("position_y").or_insert(Value::from(0.0));
+                native.entry("intensity").or_insert(Value::from(65.0));
                 native.entry("wave").or_insert(Value::from(50.0));
                 native.entry("snow").or_insert(Value::from(0.0));
                 native.entry("stretch").or_insert(Value::from(100.0));
