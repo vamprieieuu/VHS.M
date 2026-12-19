@@ -222,11 +222,11 @@ std = replace_once(std, '''                horiz_shift: 6.0,
                 direction: HeadSwitchingDirection::BottomToTop,
                 mid_line: SettingsBlock {''', "legacy head-switching initializer")
 sharpen_pattern = re.compile(
-    r'(label:\\s*"Intensity",\\s*description:\\s*Some\\("Amount of sharpening to apply\\."\\),'
-    r'\\s*kind:\\s*SettingKind::FloatRange\\s*\\{\\s*range:\\s*)0\\.0\\.\\.=5\\.0'
-    r'(,\\s*logarithmic:\\s*false,\\s*\\},\\s*id:\\s*setting_id::VHS_SHARPEN_INTENSITY,)'
+    r'(label:\s*"Intensity",\s*description:\s*Some\("Amount of sharpening to apply\."\),'
+    r'\s*kind:\s*SettingKind::FloatRange\s*\{\s*range:\s*)0\.0\.\.=5\.0'
+    r'(,\s*logarithmic:\s*false,\s*\},\s*id:\s*setting_id::VHS_SHARPEN_INTENSITY,)'
 )
-std, sharpen_matches = sharpen_pattern.subn(r'\\g<1>0.0..=20.0\\g<2>', std, count=1)
+std, sharpen_matches = sharpen_pattern.subn(r'\g<1>0.0..=20.0\g<2>', std, count=1)
 if sharpen_matches != 1:
     raise RuntimeError(f"VHS Sharpen intensity headroom: expected one descriptor, found {sharpen_matches}")
 
