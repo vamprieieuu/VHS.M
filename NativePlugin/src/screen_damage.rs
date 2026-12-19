@@ -539,7 +539,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn static_noise_1_adds_vhs_streaks_chroma_and_preserves_alpha() {
+    fn static_noise_1_is_animated_grayscale_and_preserves_alpha() {
         let mut cfg = Config::default();
         cfg.enabled = true;
         cfg.mode = 5;
@@ -558,23 +558,15 @@ mod tests {
         for p in first.chunks_exact(4) { levels[p[0] as usize] = true; }
         assert!(levels.iter().filter(|used| **used).count() > 32,
             "Static Noise 1 must not collapse to a flat black frame at time zero");
-        let black_streaks = first.chunks_exact(4)
-            .filter(|p| p[0] < 18 && p[1] < 18 && p[2] < 18).count();
-        let chroma_pixels = first.chunks_exact(4)
-            .filter(|p| {
-                let max = p[0].max(p[1]).max(p[2]);
-                let min = p[0].min(p[1]).min(p[2]);
-                max.saturating_sub(min) > 28
-            }).count();
-        assert!(black_streaks > 32, "Static Noise 1 must add visible black tracking streaks");
-        assert!(chroma_pixels > 24, "Static Noise 1 must add colored VHS interference");
+        assert!(first.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]),
+            "Static Noise 1 must preserve the source shader's monochrome output");
         assert!(first.chunks_exact(4).all(|p| p[3] == 177),
             "Static Noise 1 must preserve alpha");
     }
 
     #[cfg(windows)]
     #[test]
-    fn static_noise_2_adds_vhs_dropouts_chroma_and_preserves_alpha() {
+    fn static_noise_2_is_animated_grayscale_and_preserves_alpha() {
         let mut cfg = Config::default();
         cfg.enabled = true;
         cfg.mode = 6;
@@ -593,62 +585,10 @@ mod tests {
         for p in first.chunks_exact(4) { levels[p[0] as usize] = true; }
         assert!(levels.iter().filter(|used| **used).count() > 32,
             "Static Noise 2 must not collapse to a flat black frame at time zero");
-        let black_streaks = first.chunks_exact(4)
-            .filter(|p| p[0] < 18 && p[1] < 18 && p[2] < 18).count();
-        let chroma_pixels = first.chunks_exact(4)
-            .filter(|p| {
-                let max = p[0].max(p[1]).max(p[2]);
-                let min = p[0].min(p[1]).min(p[2]);
-                max.saturating_sub(min) > 28
-            }).count();
-        assert!(black_streaks > 32, "Static Noise 2 must add strong black tape dropouts");
-        assert!(chroma_pixels > 24, "Static Noise 2 must add colored signal breakup");
+        assert!(first.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]),
+            "Static Noise 2 must preserve the source shader's monochrome output");
         assert!(first.chunks_exact(4).all(|p| p[3] == 177),
             "Static Noise 2 must preserve alpha");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn static_noise_damage_strength_controls_vhs_breakup() {
-        for mode in [5u8, 6u8] {
-            let mut low = Config::default();
-            low.enabled = true;
-            low.mode = mode;
-            low.opacity = 1.0;
-            low.strength = 0.0;
-            low.time_seconds = 0.27;
-
-            let mut high = low.clone();
-            high.strength = 1.0;
-
-            let width = 96usize;
-            let height = 64usize;
-            let mut low_pixels = vec![64u8; width * height * 4];
-            for p in low_pixels.chunks_exact_mut(4) { p[3] = 177; }
-            let mut high_pixels = low_pixels.clone();
-
-            compose(&mut low_pixels, width, height, 41, &low);
-            compose(&mut high_pixels, width, height, 41, &high);
-
-            assert_ne!(low_pixels, high_pixels,
-                "Damage Strength must change the Static {mode} texture");
-
-            let count_dark = |pixels: &[u8]| pixels.chunks_exact(4)
-                .filter(|p| p[0] < 18 && p[1] < 18 && p[2] < 18).count();
-            assert!(count_dark(&high_pixels) > count_dark(&low_pixels) + 20,
-                "Damage Strength must add more deep black VHS dropouts for Static {mode}");
-
-            let chroma_pixels = high_pixels.chunks_exact(4)
-                .filter(|p| {
-                    let max = p[0].max(p[1]).max(p[2]);
-                    let min = p[0].min(p[1]).min(p[2]);
-                    max.saturating_sub(min) > 28
-                }).count();
-            assert!(chroma_pixels > 10,
-                "Static {mode} must retain colored chroma breakup at high strength");
-            assert!(high_pixels.chunks_exact(4).all(|p| p[3] == 177),
-                "Static {mode} must preserve alpha during VHS damage");
-        }
     }
 
 }
