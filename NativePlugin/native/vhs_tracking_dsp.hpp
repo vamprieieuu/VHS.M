@@ -32,7 +32,7 @@
 namespace vhs_tracking_dsp {
 
 constexpr float kTwoPi  = 6.28318530718f;
-constexpr int   kMaxSeg = 64; // allow the 500% line-density control to create up to 64 independent events per scanline
+constexpr int   kMaxSeg = 80; // 500% Tracking Intensity produces five times the 16-event baseline
 
 // ----------------------------------------------------------------------------
 // Basic types
