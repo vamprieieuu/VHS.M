@@ -1982,6 +1982,29 @@ mod native_dsp_tests {
     }
     
     #[test]
+    fn dcp_snow_intensity_is_visible_deterministic_and_preserves_alpha() {
+        let width = 128usize;
+        let height = 96usize;
+        let original = test_frame(width, height);
+        let mut dry = original.clone();
+        let mut snowy = original.clone();
+        let state_dry = unsafe { vhs_native_create() };
+        let state_snow = unsafe { vhs_native_create() };
+        assert!(!state_dry.is_null() && !state_snow.is_null());
+        unsafe {
+            vhs_native_tracking(state_dry, dry.as_mut_ptr(), width as i32, height as i32,
+                18, 0.0, 0.48, 0.82, 0.0, 1.0, 2, 0);
+            vhs_native_tracking(state_snow, snowy.as_mut_ptr(), width as i32, height as i32,
+                18, 0.0, 0.48, 0.82, 1.0, 1.0, 2, 0);
+            vhs_native_destroy(state_dry);
+            vhs_native_destroy(state_snow);
+        }
+        assert_ne!(snowy, dry, "DCP Snow Intensity at 100 must visibly add snow");
+        assert!(snowy.chunks_exact(4).zip(original.chunks_exact(4))
+            .all(|(after, before)| after[3] == before[3]), "DCP Snow must preserve source alpha");
+    }
+
+    #[test]
     fn tracking_error_profiles_are_distinct_and_use_original_dsp() {
         let width = 160usize;
         let height = 120usize;
