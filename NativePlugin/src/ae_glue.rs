@@ -2270,7 +2270,7 @@ mod native_dsp_tests {
             assert!(!state.is_null());
             unsafe {
                 vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
-                    22, 0.0, 1.0, position_x, position_y, 0.0, 0.85, 1.0, 0.0, 0.0, 3, 0);
+                    22, 0.0, 1.0, position_x, position_y, 0.0, 0.85, 1.0, 1.0, 0.0, 3, 0);
                 vhs_native_destroy(state);
             }
             pixels
