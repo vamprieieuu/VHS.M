@@ -178,6 +178,30 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     osd.enabled = false;
     vhs_tracking_dsp::render_tracking_noise_frame(view, view, state.tracking, params, osd, frame);
 
+    // DCP Snow is a visible, deterministic RF snow layer, not just the
+    // low-amplitude luma-noise bed inside the tracking DSP. Keep source alpha.
+    if (safe_snow > 0.0f) {
+        for (int y = 0; y < oh; ++y) {
+            for (int x = 0; x < ow; ++x) {
+                const std::uint32_t seed = static_cast<std::uint32_t>(frame) * 0x9E3779B9u
+                    ^ static_cast<std::uint32_t>(x) * 0x85EBCA6Bu
+                    ^ static_cast<std::uint32_t>(y) * 0xC2B2AE35u;
+                std::uint32_t h = seed;
+                h ^= h >> 16; h *= 0x7FEB352Du;
+                h ^= h >> 15; h *= 0x846CA68Bu;
+                h ^= h >> 16;
+                const float grain = static_cast<float>(h & 0x00FFFFFFu) / 16777215.0f;
+                const float mix = safe_snow * (0.18f + 0.62f * grain);
+                const std::size_t at = (static_cast<std::size_t>(y) * ow + x) * 4;
+                for (int c = 1; c <= 3; ++c) {
+                    const float src = static_cast<float>(oriented[at + c]);
+                    oriented[at + c] = static_cast<std::uint8_t>(
+                        std::clamp(src + (255.0f - src) * mix, 0.0f, 255.0f));
+                }
+            }
+        }
+    }
+
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
             int ox = x, oy = y;
