@@ -80,9 +80,8 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.hold_frames = 1;
     params.replay_frames = 1;
 
-    // Preserve the three distinct analog profiles without painting black
-    // dropout blobs over the source. The first profile restores the original
-    // VHS tracking chroma bias; the other two use separate, restrained RF hues.
+    // Both Tracking Error profiles use the supplied analog tracking DSP,
+    // with neutral monochrome signal failures and no artificial hue overlays.
     params.green_bias_i = 0.0f;
     params.green_bias_q = 0.0f;
     params.spark_chroma_gain = 1.85f;
@@ -102,11 +101,10 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.luma_lag_px = 0.55f;
 
     if (mode == 1) {
-        // Original VHS Tracking: restore the chroma character of the first
-        // tracking treatment while keeping the source image and band motion.
-        params.green_bias_i = -0.18f * safe_wave;
-        params.green_bias_q = 0.12f * safe_wave;
-        params.spark_chroma_gain = 2.05f;
+        // Legacy internal mode retained for old project compatibility; neutral output.
+        params.green_bias_i = 0.0f;
+        params.green_bias_q = 0.0f;
+        params.spark_chroma_gain = 1.0f;
         // Downward Tracking Sweep: a coherent, image-derived RF band travels
         // from the top to the bottom over a seamless two-second cycle.
         const float phase = std::fmod(static_cast<float>(std::max(0, frame)), 48.0f) / 47.0f;
@@ -125,8 +123,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_y = 0.8f * safe_wave;
         params.jitter_hz = 12.0f;
     } else if (mode == 2) {
-        // Tracking Error — Signal Collapse: a broad, correlated RF failure with long,
-        // correlated line displacement; no opaque dropout overlay.
+        // Tracking Error 1: broad, correlated RF failure with independently moving lines.
         params.green_bias_i = 0.0f;
         params.green_bias_q = 0.0f;
         params.spark_chroma_gain = 1.0f;
@@ -149,8 +146,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_y = 1.2f * safe_wave;
         params.jitter_hz = 4.5f;
     } else if (mode == 3) {
-        // Tape Edge Flutter: a distinct warm magenta/red chroma tear at the
-        // lower edge, with short bursts and fast vertical flutter.
+        // Tracking Error 2: compact lower-edge sync failure with faster line flutter.
         params.green_bias_i = 0.0f;
         params.green_bias_q = 0.0f;
         params.spark_chroma_gain = 1.0f;
