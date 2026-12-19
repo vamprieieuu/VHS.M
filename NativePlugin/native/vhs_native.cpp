@@ -129,7 +129,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         // Tracking Error 2: compact lower-edge sync failure with faster line flutter.
         params.green_bias_i = 0.0f;
         params.green_bias_q = 0.0f;
-        params.band_top_y = std::clamp(1.0f - safe_coverage * 0.25f, 0.72f, 0.94f);
+        params.band_top_y = 0.72f;
         params.band_bottom_y = 0.995f;
         params.band_feather = 0.018f;
         params.tracking_chaos = 0.70f * safe_wave;
