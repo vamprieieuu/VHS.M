@@ -17,7 +17,7 @@ extern "C" {
     fn vhs_native_destroy(state: *mut std::ffi::c_void);
     fn vhs_native_tracking(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32,
-        frame: i32, tracking_height: f32, coverage: f32, wave: f32, snow: f32, stretch: f32, mode: i32, direction: i32,
+        frame: i32, tracking_height: f32, coverage: f32, position_x: f32, position_y: f32, wave: f32, snow: f32, stretch: f32, intensity: f32, mode: i32, direction: i32,
     );
     fn vhs_native_engine(
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32, params: *const f32,
@@ -64,6 +64,9 @@ enum Binding {
     NativeTrackingPreset,
     NativeTrackingHeight,
     NativeTrackingCoverage,
+    NativeTrackingPositionX,
+    NativeTrackingPositionY,
+    NativeTrackingIntensity,
     NativeTrackingWave,
     NativeTrackingSnow,
     NativeTrackingStretch,
@@ -455,22 +458,27 @@ fn build_controls() -> Result<ControlSet, String> {
             .and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 });
     push_control(&mut groups, &mut all, &mut id, 2, "Tracking Noise Mode", Binding::NativeTrackingPreset,
         ControlKind::Popup {
-            options: vec!["Off".into(), "Original VHS Tracking".into(),
-                "Tracking Error — Signal Collapse".into(), "Tracking Error — Head Switching".into()],
-            values: vec![0.0, 1.0, 2.0, 3.0],
+            options: vec!["Off".into(), "Tracking Error 1".into(), "Tracking Error 2".into()],
+            values: vec![0.0, 2.0, 3.0],
             default: tracking_default,
         });
     push_control(&mut groups, &mut all, &mut id, 2, "Height", Binding::NativeTrackingHeight,
         ControlKind::Float { min: 0.0, max: 90.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Coverage", Binding::NativeTrackingCoverage,
         ControlKind::Float { min: 10.0, max: 98.0, default: 44.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Position X", Binding::NativeTrackingPositionX,
+        ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Position Y", Binding::NativeTrackingPositionY,
+        ControlKind::Float { min: -100.0, max: 100.0, default: 0.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 2, "Tracking Intensity (Lines)", Binding::NativeTrackingIntensity,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 2, "DCP Wave Intensity", Binding::NativeTrackingWave,
         ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "DCP Snow Intensity", Binding::NativeTrackingSnow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 0.1 });
     push_control(&mut groups, &mut all, &mut id, 2, "Stretch", Binding::NativeTrackingStretch,
-        ControlKind::Float { min: 25.0, max: 300.0, default: 100.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 2, "DSP Direction", Binding::NativeTrackingDirection,
+        ControlKind::Float { min: 0.0, max: 300.0, default: 100.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 2, "DCP Direction", Binding::NativeTrackingDirection,
         ControlKind::Popup {
             options: vec!["Top to Bottom".into(), "Bottom to Top".into(), "Left to Right".into(), "Right to Left".into()],
             values: vec![0.0, 1.0, 2.0, 3.0],
@@ -564,7 +572,7 @@ fn ntsc_setting_label(name: &str, original: &str) -> String {
         "head_switching_horizontal_shift" => "Wave / shift strength".into(),
         "head_switching_mid_line_position" => "Position X".into(),
         "head_switching_position_y" => "Position Y".into(),
-        "head_switching_direction" => "DSP Direction".into(),
+        "head_switching_direction" => "DCP Direction".into(),
         "tracking_noise" => "Tracking Error".into(),
         "tracking_noise_height" => "Height / Coverage (lines)".into(),
         "tracking_noise_wave_intensity" => "Wave intensity".into(),
@@ -985,6 +993,12 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
             .and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(0.0),
         Binding::NativeTrackingCoverage => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(44.0),
+        Binding::NativeTrackingPositionX => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0),
+        Binding::NativeTrackingPositionY => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0),
+        Binding::NativeTrackingIntensity => look.raw.get("native_tracking").and_then(Value::as_object)
+            .and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0),
         Binding::NativeTrackingWave => look.raw.get("native_tracking").and_then(Value::as_object)
             .and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0),
         Binding::NativeTrackingSnow => look.raw.get("native_tracking").and_then(Value::as_object)
@@ -1152,6 +1166,7 @@ impl AdobePluginGlobal for Plugin {
                     for control in &set.controls {
                         if matches!(&control.binding,
                             Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage
+                            | Binding::NativeTrackingPositionX | Binding::NativeTrackingPositionY | Binding::NativeTrackingIntensity
                             | Binding::NativeTrackingWave | Binding::NativeTrackingSnow
                             | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection) {
                             continue;
@@ -1320,7 +1335,7 @@ fn apply_controls(
                 wrinkle.entry("wrinkle_radius").or_insert(Value::from(40.0));
                 look.raw.insert("tape_wrinkle".into(), Value::Object(wrinkle));
             }
-            Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage | Binding::NativeTrackingWave
+            Binding::NativeTrackingPreset | Binding::NativeTrackingHeight | Binding::NativeTrackingCoverage | Binding::NativeTrackingPositionX | Binding::NativeTrackingPositionY | Binding::NativeTrackingIntensity | Binding::NativeTrackingWave
             | Binding::NativeTrackingSnow | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection => {
                 let mut native: Map<String, Value> = look.raw.get("native_tracking").and_then(Value::as_object).cloned().unwrap_or_default();
                 match &c.binding {
@@ -1344,9 +1359,12 @@ fn apply_controls(
                     }
                     Binding::NativeTrackingHeight => { native.insert("height".into(), Value::from(value.clamp(0.0, 90.0))); }
                     Binding::NativeTrackingCoverage => { native.insert("coverage".into(), Value::from(value.clamp(10.0, 98.0))); }
+                    Binding::NativeTrackingPositionX => { native.insert("position_x".into(), Value::from(value.clamp(-100.0, 100.0))); }
+                    Binding::NativeTrackingPositionY => { native.insert("position_y".into(), Value::from(value.clamp(-100.0, 100.0))); }
+                    Binding::NativeTrackingIntensity => { native.insert("intensity".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingWave => { native.insert("wave".into(), Value::from(value.clamp(0.0, 100.0))); }
                     Binding::NativeTrackingSnow => { native.insert("snow".into(), Value::from(value.clamp(0.0, 100.0))); }
-                    Binding::NativeTrackingStretch => { native.insert("stretch".into(), Value::from(value.clamp(25.0, 300.0))); }
+                    Binding::NativeTrackingStretch => { native.insert("stretch".into(), Value::from(value.clamp(0.0, 300.0))); }
                     Binding::NativeTrackingDirection => { native.insert("direction".into(), Value::from(value.round().clamp(0.0, 3.0))); }
                     _ => unreachable!(),
                 }
@@ -1821,13 +1839,16 @@ fn render(
         }
         let height = tracking.and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let coverage = tracking.and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(44.0) as f32 / 100.0;
+        let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+        let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+        let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
         let wave = tracking.and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0) as f32 / 100.0;
         let snow = tracking.and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let stretch = tracking.and_then(|m| m.get("stretch")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
         let direction = tracking.and_then(|m| m.get("direction")).and_then(Value::as_f64).unwrap_or(0.0).round().clamp(0.0, 3.0) as i32;
         unsafe { vhs_native_tracking(*native_state as *mut std::ffi::c_void, source.rgba.as_mut_ptr(),
             source.width as i32, source.height as i32, frame.clamp(0, i32::MAX as i64) as i32,
-            height, coverage, wave, snow, stretch, tracking_mode, direction); }
+            height, coverage, position_x, position_y, wave, snow, stretch, intensity, tracking_mode, direction); }
     }
     let shaders = shader_directory()?;
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
@@ -1913,13 +1934,16 @@ fn render(
         }
         let height = tracking.and_then(|m| m.get("height")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let coverage = tracking.and_then(|m| m.get("coverage")).and_then(Value::as_f64).unwrap_or(44.0) as f32 / 100.0;
+        let position_x = tracking.and_then(|m| m.get("position_x")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+        let position_y = tracking.and_then(|m| m.get("position_y")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
+        let intensity = tracking.and_then(|m| m.get("intensity")).and_then(Value::as_f64).unwrap_or(65.0) as f32 / 100.0;
         let wave = tracking.and_then(|m| m.get("wave")).and_then(Value::as_f64).unwrap_or(50.0) as f32 / 100.0;
         let snow = tracking.and_then(|m| m.get("snow")).and_then(Value::as_f64).unwrap_or(0.0) as f32 / 100.0;
         let stretch = tracking.and_then(|m| m.get("stretch")).and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
         let direction = tracking.and_then(|m| m.get("direction")).and_then(Value::as_f64).unwrap_or(0.0).round().clamp(0.0, 3.0) as i32;
         unsafe { vhs_native_tracking(*native_state as *mut std::ffi::c_void, result.rgba.as_mut_ptr(),
             result.width as i32, result.height as i32, frame.clamp(0, i32::MAX as i64) as i32,
-            height, coverage, wave, snow, stretch, tracking_mode, direction); }
+            height, coverage, position_x, position_y, wave, snow, stretch, intensity, tracking_mode, direction); }
     }
     from_rgba8(&result.rgba, &mut output);
     Ok(())
@@ -1974,7 +1998,7 @@ mod native_dsp_tests {
             assert!(!state.is_null(), "native tracking state should initialize");
             unsafe {
                 vhs_native_tracking(state, pixels.as_mut_ptr(), width as i32, height as i32,
-                    12, 0.0, 0.48, 0.82, 0.22, 2.0, mode, 0);
+                    12, 0.0, 0.48, 0.0, 0.0, 0.82, 0.22, 2.0, 0.65, mode, 0);
                 vhs_native_destroy(state);
             }
             assert_ne!(pixels, original, "tracking mode {mode} should change the frame");
@@ -1993,9 +2017,9 @@ mod native_dsp_tests {
         assert!(!state_dry.is_null() && !state_snow.is_null());
         unsafe {
             vhs_native_tracking(state_dry, dry.as_mut_ptr(), width as i32, height as i32,
-                18, 0.0, 0.48, 0.82, 0.0, 1.0, 2, 0);
+                18, 0.0, 0.48, 0.0, 0.0, 0.82, 0.0, 1.0, 0.65, 2, 0);
             vhs_native_tracking(state_snow, snowy.as_mut_ptr(), width as i32, height as i32,
-                18, 0.0, 0.48, 0.82, 1.0, 1.0, 2, 0);
+                18, 0.0, 0.48, 0.0, 0.0, 0.82, 1.0, 1.0, 0.65, 2, 0);
             vhs_native_destroy(state_dry);
             vhs_native_destroy(state_snow);
         }
@@ -2016,9 +2040,9 @@ mod native_dsp_tests {
         assert!(!state_a.is_null() && !state_b.is_null());
         unsafe {
             vhs_native_tracking(state_a, signal_collapse.as_mut_ptr(), width as i32, height as i32,
-                24, 0.0, 0.72, 0.90, 0.35, 2.4, 2, 0);
+                24, 0.0, 0.72, 0.0, 0.0, 0.90, 0.35, 2.4, 0.65, 2, 0);
             vhs_native_tracking(state_b, head_switching.as_mut_ptr(), width as i32, height as i32,
-                24, 0.0, 0.72, 0.90, 0.35, 2.4, 3, 0);
+                24, 0.0, 0.72, 0.0, 0.0, 0.90, 0.35, 2.4, 0.65, 3, 0);
             vhs_native_destroy(state_a);
             vhs_native_destroy(state_b);
         }
