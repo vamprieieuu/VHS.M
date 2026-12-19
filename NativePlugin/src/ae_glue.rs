@@ -2194,10 +2194,10 @@ mod native_dsp_tests {
         let mut original = vec![0u8; width * height * 4];
         for (i, pixel) in original.chunks_exact_mut(4).enumerate() {
             let value = ((i * 37 + i / width * 19) & 255) as u8;
-            pixel[0] = 255;
+            pixel[0] = value;
             pixel[1] = value;
             pixel[2] = value;
-            pixel[3] = value;
+            pixel[3] = 255;
         }
         for direction in 0..4 {
             let mut pixels = original.clone();
@@ -2209,11 +2209,11 @@ mod native_dsp_tests {
                 vhs_native_destroy(state);
             }
             for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+                assert_eq!(pixel[0], pixel[1],
+                    "Tracking Error 2 introduced chroma at pixel {index}, direction {direction}");
                 assert_eq!(pixel[1], pixel[2],
                     "Tracking Error 2 introduced chroma at pixel {index}, direction {direction}");
-                assert_eq!(pixel[2], pixel[3],
-                    "Tracking Error 2 introduced chroma at pixel {index}, direction {direction}");
-                assert_eq!(pixel[0], 255, "Tracking Error 2 changed alpha in direction {direction}");
+                assert_eq!(pixel[3], 255, "Tracking Error 2 changed alpha in direction {direction}");
             }
         }
     }
