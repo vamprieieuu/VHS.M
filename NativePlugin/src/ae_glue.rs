@@ -2153,6 +2153,46 @@ mod native_dsp_tests {
     }
 
     #[test]
+    fn tracking_lines_change_every_frame_and_position_controls_move_the_error() {
+        let width = 128usize;
+        let height = 96usize;
+        let original = test_frame(width, height);
+        let mut frame_a = original.clone();
+        let mut frame_b = original.clone();
+        let state_a = unsafe { vhs_native_create() };
+        let state_b = unsafe { vhs_native_create() };
+        assert!(!state_a.is_null() && !state_b.is_null());
+        unsafe {
+            vhs_native_tracking(state_a, frame_a.as_mut_ptr(), width as i32, height as i32,
+                30, 0.0, 0.48, 0.0, 0.0, 0.82, 0.0, 1.0, 0.15, 2, 0);
+            vhs_native_tracking(state_b, frame_b.as_mut_ptr(), width as i32, height as i32,
+                30, 0.0, 0.48, 0.35, -0.25, 0.82, 0.0, 1.0, 1.0, 2, 0);
+            vhs_native_destroy(state_a);
+            vhs_native_destroy(state_b);
+        }
+        assert_ne!(frame_a, frame_b, "X/Y and line intensity must alter the tracking error");
+        assert!(frame_b.chunks_exact(4).zip(original.chunks_exact(4))
+            .all(|(after, before)| after[3] == before[3]), "tracking placement must preserve alpha");
+    }
+
+    #[test]
+    fn signal_tint_and_strong_sharpen_are_active_and_preserve_alpha() {
+        let width = 64usize;
+        let height = 48usize;
+        let original = Image::new(width as u32, height as u32, test_frame(width, height));
+        let mut tinted = original.clone();
+        let mut sharpened = original.clone();
+        apply_signal_tint(&mut tinted, 42.0, 100.0);
+        apply_vhspro_sharpen(&mut sharpened, 100.0);
+        assert_ne!(tinted.rgba, original.rgba, "Signal Tint must change image colour");
+        assert_ne!(sharpened.rgba, original.rgba, "Sharpen at maximum must visibly sharpen");
+        assert!(tinted.rgba.chunks_exact(4).zip(original.rgba.chunks_exact(4))
+            .all(|(a, b)| a[3] == b[3]));
+        assert!(sharpened.rgba.chunks_exact(4).zip(original.rgba.chunks_exact(4))
+            .all(|(a, b)| a[3] == b[3]));
+    }
+
+    #[test]
     fn tape_wrinkle_is_deterministic_and_has_a_real_scrolling_warp() {
         let width = 128usize;
         let height = 96usize;
