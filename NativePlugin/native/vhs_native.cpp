@@ -166,11 +166,14 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.global_jitter_y = 2.0f * safe_wave;
         params.jitter_hz = 18.0f;
     }
-    // Height and Coverage are separate native controls: Height raises the
-    // upper boundary while Coverage retains the lower boundary.
-    params.band_top_y = std::clamp(std::max(params.band_top_y, safe_height),
-        0.0f, std::max(0.0f, safe_coverage - 0.05f));
-    params.band_bottom_y = std::max(safe_coverage, params.band_top_y + 0.05f);
+    // Keep each Tracking Error profile's original band placement. Height
+    // moves its upper edge; Coverage scales that profile's band span.
+    const float profile_top = params.band_top_y;
+    const float profile_span = std::max(0.05f, params.band_bottom_y - profile_top);
+    params.band_top_y = std::clamp(std::max(profile_top, safe_height), 0.0f, 0.93f);
+    const float coverage_scale = safe_coverage / 0.44f;
+    params.band_bottom_y = std::clamp(params.band_top_y + profile_span * coverage_scale,
+        params.band_top_y + 0.05f, 0.98f);
     params.reference_width = 720.0f;
     params.use_openmp = false;
     params.stateless_rows = true;
