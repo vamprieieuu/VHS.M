@@ -558,8 +558,16 @@ mod tests {
         for p in first.chunks_exact(4) { levels[p[0] as usize] = true; }
         assert!(levels.iter().filter(|used| **used).count() > 32,
             "Static Noise 1 must not collapse to a flat black frame at time zero");
-        assert!(first.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]),
-            "Static Noise 1 must preserve the source shader's monochrome output");
+        let black_streaks = first.chunks_exact(4)
+            .filter(|p| p[0] < 18 && p[1] < 18 && p[2] < 18).count();
+        let chroma_pixels = first.chunks_exact(4)
+            .filter(|p| {
+                let max = p[0].max(p[1]).max(p[2]);
+                let min = p[0].min(p[1]).min(p[2]);
+                max.saturating_sub(min) > 28
+            }).count();
+        assert!(black_streaks > 32, "Static Noise 1 must add visible black tracking streaks");
+        assert!(chroma_pixels > 24, "Static Noise 1 must add colored VHS interference");
         assert!(first.chunks_exact(4).all(|p| p[3] == 177),
             "Static Noise 1 must preserve alpha");
     }
@@ -585,8 +593,16 @@ mod tests {
         for p in first.chunks_exact(4) { levels[p[0] as usize] = true; }
         assert!(levels.iter().filter(|used| **used).count() > 32,
             "Static Noise 2 must not collapse to a flat black frame at time zero");
-        assert!(first.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]),
-            "Static Noise 2 must preserve the source shader's monochrome output");
+        let black_streaks = first.chunks_exact(4)
+            .filter(|p| p[0] < 18 && p[1] < 18 && p[2] < 18).count();
+        let chroma_pixels = first.chunks_exact(4)
+            .filter(|p| {
+                let max = p[0].max(p[1]).max(p[2]);
+                let min = p[0].min(p[1]).min(p[2]);
+                max.saturating_sub(min) > 28
+            }).count();
+        assert!(black_streaks > 32, "Static Noise 2 must add strong black tape dropouts");
+        assert!(chroma_pixels > 24, "Static Noise 2 must add colored signal breakup");
         assert!(first.chunks_exact(4).all(|p| p[3] == 177),
             "Static Noise 2 must preserve alpha");
     }
