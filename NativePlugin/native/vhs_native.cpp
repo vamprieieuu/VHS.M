@@ -77,7 +77,9 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     params.position_x = std::clamp(position_x, -1.0f, 1.0f);
     params.position_y = std::clamp(position_y, -1.0f, 1.0f);
     params.max_bursts_per_row = static_cast<int>(std::round(16.0f * safe_intensity));
-    params.black_streak_density = safe_intensity;
+    params.black_streak_density = 0.0f; // Avoid isolated black sync-tip spots in the tracking band.
+    params.dropout_strength = 0.0f; // Tracking Error 2 must not add a separate black dropout patch.
+    params.grain_bed = 0.0f;
     params.hold_frames = 1;
     params.replay_frames = 1;
 
@@ -85,7 +87,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     // with neutral monochrome signal failures and no artificial hue overlays.
     params.green_bias_i = 0.0f;
     params.green_bias_q = 0.0f;
-    params.spark_chroma_gain = 1.85f;
+    params.spark_chroma_gain = 0.0f;
     params.band_top_y = 0.0f;
     params.band_bottom_y = safe_coverage;
     params.band_feather = 0.035f;
@@ -120,8 +122,8 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.spark_density = 0.25f + 0.28f * safe_wave;
         params.burst_len_min = std::clamp(0.02f * safe_stretch, 0.005f, 0.90f);
         params.burst_len_max = std::clamp(0.20f * safe_stretch, 0.005f, 0.95f);
-        params.global_jitter_x = 2.0f * safe_wave;
-        params.global_jitter_y = 0.8f * safe_wave;
+        params.global_jitter_x = 0.0f; // Keep wave motion confined to the tracking band.
+        params.global_jitter_y = 0.0f;
         params.jitter_hz = 12.0f;
     } else if (mode == 2) {
         // Tracking Error 1: broad, correlated RF failure with independently moving lines.
@@ -143,8 +145,8 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.chroma_smear_px = 16.0f * safe_stretch;
         params.luma_lag_px = 0.95f;
         params.luma_noise = 0.04f * safe_snow;
-        params.global_jitter_x = 3.0f * safe_wave;
-        params.global_jitter_y = 1.2f * safe_wave;
+        params.global_jitter_x = 0.0f; // Keep wave motion confined to the tracking band.
+        params.global_jitter_y = 0.0f;
         params.jitter_hz = 4.5f;
     } else if (mode == 3) {
         // Tracking Error 2: compact lower-edge sync failure with faster line flutter.
@@ -165,8 +167,8 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
         params.chroma_smear_px = 9.0f * safe_stretch;
         params.luma_lag_px = 0.35f;
         params.luma_noise = 0.02f * safe_snow;
-        params.global_jitter_x = 1.5f * safe_wave;
-        params.global_jitter_y = 2.0f * safe_wave;
+        params.global_jitter_x = 0.0f; // Keep wave motion confined to the tracking band.
+        params.global_jitter_y = 0.0f;
         params.jitter_hz = 18.0f;
     }
     // Keep each Tracking Error profile's original band placement. Height
@@ -190,7 +192,15 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
     // DCP Snow is a visible, deterministic RF snow layer, not just the
     // low-amplitude luma-noise bed inside the tracking DSP. Keep source alpha.
     if (safe_snow > 0.0f) {
+        const float band_top = params.band_top_y;
+        const float band_bottom = params.band_bottom_y;
+        const float feather = params.band_feather;
         for (int y = 0; y < oh; ++y) {
+            const float ny = static_cast<float>(y) / static_cast<float>(std::max(1, oh - 1));
+            const float band_in = std::clamp((ny - (band_top - feather)) / std::max(0.001f, feather), 0.0f, 1.0f);
+            const float band_out = std::clamp(((band_bottom + feather) - ny) / std::max(0.001f, feather), 0.0f, 1.0f);
+            const float band_mask = std::min(band_in, band_out);
+            if (band_mask <= 0.0f) continue;
             for (int x = 0; x < ow; ++x) {
                 const std::uint32_t seed = static_cast<std::uint32_t>(frame) * 0x9E3779B9u
                     ^ static_cast<std::uint32_t>(x) * 0x85EBCA6Bu
@@ -200,7 +210,7 @@ void vhs_native_tracking(void* opaque, std::uint8_t* rgba, int width, int height
                 h ^= h >> 15; h *= 0x846CA68Bu;
                 h ^= h >> 16;
                 const float grain = static_cast<float>(h & 0x00FFFFFFu) / 16777215.0f;
-                const float mix = safe_snow * (0.18f + 0.62f * grain);
+                const float mix = safe_snow * band_mask * (0.18f + 0.62f * grain);
                 const std::size_t at = (static_cast<std::size_t>(y) * ow + x) * 4;
                 for (int c = 1; c <= 3; ++c) {
                     const float src = static_cast<float>(oriented[at + c]);
