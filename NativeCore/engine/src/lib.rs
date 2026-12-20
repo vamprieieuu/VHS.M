@@ -474,6 +474,17 @@ const DEVICE_ANSWERS_WITHIN: std::time::Duration = std::time::Duration::from_sec
 /// (Software rendering is slow in earnest: minutes for a large frame.)
 const SOFTWARE_ANSWERS_WITHIN: std::time::Duration = std::time::Duration::from_secs(600);
 
+/// Filter used when exporting without a CRT shader. Enlarge smoothly so
+/// low-resolution VHS looks don't become hard mosaics; retain area averaging
+/// for outputs that are smaller than the chain input.
+fn shader_bypass_resample_method(input: (u32, u32), output: (u32, u32)) -> DownscaleMethod {
+    if output.0 > input.0 || output.1 > input.1 {
+        DownscaleMethod::Bilinear
+    } else {
+        DownscaleMethod::Area
+    }
+}
+
 pub struct Engine {
     device: Arc<wgpu::Device>,
     queue: Arc<wgpu::Queue>,
@@ -1257,9 +1268,9 @@ impl Engine {
     /// An exported frame at exactly `out`: the chain at the size the preview
     /// renders it (`export::render_size`), box-filtered to `out` as the
     /// preview is to its window — so an export is the preview's picture (the
-    /// Mac's SupersampledPass). Without the CRT, the chain input enlarged
-    /// with hard edges to the next whole multiple and filtered down (the
-    /// Mac's ShaderBypass).
+    /// Mac's SupersampledPass). Without a CRT shader, VHS pictures are
+    /// enlarged with bilinear filtering instead of turning each low-resolution
+    /// sample into a hard-edged block. Pure downscales still use area averaging.
     pub fn render_export(&mut self, settings: &Settings, out: (u32, u32), earlier: Option<&mut FrameVisitor<'_>>) -> Result<Image> {
         self.begin(settings, None)?;
         let t = std::time::Instant::now();
@@ -1274,6 +1285,24 @@ impl Engine {
         // A Screen Loop also draws this frame's TV picture for the camera.
         self.howl_feed(&mut enc, &chain_input, settings)?;
         let (iw, ih) = (chain_input.width(), chain_input.height());
+        // The AE adapter intentionally removes the CRT shader panel. The
+        // upstream shaderless export path enlarges with nearest-neighbour,
+        // which turns every 128–320 px VHS preset into a grid of hard blocks.
+        // Keep the authored downscale, but interpolate it smoothly on the way
+        // back to the composition size. Pure downscales still use the box filter.
+        if settings.shader.is_none() {
+            if (iw, ih) == out {
+                return self.read_back(enc, &chain_input);
+            }
+            let method = shader_bypass_resample_method((iw, ih), out);
+            let scaled = self.downscale(&mut enc, &chain_input, DownscaleSpec {
+                width: out.0,
+                height: out.1,
+                method,
+                line_height: 1,
+            });
+            return self.read_back(enc, &scaled);
+        }
         let max = self.max_side;
         let fits = |size: (u32, u32)| size.0 >= 1 && size.1 >= 1 && size.0 <= max && size.1 <= max;
         if !fits(out) {
@@ -1768,6 +1797,22 @@ mod adapter_tests {
         assert_eq!(DownscaleSpec::for_width(640, (1920, 1080), DownscaleMethod::Area).height, 360);
         assert_eq!(DownscaleSpec::for_width(0, (1920, 1080), DownscaleMethod::Area).width, 16);
         assert_eq!(DownscaleSpec::for_width(1_000_000, (1920, 1080), DownscaleMethod::Area).width, 4096);
+    }
+
+    #[test]
+    fn shaderless_vhs_export_smooths_enlargement_but_keeps_area_for_shrinking() {
+        assert_eq!(
+            shader_bypass_resample_method((256, 144), (1920, 1080)),
+            DownscaleMethod::Bilinear
+        );
+        assert_eq!(
+            shader_bypass_resample_method((1920, 1080), (640, 360)),
+            DownscaleMethod::Area
+        );
+        assert_eq!(
+            shader_bypass_resample_method((640, 360), (640, 360)),
+            DownscaleMethod::Area
+        );
     }
 
     #[test]
