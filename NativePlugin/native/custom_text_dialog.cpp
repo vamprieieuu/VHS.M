@@ -1,6 +1,7 @@
 // Small native Windows text-entry dialog used by the VHS.M "Custom Text" button.
 #define NOMINMAX
 #include <windows.h>
+#pragma comment(lib, "user32.lib")
 #include <algorithm>
 #include <string>
 
@@ -62,7 +63,7 @@ LRESULT CALLBACK prompt_window_proc(HWND window, UINT message, WPARAM wparam, LP
         case kOkId: {
             if (context->edit && context->output && context->capacity > 0) {
                 wchar_t text[512] = {};
-                GetWindowTextW(context->edit, text, static_cast<int>(std::size(text)));
+                GetWindowTextW(context->edit, text, 512);
                 int out = 0;
                 for (const wchar_t* p = text; *p && out < context->capacity - 1 && out < 96; ++p) {
                     if (*p >= 32 && *p <= 126) context->output[out++] = static_cast<char>(*p);

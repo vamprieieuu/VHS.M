@@ -1793,7 +1793,7 @@ fn apply_controls(
                     .and_then(Value::as_object).cloned().unwrap_or_default();
                 let (key, stored) = match &c.binding {
                     Binding::ScreenEnable => ("enabled", Value::Bool(value >= 0.5)),
-                    Binding::ScreenMode => ("mode", Value::from(value.round().clamp(1.0,6.0))),
+                    Binding::ScreenMode => ("mode", Value::from(value.round().clamp(1.0,7.0))),
                     Binding::ScreenOpacity => ("opacity", Value::from(value.clamp(0.0,100.0))),
                     Binding::ScreenStrength => ("strength", Value::from(value.clamp(0.0,100.0))),
                     Binding::DateEnabled => ("date_enabled", Value::Bool(value >= 0.5)),
