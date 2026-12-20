@@ -23,6 +23,14 @@ extern "C" {
         state: *mut std::ffi::c_void, rgba: *mut u8, width: i32, height: i32, frame: i32, params: *const f32,
     );
 }
+#[cfg(windows)]
+extern "C" {
+    fn vhs_native_prompt_custom_text(
+        initial: *const std::os::raw::c_char,
+        output: *mut std::os::raw::c_char,
+        capacity: i32,
+    ) -> i32;
+}
 
 
 use crate::presets::{
@@ -186,7 +194,7 @@ impl AdobePluginInstance for Sequence {
                                 eprintln!("VHS.M: this adapter currently renders the 8-bpc ARGB32 path.");
                                 Err(ae::Error::BadCallbackParameter)
                             } else {
-                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &mut self.native_state)
+                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &mut self.native_state, custom_osd_text())
                             }
                         }
                         (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
@@ -537,9 +545,9 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Toggle { default: 0.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Type", Binding::ScreenMode,
         ControlKind::Popup {
-            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into()],
-            // Preserve existing numeric IDs so saved projects keep TV Error Bars and Signal Damage.
-            values: vec![1.0,2.0,5.0,6.0,3.0,4.0], default: 3.0 });
+            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into(),"Static Noise 3".into()],
+            // Preserve all existing numeric IDs; Static Noise 3 uses a new value.
+            values: vec![1.0,2.0,5.0,6.0,3.0,4.0,7.0], default: 3.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Opacity", Binding::ScreenOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 100.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Damage Strength", Binding::ScreenStrength,
@@ -1273,15 +1281,17 @@ impl AdobePluginGlobal for Plugin {
             let start = ParamID(60_000 + (i as u16) * 2);
             let end = ParamID(60_001 + (i as u16) * 2);
             params.add_group(start, end, &group.name, true, |p| {
-                for c in &group.controls { add_control(p, c)?; }
-                if group.name == "Screen Damage" {
-                    p.add_with_flags(
-                        ParamID(59_972),
-                        "Load Custom Text",
-                        ae::ButtonDef::setup(|d| { d.set_label("Load Custom Text"); }),
-                        ae::ParamFlag::SUPERVISE,
-                        ae::ParamUIFlags::NONE,
-                    )?;
+                for c in &group.controls {
+                    add_control(p, c)?;
+                    if matches!(&c.binding, Binding::OsdText) {
+                        p.add_with_flags(
+                            ParamID(59_972),
+                            "Custom Text",
+                            ae::ButtonDef::setup(|d| { d.set_label("Custom Text"); }),
+                            ae::ParamFlag::SUPERVISE,
+                            ae::ParamUIFlags::NONE,
+                        )?;
+                    }
                 }
                 Ok(())
             })?;
@@ -1314,8 +1324,12 @@ impl AdobePluginGlobal for Plugin {
                     return Ok(());
                 }
                 if params.index(ParamID(59_972)) == Some(param_index) {
-                    match load_custom_osd_text() {
-                        Ok(()) => {}
+                    let initial = custom_osd_text().unwrap_or_else(|| {
+                        selected_look(params).ok().map(|look| preset_custom_osd_text(&look)).unwrap_or_default()
+                    });
+                    match edit_custom_osd_text(&initial) {
+                        Ok(Some(text)) => set_custom_osd_text(text),
+                        Ok(None) => {}
                         Err(error) => out_data.set_return_msg(&format!("VHS.M Custom Text failed: {error}")),
                     }
                     return Ok(());
@@ -1439,38 +1453,57 @@ impl AdobePluginGlobal for Plugin {
 }
 
 
-static CUSTOM_OSD_TEXT: OnceLock<std::sync::Mutex<String>> = OnceLock::new();
+static CUSTOM_OSD_TEXT: OnceLock<std::sync::Mutex<Option<String>>> = OnceLock::new();
 
-fn custom_osd_text() -> String {
-    CUSTOM_OSD_TEXT.get_or_init(|| std::sync::Mutex::new(String::new()))
-        .lock().map(|text| text.clone()).unwrap_or_default()
+fn sanitize_custom_osd_text(text: &str) -> String {
+    text.chars()
+        .filter(|ch| ch.is_ascii() && (!ch.is_control() || *ch == ' '))
+        .take(96)
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn custom_osd_text() -> Option<String> {
+    CUSTOM_OSD_TEXT.get_or_init(|| std::sync::Mutex::new(None))
+        .lock().ok().and_then(|text| text.clone())
 }
 
 fn set_custom_osd_text(text: String) {
-    if let Ok(mut current) = CUSTOM_OSD_TEXT.get_or_init(|| std::sync::Mutex::new(String::new())).lock() {
-        *current = text.chars()
-            .filter(|ch| ch.is_ascii() && (!ch.is_control() || *ch == ' '))
-            .take(96)
-            .collect::<String>()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
+    if let Ok(mut current) = CUSTOM_OSD_TEXT.get_or_init(|| std::sync::Mutex::new(None)).lock() {
+        *current = Some(sanitize_custom_osd_text(&text));
     }
 }
 
-fn load_custom_osd_text() -> Result<(), String> {
-    let Some(path) = rfd::FileDialog::new()
-        .add_filter("Text file (*.txt)", &["txt"])
-        .set_title("Load VCR OSD Custom Text")
-        .pick_file() else { return Ok(()); };
-    let metadata = std::fs::metadata(&path).map_err(|e| format!("Cannot inspect text file: {e}"))?;
-    if metadata.len() > 4096 {
-        return Err("Custom OSD text file must be 4 KiB or smaller".into());
+fn preset_custom_osd_text(look: &Look) -> String {
+    look.raw.get("screen_damage").and_then(Value::as_object)
+        .and_then(|m| m.get("custom_text")).and_then(Value::as_str)
+        .map(sanitize_custom_osd_text).unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn edit_custom_osd_text(initial: &str) -> Result<Option<String>, String> {
+    use std::ffi::{CStr, CString};
+    let initial = sanitize_custom_osd_text(initial);
+    let initial_c = CString::new(initial).map_err(|_| "Custom text contains an invalid null byte".to_string())?;
+    let mut output = [0 as std::os::raw::c_char; 97];
+    let status = unsafe {
+        vhs_native_prompt_custom_text(initial_c.as_ptr(), output.as_mut_ptr(), output.len() as i32)
+    };
+    match status {
+        1 => {
+            let value = unsafe { CStr::from_ptr(output.as_ptr()) }.to_string_lossy().into_owned();
+            Ok(Some(sanitize_custom_osd_text(&value)))
+        }
+        0 => Ok(None),
+        _ => Err("Could not open the Custom Text editor".into()),
     }
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("Cannot read custom OSD text file: {e}"))?;
-    set_custom_osd_text(text);
-    Ok(())
+}
+
+#[cfg(not(windows))]
+fn edit_custom_osd_text(_initial: &str) -> Result<Option<String>, String> {
+    Err("The Custom Text editor is available in the Windows AEX build".into())
 }
 
 const PRESET_JSON_SCHEMA_VERSION: u64 = 1;
@@ -2361,11 +2394,8 @@ fn vcr_osd_keyword(index: usize, look: &Look) -> String {
         "AUTO TRACK", "CH 03", "CUSTOM TEXT",
     ];
     if index == 19 {
-        let from_look = look.raw.get("screen_damage").and_then(Value::as_object)
-            .and_then(|m| m.get("custom_text")).and_then(Value::as_str)
-            .map(str::to_string).unwrap_or_default();
-        let value = if from_look.is_empty() { custom_osd_text() } else { from_look };
-        if value.is_empty() { "CUSTOM TEXT".to_string() } else { value.chars().take(96).collect() }
+        let value = custom_osd_text().unwrap_or_else(|| preset_custom_osd_text(look));
+        if value.is_empty() { String::new() } else { value.chars().take(96).collect() }
     } else {
         WORDS.get(index.min(WORDS.len()-1)).unwrap_or(&"").to_string()
     }
@@ -2399,7 +2429,7 @@ fn screen_damage_config(look: &Look, time_seconds: f32) -> crate::screen_damage:
     use crate::screen_damage::{Config, TextConfig};
     let mut cfg = Config::default();
     cfg.enabled = screen_damage_bool(look,"enabled",false);
-    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,6.0) as u8;
+    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,7.0) as u8;
     cfg.opacity = (screen_damage_number(look,"opacity",100.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.strength = (screen_damage_number(look,"strength",65.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.time_seconds = time_seconds;
