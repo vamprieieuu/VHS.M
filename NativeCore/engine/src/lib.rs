@@ -1285,6 +1285,11 @@ impl Engine {
         // A Screen Loop also draws this frame's TV picture for the camera.
         self.howl_feed(&mut enc, &chain_input, settings)?;
         let (iw, ih) = (chain_input.width(), chain_input.height());
+        let max = self.max_side;
+        let fits = |size: (u32, u32)| size.0 >= 1 && size.1 >= 1 && size.0 <= max && size.1 <= max;
+        if !fits(out) {
+            return Err(anyhow!("this PC's graphics device can't make a {} × {} picture (1 to {max} px on a side): export it smaller", out.0, out.1));
+        }
         // The AE adapter intentionally removes the CRT shader panel. The
         // upstream shaderless export path enlarges with nearest-neighbour,
         // which turns every 128–320 px VHS preset into a grid of hard blocks.
@@ -1302,11 +1307,6 @@ impl Engine {
                 line_height: 1,
             });
             return self.read_back(enc, &scaled);
-        }
-        let max = self.max_side;
-        let fits = |size: (u32, u32)| size.0 >= 1 && size.1 >= 1 && size.0 <= max && size.1 <= max;
-        if !fits(out) {
-            return Err(anyhow!("this PC's graphics device can't make a {} × {} picture (1 to {max} px on a side): export it smaller", out.0, out.1));
         }
         let render_size = match &settings.shader {
             Some(_) => export::render_size((iw, ih), out),
