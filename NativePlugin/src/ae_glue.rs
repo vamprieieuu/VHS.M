@@ -1264,6 +1264,21 @@ impl AdobePluginGlobal for Plugin {
             ae::ParamFlag::SUPERVISE,
             ae::ParamUIFlags::NONE,
         )?;
+        params.add_with_flags(
+            ParamID(59_973),
+            "OSD Text Revision",
+            ae::FloatSliderDef::setup(|d| {
+                d.set_valid_min(0.0);
+                d.set_valid_max(1_000_000.0);
+                d.set_slider_min(0.0);
+                d.set_slider_max(1_000_000.0);
+                d.set_default(0.0);
+                d.set_precision(ae::Precision::Integer);
+                d.set_value(d.default());
+            }),
+            ae::ParamFlag::CANNOT_TIME_VARY | ae::ParamFlag::CANNOT_INTERP,
+            ae::ParamUIFlags::INVISIBLE,
+        )?;
         params.add_group(ParamID(59_980), ParamID(59_981), "Presets", false, |p| {
             p.add_with_flags(ParamID(1), "VHS Tape", ae::PopupDef::setup(|d| {
                 d.set_options(&tape_refs);
@@ -1489,17 +1504,27 @@ fn clear_custom_osd_text() {
 }
 
 fn refresh_osd_text_param(params: &mut ae::Parameters<ParamID>) -> Result<(), ae::Error> {
+    // Keep the visible selector on the user's current choice, and increment a
+    // hidden parameter so AE's render cache sees a real parameter-value change.
     let set = controls()?;
     let control = set.controls.iter()
         .find(|control| matches!(&control.binding, Binding::OsdText))
         .ok_or(ae::Error::Generic)?;
-    let mut param = params.get_mut(ParamID(control.id))?;
+    let mut selector = params.get_mut(ParamID(control.id))?;
     {
-        let mut popup = param.as_popup_mut()?;
+        let mut popup = selector.as_popup_mut()?;
         let current_value = popup.value();
         popup.set_value(current_value);
     }
-    param.set_change_flag(ae::ChangeFlag::CHANGED_VALUE, true);
+    selector.set_change_flag(ae::ChangeFlag::CHANGED_VALUE, true);
+
+    let mut revision_param = params.get_mut(ParamID(59_973))?;
+    {
+        let mut revision = revision_param.as_float_slider_mut()?;
+        let next = (revision.value() + 1.0) % 1_000_000.0;
+        revision.set_value(next);
+    }
+    revision_param.set_change_flag(ae::ChangeFlag::CHANGED_VALUE, true);
     Ok(())
 }
 
