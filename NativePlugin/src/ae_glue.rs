@@ -3019,8 +3019,16 @@ mod native_dsp_tests {
         let set = build_controls().expect("control schema");
         let enabled = set.controls.iter().find(|c| matches!(&c.binding, Binding::DownscaleEnabled)).unwrap();
         let width = set.controls.iter().find(|c| matches!(&c.binding, Binding::DownscaleWidth)).unwrap();
-        assert!(matches!(&enabled.kind, ControlKind::Toggle { default: 1.0 }));
-        assert!(matches!(&width.kind, ControlKind::Float { default: 4026.0, .. }));
+        let enabled_default = match &enabled.kind {
+            ControlKind::Toggle { default } => *default,
+            _ => panic!("Enable downscale must be a toggle"),
+        };
+        let width_default = match &width.kind {
+            ControlKind::Float { default, .. } => *default,
+            _ => panic!("Output width must be a slider"),
+        };
+        assert_eq!(enabled_default, 1.0);
+        assert_eq!(width_default, 4026.0);
     }
 
     #[test]
