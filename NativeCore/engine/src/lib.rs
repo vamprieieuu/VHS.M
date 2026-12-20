@@ -1295,7 +1295,7 @@ impl Engine {
         // which turns every 128–320 px VHS preset into a grid of hard blocks.
         // Keep the authored downscale, but interpolate it smoothly on the way
         // back to the composition size. Pure downscales still use the box filter.
-        if settings.shader.is_none() {
+        if settings.shader.is_none() && settings.digital.is_none() {
             if (iw, ih) == out {
                 return self.read_back(enc, &chain_input);
             }
