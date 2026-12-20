@@ -102,7 +102,7 @@ extern "C" int vhs_native_prompt_custom_text(const char* initial, char* output, 
         cls.cbSize = sizeof(cls);
         cls.lpfnWndProc = prompt_window_proc;
         cls.hInstance = GetModuleHandleW(nullptr);
-        cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
         cls.hbrBackground = reinterpret_cast<HBRUSH>(static_cast<INT_PTR>(COLOR_BTNFACE + 1));
         cls.lpszClassName = kClassName;
         window_class = RegisterClassExW(&cls);
