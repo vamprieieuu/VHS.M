@@ -1039,9 +1039,11 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             settings.entry("chroma_snow_intensity").or_insert(Value::from(0.0));
         }
     }
-    // Every built-in Tape and Glitch preset starts at the same full-width
-    // downscale setting. Keep each preset's resampling filter unchanged.
-    apply_preset_downscale_defaults(&mut look);
+    // Every actual Tape or Glitch preset starts at the same full-width
+    // downscale setting. Selecting None in both menus remains a true bypass.
+    if has_tape || glitch_choice >= 2 {
+        apply_preset_downscale_defaults(&mut look);
+    }
     Ok(look)
 }
 
