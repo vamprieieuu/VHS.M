@@ -545,9 +545,9 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Toggle { default: 0.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Type", Binding::ScreenMode,
         ControlKind::Popup {
-            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into(),"Static Noise 3".into()],
-            // Preserve all existing numeric IDs; Static Noise 3 uses a new value.
-            values: vec![1.0,2.0,5.0,6.0,3.0,4.0,7.0], default: 3.0 });
+            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into()],
+            // Preserve existing numeric IDs for saved projects.
+            values: vec![1.0,2.0,5.0,6.0,3.0,4.0], default: 3.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Opacity", Binding::ScreenOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 100.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Damage Strength", Binding::ScreenStrength,
@@ -1328,7 +1328,13 @@ impl AdobePluginGlobal for Plugin {
                         selected_look(params).ok().map(|look| preset_custom_osd_text(&look)).unwrap_or_default()
                     });
                     match edit_custom_osd_text(&initial) {
-                        Ok(Some(text)) => set_custom_osd_text(text),
+                        Ok(Some(text)) => {
+                            set_custom_osd_text(text);
+                            // The button itself has no render value. Mark the OSD
+                            // selector changed so After Effects invalidates the frame
+                            // immediately, without requiring PLAY/STOP to be selected.
+                            refresh_osd_text_param(params)?;
+                        }
                         Ok(None) => {}
                         Err(error) => out_data.set_return_msg(&format!("VHS.M Custom Text failed: {error}")),
                     }
@@ -1480,6 +1486,21 @@ fn clear_custom_osd_text() {
     if let Ok(mut current) = CUSTOM_OSD_TEXT.get_or_init(|| std::sync::Mutex::new(None)).lock() {
         *current = None;
     }
+}
+
+fn refresh_osd_text_param(params: &mut ae::Parameters<ParamID>) -> Result<(), ae::Error> {
+    let set = controls()?;
+    let control = set.controls.iter()
+        .find(|control| matches!(&control.binding, Binding::OsdText))
+        .ok_or(ae::Error::Generic)?;
+    let mut param = params.get_mut(ParamID(control.id))?;
+    {
+        let mut popup = param.as_popup_mut()?;
+        let current_value = popup.value();
+        popup.set_value(current_value);
+    }
+    param.set_change_flag(ae::ChangeFlag::CHANGED_VALUE, true);
+    Ok(())
 }
 
 fn preset_custom_osd_text(look: &Look) -> String {
@@ -1800,7 +1821,7 @@ fn apply_controls(
                     .and_then(Value::as_object).cloned().unwrap_or_default();
                 let (key, stored) = match &c.binding {
                     Binding::ScreenEnable => ("enabled", Value::Bool(value >= 0.5)),
-                    Binding::ScreenMode => ("mode", Value::from(value.round().clamp(1.0,7.0))),
+                    Binding::ScreenMode => ("mode", Value::from(value.round().clamp(1.0,6.0))),
                     Binding::ScreenOpacity => ("opacity", Value::from(value.clamp(0.0,100.0))),
                     Binding::ScreenStrength => ("strength", Value::from(value.clamp(0.0,100.0))),
                     Binding::DateEnabled => ("date_enabled", Value::Bool(value >= 0.5)),
@@ -2436,7 +2457,7 @@ fn screen_damage_config(look: &Look, time_seconds: f32) -> crate::screen_damage:
     use crate::screen_damage::{Config, TextConfig};
     let mut cfg = Config::default();
     cfg.enabled = screen_damage_bool(look,"enabled",false);
-    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,7.0) as u8;
+    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,6.0) as u8;
     cfg.opacity = (screen_damage_number(look,"opacity",100.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.strength = (screen_damage_number(look,"strength",65.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.time_seconds = time_seconds;
@@ -3024,6 +3045,20 @@ mod native_dsp_tests {
         let mut disabled = Image::new(width as u32, height as u32, original.clone());
         apply_tape_wrinkle(&mut disabled, 18, 5.0, 0.0, 55.0);
         assert_eq!(disabled.rgba, original, "zero Percent Chance must disable the wrinkle");
+    }
+
+    #[test]
+    fn custom_osd_text_is_used_only_for_the_custom_keyword() {
+        let mut look = Look::default();
+        let mut screen = Map::new();
+        screen.insert("custom_text".into(), Value::String("MY CUSTOM VCR".into()));
+        look.raw.insert("screen_damage".into(), Value::Object(screen));
+        set_custom_osd_text("USER ENTERED TEXT".into());
+        assert_eq!(vcr_osd_keyword(19, &look), "USER ENTERED TEXT");
+        assert_eq!(vcr_osd_keyword(1, &look), "PLAY");
+        assert_eq!(vcr_osd_keyword(2, &look), "STOP");
+        clear_custom_osd_text();
+        assert_eq!(vcr_osd_keyword(19, &look), "MY CUSTOM VCR");
     }
 
     #[test]

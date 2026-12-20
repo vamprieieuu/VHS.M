@@ -40,7 +40,7 @@ impl Default for TextConfig {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub enabled: bool,
-    /// 0=input, 1=blue, 2=green, 3=TV color bars/error, 4=damaged signal, 5-7=static shaders.
+    /// 0=input, 1=blue, 2=green, 3=TV color bars/error, 4=damaged signal, 5-6=static shaders.
     pub mode: u8,
     pub opacity: f32,
     pub strength: f32,
@@ -591,21 +591,5 @@ mod tests {
             "Static Noise 2 must preserve alpha");
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn static_noise_3_generates_the_screen_and_preserves_source_alpha() {
-        let mut cfg = Config::default();
-        cfg.enabled = true;
-        cfg.mode = 7;
-        cfg.opacity = 1.0;
-        cfg.time_seconds = 0.25;
-        let mut pixels = vec![80u8; 96 * 64 * 4];
-        for pixel in pixels.chunks_exact_mut(4) { pixel[3] = 173; }
-        let original = pixels.clone();
-        compose(&mut pixels, 96, 64, 6, &cfg);
-        assert_ne!(pixels, original, "Static Noise 3 must render its own generated screen");
-        assert!(pixels.chunks_exact(4).all(|pixel| pixel[3] == 173),
-            "Static Noise 3 must preserve source alpha");
-    }
 
 }
