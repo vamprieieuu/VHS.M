@@ -3017,10 +3017,10 @@ mod native_dsp_tests {
     #[test]
     fn downscale_controls_start_at_4026px_and_enabled() {
         let set = build_controls().expect("control schema");
-        let enabled = set.controls.iter().find(|c| matches!(c.binding, Binding::DownscaleEnabled)).unwrap();
-        let width = set.controls.iter().find(|c| matches!(c.binding, Binding::DownscaleWidth)).unwrap();
-        assert!(matches!(enabled.kind, ControlKind::Toggle { default: 1.0 }));
-        assert!(matches!(width.kind, ControlKind::Float { default: 4026.0, .. }));
+        let enabled = set.controls.iter().find(|c| matches!(&c.binding, Binding::DownscaleEnabled)).unwrap();
+        let width = set.controls.iter().find(|c| matches!(&c.binding, Binding::DownscaleWidth)).unwrap();
+        assert!(matches!(&enabled.kind, ControlKind::Toggle { default: 1.0 }));
+        assert!(matches!(&width.kind, ControlKind::Float { default: 4026.0, .. }));
     }
 
     #[test]
