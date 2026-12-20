@@ -328,10 +328,12 @@ fn build_controls() -> Result<ControlSet, String> {
     // One Blend In switch affects only noise families which are enabled in the selected preset.
     push_control(&mut groups, &mut all, &mut id, 0, "Blend In", Binding::NoiseBlendIn("all".into()),
         ControlKind::Toggle { default: 1.0 });
-    let down_enabled = base.downscale_enabled.unwrap_or(true);
+    // Match the selected-preset policy on the first frame, before the user
+    // changes either Tape or Glitch selector.
+    let down_enabled = true;
     push_control(&mut groups, &mut all, &mut id, 3, "Enable downscale", Binding::DownscaleEnabled, ControlKind::Toggle { default: down_enabled as u8 as f64 });
     push_control(&mut groups, &mut all, &mut id, 3, "Output width (px)", Binding::DownscaleWidth,
-        ControlKind::Float { min: 16.0, max: 4096.0, default: base.downscale_width.unwrap_or(320) as f64, step: 1.0 });
+        ControlKind::Float { min: 16.0, max: 4096.0, default: PRESET_DOWNSCALE_WIDTH as f64, step: 1.0 });
     let methods = DownscaleMethod::ALL.iter().map(|m| m.display_name().to_string()).collect::<Vec<_>>();
     let method_values = DownscaleMethod::ALL.iter().enumerate().map(|(i, _)| i as f64).collect::<Vec<_>>();
     let method_default = DownscaleMethod::ALL.iter().position(|m| Some(*m) == base.downscale_method).unwrap_or(0) as f64;
@@ -887,6 +889,13 @@ fn tape_choice_entries() -> Vec<(String, Option<usize>)> {
     entries
 }
 
+const PRESET_DOWNSCALE_WIDTH: u32 = 4026;
+
+fn apply_preset_downscale_defaults(look: &mut Look) {
+    look.downscale_enabled = Some(true);
+    look.downscale_width = Some(PRESET_DOWNSCALE_WIDTH);
+}
+
 fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     let tape_choice = params.get(ParamID(1))?.as_popup()?.value();
     let glitch_choice = params.get(ParamID(2))?.as_popup()?.value();
@@ -1030,6 +1039,9 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             settings.entry("chroma_snow_intensity").or_insert(Value::from(0.0));
         }
     }
+    // Every built-in Tape and Glitch preset starts at the same full-width
+    // downscale setting. Keep each preset's resampling filter unchanged.
+    apply_preset_downscale_defaults(&mut look);
     Ok(look)
 }
 
@@ -1800,6 +1812,11 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
 
     if let Some(saved) = object.get("parameters").and_then(Value::as_object) {
         for control in &set.controls {
+            // Imported preset files cannot put the global Downscale controls
+            // back to a low-resolution value.
+            if matches!(&control.binding, Binding::DownscaleEnabled | Binding::DownscaleWidth) {
+                continue;
+            }
             let key = preset_binding_key(&control.binding);
             let Some(value) = saved.get(&key).and_then(Value::as_f64).filter(|v| v.is_finite()) else {
                 continue;
@@ -2982,6 +2999,28 @@ mod native_dsp_tests {
         assert_eq!(preset_binding_key(&Binding::Ntsc("chroma_noise".into())), "ntsc.chroma_noise");
         assert_eq!(preset_binding_key(&Binding::NativeTrackingPreset), "tracking_error.mode");
         assert_eq!(preset_binding_key(&Binding::VhsProSharpen), "vhs.sharpen");
+    }
+
+    #[test]
+    fn every_embedded_preset_uses_4026px_downscale_without_changing_its_filter() {
+        for (name, json) in PRESETS {
+            let mut look = Look::parse(json)
+                .unwrap_or_else(|e| panic!("preset {name} failed to parse: {e}"));
+            let original_method = look.downscale_method;
+            apply_preset_downscale_defaults(&mut look);
+            assert_eq!(look.downscale_enabled, Some(true), "preset {name}");
+            assert_eq!(look.downscale_width, Some(4026), "preset {name}");
+            assert_eq!(look.downscale_method, original_method, "preset {name} filter must stay intact");
+        }
+    }
+
+    #[test]
+    fn downscale_controls_start_at_4026px_and_enabled() {
+        let set = build_controls().expect("control schema");
+        let enabled = set.controls.iter().find(|c| matches!(c.binding, Binding::DownscaleEnabled)).unwrap();
+        let width = set.controls.iter().find(|c| matches!(c.binding, Binding::DownscaleWidth)).unwrap();
+        assert!(matches!(enabled.kind, ControlKind::Toggle { default: 1.0 }));
+        assert!(matches!(width.kind, ControlKind::Float { default: 4026.0, .. }));
     }
 
     #[test]
