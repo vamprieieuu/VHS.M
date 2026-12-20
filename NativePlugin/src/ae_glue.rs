@@ -194,7 +194,7 @@ impl AdobePluginInstance for Sequence {
                                 eprintln!("VHS.M: this adapter currently renders the 8-bpc ARGB32 path.");
                                 Err(ae::Error::BadCallbackParameter)
                             } else {
-                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &mut self.native_state, custom_osd_text())
+                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &mut self.native_state)
                             }
                         }
                         (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
@@ -1476,6 +1476,12 @@ fn set_custom_osd_text(text: String) {
     }
 }
 
+fn clear_custom_osd_text() {
+    if let Ok(mut current) = CUSTOM_OSD_TEXT.get_or_init(|| std::sync::Mutex::new(None)).lock() {
+        *current = None;
+    }
+}
+
 fn preset_custom_osd_text(look: &Look) -> String {
     look.raw.get("screen_damage").and_then(Value::as_object)
         .and_then(|m| m.get("custom_text")).and_then(Value::as_str)
@@ -1619,8 +1625,7 @@ fn save_preset_json(params: &ae::Parameters<ParamID>) -> Result<(), String> {
         }
         parameters.insert(preset_binding_key(&control.binding), Value::from(value));
     }
-    let custom_text = custom_osd_text();
-    if !custom_text.is_empty() {
+    if let Some(custom_text) = custom_osd_text().filter(|text| !text.is_empty()) {
         parameters.insert("screen_damage.custom_text".into(), Value::String(custom_text));
     }
 
@@ -1756,9 +1761,11 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
             set_control_value(params, control, value)
                 .map_err(|e| format!("Could not import {}: {e}", control.label))?;
         }
-        let custom_text = saved.get("screen_damage.custom_text")
-            .and_then(Value::as_str).unwrap_or_default();
-        set_custom_osd_text(custom_text.to_string());
+        if let Some(custom_text) = saved.get("screen_damage.custom_text").and_then(Value::as_str) {
+            set_custom_osd_text(custom_text.to_string());
+        } else {
+            clear_custom_osd_text();
+        }
     }
     Ok(())
 }
