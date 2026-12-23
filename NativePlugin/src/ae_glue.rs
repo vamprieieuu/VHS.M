@@ -190,11 +190,22 @@ impl AdobePluginInstance for Sequence {
                 let result = (|| -> Result<(), ae::Error> {
                     match (input, output) {
                         (Some(input), Ok(Some(output))) => {
-                            if input.pixel_format()? != ae::PixelFormat::Argb32 || output.pixel_format()? != ae::PixelFormat::Argb32 {
-                                eprintln!("VHS.M: this adapter currently renders the 8-bpc ARGB32 path.");
+                            let input_format = input.pixel_format()?;
+                            let output_format = output.pixel_format()?;
+                            if input_format != output_format {
                                 Err(ae::Error::BadCallbackParameter)
                             } else {
-                                render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &mut self.native_state)
+                                match input_format {
+                                    ae::PixelFormat::Argb32 | ae::PixelFormat::Argb64 | ae::PixelFormat::Argb128 => {
+                                        render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &mut self.native_state)
+                                    }
+                                    _ => {
+                                        // Unsupported host formats must not abort an export.
+                                        // Preserve the frame until a native path exists for them.
+                                        let mut output = output;
+                                        output.copy_from(&input, None, None)
+                                    }
+                                }
                             }
                         }
                         (_, Ok(None)) | (None, Ok(Some(_))) => Ok(()),
@@ -2225,6 +2236,100 @@ fn from_rgba8(rgba: &[u8], output: &mut ae::Layer) {
     }
 }
 
+fn channel_16_to_8(value: u16) -> u8 {
+    (((value as u32 * 255) + 16_384) / 32_768).min(255) as u8
+}
+
+fn channel_f32_to_8(value: f32) -> u8 {
+    if !value.is_finite() { return 0; }
+    (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
+
+fn channel_8_to_16(value: u8) -> u16 {
+    ((value as u32 * 32_768 + 127) / 255) as u16
+}
+
+fn channel_8_to_f32(value: u8) -> f32 {
+    value as f32 / 255.0
+}
+
+// Convert AE's native ARGB worlds into the engine's compact RGBA8 frame.
+// The processing engine is 8-bit; 16/32-bpc AE projects are supported by
+// explicit, bounded conversion rather than failing the entire render.
+fn to_rgba8_depth(input: &ae::Layer, out_w: usize, out_h: usize, depth: i16) -> Vec<u8> {
+    if depth == 8 { return to_rgba8(input, out_w, out_h); }
+    let bytes_per_channel = match depth { 16 => 2usize, 32 => 4usize, _ => return vec![0; out_w.saturating_mul(out_h).saturating_mul(4)] };
+    let pixel_bytes = bytes_per_channel * 4;
+    let mut rgba = vec![0u8; out_w.saturating_mul(out_h).saturating_mul(4)];
+    for px in rgba.chunks_exact_mut(4) { px[3] = 255; }
+    let origin = input.origin();
+    let (ox, oy) = (origin.h.max(0) as usize, origin.v.max(0) as usize);
+    let src = input.buffer();
+    let copy_w = input.width().min(out_w.saturating_sub(ox));
+    let copy_h = input.height().min(out_h.saturating_sub(oy));
+    for y in 0..copy_h {
+        let row = row_start(input, y);
+        if row >= src.len() { continue; }
+        for x in 0..copy_w {
+            let p = match row.checked_add(x.saturating_mul(pixel_bytes)) {
+                Some(p) if p.checked_add(pixel_bytes).is_some_and(|end| end <= src.len()) => p,
+                _ => break,
+            };
+            let mut argb = [0u8; 4];
+            for channel in 0..4 {
+                let offset = p + channel * bytes_per_channel;
+                argb[channel] = if depth == 16 {
+                    channel_16_to_8(u16::from_ne_bytes([src[offset], src[offset + 1]]))
+                } else {
+                    channel_f32_to_8(f32::from_ne_bytes([
+                        src[offset], src[offset + 1], src[offset + 2], src[offset + 3],
+                    ]))
+                };
+            }
+            let o = ((y + oy) * out_w + x + ox) * 4;
+            rgba[o] = argb[1];
+            rgba[o + 1] = argb[2];
+            rgba[o + 2] = argb[3];
+            rgba[o + 3] = argb[0];
+        }
+    }
+    rgba
+}
+
+fn from_rgba8_depth(rgba: &[u8], output: &mut ae::Layer, depth: i16) {
+    if depth == 8 { return from_rgba8(rgba, output); }
+    let bytes_per_channel = match depth { 16 => 2usize, 32 => 4usize, _ => return };
+    let pixel_bytes = bytes_per_channel * 4;
+    let (w, h) = (output.width(), output.height());
+    let starts: Vec<usize> = (0..h).map(|y| row_start(output, y)).collect();
+    let dst = output.buffer_mut();
+    for y in 0..h {
+        for x in 0..w {
+            let p = match starts[y].checked_add(x.saturating_mul(pixel_bytes)) {
+                Some(p) if p.checked_add(pixel_bytes).is_some_and(|end| end <= dst.len()) => p,
+                _ => break,
+            };
+            let o = match y.checked_mul(w).and_then(|v| v.checked_add(x)).and_then(|v| v.checked_mul(4)) {
+                Some(o) if o.checked_add(4).is_some_and(|end| end <= rgba.len()) => o,
+                _ => break,
+            };
+            let argb = [rgba[o + 3], rgba[o], rgba[o + 1], rgba[o + 2]];
+            for channel in 0..4 {
+                let offset = p + channel * bytes_per_channel;
+                if depth == 16 {
+                    dst[offset..offset + 2].copy_from_slice(&channel_8_to_16(argb[channel]).to_ne_bytes());
+                } else {
+                    dst[offset..offset + 4].copy_from_slice(&channel_8_to_f32(argb[channel]).to_ne_bytes());
+                }
+            }
+        }
+    }
+}
+
+fn effective_downscale_width(requested: u32, source_width: u32, output_width: u32) -> u32 {
+    requested.max(16).min(source_width.min(output_width).max(16))
+}
+
 fn noise_master_enabled(look: &Look) -> bool {
     if look.ntsc_enabled == Some(false) { return false; }
     look.noise_enabled.unwrap_or_else(|| {
@@ -2555,8 +2660,22 @@ fn render(
         (in_data.current_time() / in_data.time_step()).max(0) as i64
     } else { 0 };
     let time = in_data.current_timestamp();
-    let source = Image::new(w as u32, h as u32, to_rgba8(input, w, h));
+    let depth = input.bit_depth();
+    if depth != output.bit_depth() {
+        return Err(ae::Error::BadCallbackParameter);
+    }
+    let source = Image::new(w as u32, h as u32, to_rgba8_depth(input, w, h, depth));
     let mut source = look.crop.map(|crop| crop.apply(&source)).unwrap_or(source);
+    if look.downscale_enabled.unwrap_or(false) {
+        // Keep the UI's requested width, but never create a larger intermediate
+        // than the current AE frame. Preview frames are therefore processed at
+        // preview resolution; final renders use their actual frame dimensions.
+        look.downscale_width = Some(effective_downscale_width(
+            look.downscale_width.unwrap_or(PRESET_DOWNSCALE_WIDTH),
+            source.width,
+            w as u32,
+        ));
+    }
     // Bake the generated screen and independent OSD slots into the source
     // before any tape/NTSC stages, so all downstream VHS processing affects them.
     let screen_cfg = screen_damage_config(&look, time as f32);
@@ -2710,7 +2829,7 @@ fn render(
             result.width as i32, result.height as i32, frame.clamp(0, i32::MAX as i64) as i32,
             height, coverage, position_x, position_y, wave, snow, stretch, intensity, shadow, tracking_mode, direction); }
     }
-    from_rgba8(&result.rgba, &mut output);
+    from_rgba8_depth(&result.rgba, &mut output, depth);
     Ok(())
 }
 
@@ -2731,6 +2850,27 @@ mod native_dsp_tests {
             }
         }
         pixels
+    }
+
+    #[test]
+    fn ae_depth_conversion_uses_the_expected_channel_ranges() {
+        assert_eq!(channel_16_to_8(0), 0);
+        assert_eq!(channel_16_to_8(16_384), 128);
+        assert_eq!(channel_16_to_8(32_768), 255);
+        assert_eq!(channel_f32_to_8(-0.5), 0);
+        assert_eq!(channel_f32_to_8(0.5), 128);
+        assert_eq!(channel_f32_to_8(1.0), 255);
+        assert_eq!(channel_f32_to_8(f32::NAN), 0);
+        assert_eq!(channel_8_to_16(255), 32_768);
+        assert!((channel_8_to_f32(128) - 128.0 / 255.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn preset_width_never_upscales_past_the_ae_frame() {
+        assert_eq!(effective_downscale_width(4026, 1920, 1920), 1920);
+        assert_eq!(effective_downscale_width(4026, 640, 640), 640);
+        assert_eq!(effective_downscale_width(128, 1920, 1920), 128);
+        assert_eq!(effective_downscale_width(4026, 1920, 640), 640);
     }
 
     #[test]
