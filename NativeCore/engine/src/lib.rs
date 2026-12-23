@@ -1278,6 +1278,9 @@ impl Engine {
         self.last_prepare_ms = t.elapsed().as_secs_f64() * 1000.0;
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         let chain_input = match settings.downscale {
+            // A width equal to or larger than the source cannot downscale it.
+            // Avoid allocating and dispatching two full-frame GPU textures.
+            Some(spec) if spec.width >= input.width() && spec.height >= input.height() => input,
             Some(spec) => self.downscale(&mut enc, &input, spec),
             None => input,
         };
