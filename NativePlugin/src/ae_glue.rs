@@ -1347,6 +1347,14 @@ impl AdobePluginGlobal for Plugin {
         params: &mut ae::Parameters<ParamID>,
     ) -> Result<(), ae::Error> {
         match command {
+            ae::Command::GlobalSetup => {
+                // This effect uses SmartRender for all supported frame depths.
+                // DeepColorAware enables 16-bpc projects; FloatColorAware must
+                // be paired with SupportsSmartRender for 32-bpc float projects.
+                out_data.set_out_flag(ae::OutFlags::DeepColorAware, true);
+                out_data.set_out_flag2(ae::OutFlags2::SupportsSmartRender, true);
+                out_data.set_out_flag2(ae::OutFlags2::FloatColorAware, true);
+            }
             ae::Command::About => out_data.set_return_msg("VHS.M — NTSCRT native processing engine"),
             ae::Command::UserChangedParam { param_index } => {
                 if params.index(ParamID(59_970)) == Some(param_index) {
