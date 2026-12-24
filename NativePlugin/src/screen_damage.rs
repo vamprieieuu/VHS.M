@@ -434,6 +434,44 @@ pub fn compose(rgba: &mut [u8], width: usize, height: usize, frame: i64, cfg: &C
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn every_vhsm_screen_type_renders_a_distinct_deterministic_frame_and_preserves_alpha() {
+        let width = 96usize;
+        let height = 64usize;
+        let mut outputs = Vec::new();
+        for mode in 7u8..=11u8 {
+            let mut cfg = Config::default();
+            cfg.enabled = true;
+            cfg.mode = mode;
+            cfg.opacity = 1.0;
+            cfg.strength = 1.0;
+            cfg.engine_seed = 17.0;
+            cfg.engine_scale = 520.0;
+            cfg.engine_drift = 0.32;
+            cfg.engine_distortion = 0.72;
+            cfg.time_seconds = 1.25;
+            let mut frame = vec![48u8; width * height * 4];
+            for px in frame.chunks_exact_mut(4) { px[3] = 173; }
+            let mut repeat = frame.clone();
+            compose(&mut frame, width, height, 37, &cfg);
+            compose(&mut repeat, width, height, 37, &cfg);
+            assert_eq!(frame, repeat, "VHSM mode {mode} must be deterministic for the same frame");
+            assert!(frame.chunks_exact(4).all(|px| px[3] == 173),
+                "VHSM mode {mode} must preserve source alpha");
+            assert_ne!(frame, vec![48u8; width * height * 4],
+                "VHSM mode {mode} must change the source image");
+            outputs.push(frame);
+        }
+        for i in 0..outputs.len() {
+            for j in (i + 1)..outputs.len() {
+                assert_ne!(outputs[i], outputs[j],
+                    "VHSM screen modes {} and {} must not collapse to the same render",
+                    i + 7, j + 7);
+            }
+        }
+    }
+
     #[test]
     fn disabled_screen_is_pixel_exact_bypass() {
         let mut pixels = vec![80u8; 16*12*4];
