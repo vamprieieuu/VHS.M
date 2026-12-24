@@ -65,7 +65,7 @@ extern "C" void vhs_native_vhsm_engine(
     const Fp drift=clamp01(drift_value), distortion=clamp01(distortion_value);
     const bool tv=(mode==9), blotchy=(mode==10), waves=(mode==11);
     const int octaves=tv?1:(blotchy?4:4);
-    const Fp wave_amount=(waves?1.0:(mode==7?distortion:0.0))*60.0;
+    const Fp wave_amount=(waves?std::min(1.0,distortion*1.7):(mode==7?distortion:0.0))*60.0;
     const Fp streak=(mode==8 || mode==7 || waves)?1.0:0.0;
 
     for(int y=0;y<height;++y) {
