@@ -44,7 +44,8 @@ impl Default for TextConfig {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub enabled: bool,
-    /// 0=input, 1=blue, 2=green, 3=TV color bars/error, 4=damaged signal, 5-6=static shaders.
+    /// 0=input, 1=blue, 2=green, 3=TV color bars/error, 4=damaged signal,
+    /// 5-6=the two independent static shader ports, 7=the imported VHSM color-static/wave engine.
     pub mode: u8,
     pub opacity: f32,
     pub strength: f32,
@@ -552,6 +553,25 @@ mod tests {
     }
 
     #[cfg(windows)]
+    #[cfg(windows)]
+    #[test]
+    fn vhsm_color_static_waves_renders_and_preserves_alpha() {
+        let mut cfg = Config::default();
+        cfg.enabled = true;
+        cfg.mode = 7;
+        cfg.opacity = 1.0;
+        cfg.strength = 1.0;
+        cfg.time_seconds = 1.25;
+        let mut pixels = vec![80u8; 96 * 64 * 4];
+        for pixel in pixels.chunks_exact_mut(4) { pixel[3] = 173; }
+        compose(&mut pixels, 96, 64, 30, &cfg);
+        assert!(
+            pixels.chunks_exact(4).any(|p| p[0] != 80 || p[1] != 80 || p[2] != 80),
+            "VHSM screen type must render generated color static"
+        );
+        assert!(pixels.chunks_exact(4).all(|p| p[3] == 173), "source alpha must be preserved");
+    }
+
     #[test]
     fn static_noise_1_is_animated_grayscale_and_preserves_alpha() {
         let mut cfg = Config::default();
