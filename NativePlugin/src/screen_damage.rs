@@ -453,14 +453,15 @@ mod tests {
             cfg.time_seconds = 1.25;
             let mut frame = vec![48u8; width * height * 4];
             for px in frame.chunks_exact_mut(4) { px[3] = 173; }
+            let original = frame.clone();
             let mut repeat = frame.clone();
             compose(&mut frame, width, height, 37, &cfg);
             compose(&mut repeat, width, height, 37, &cfg);
             assert_eq!(frame, repeat, "VHSM mode {mode} must be deterministic for the same frame");
             assert!(frame.chunks_exact(4).all(|px| px[3] == 173),
                 "VHSM mode {mode} must preserve source alpha");
-            assert_ne!(frame, vec![48u8; width * height * 4],
-                "VHSM mode {mode} must change the source image");
+            assert_ne!(frame, original,
+                "VHSM mode {mode} must change source RGB values");
             outputs.push(frame);
         }
         for i in 0..outputs.len() {
