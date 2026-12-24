@@ -531,7 +531,7 @@ fn build_controls() -> Result<ControlSet, String> {
 
     push_control(&mut groups, &mut all, &mut id, 7, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
-    for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape && !matches!(p.id, "dropout_tint_r" | "dropout_tint_g" | "dropout_tint_b")) {
+    for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape && !matches!(p.id, "dropout_tint_mode" | "dropout_tint_r" | "dropout_tint_g" | "dropout_tint_b")) {
         let kind = glitch_control_kind(p.kind, p.default);
         let (target_group, label) = match p.id {
             "tape_wear" => (6, "Tape Wear"),
@@ -542,10 +542,15 @@ fn build_controls() -> Result<ControlSet, String> {
         // only the panel group changes.
         push_control(&mut groups, &mut all, &mut id, target_group, label, Binding::Glitch(p.id.into()), kind);
     }
-    push_control(&mut groups, &mut all, &mut id, 6, "Tint", Binding::DropoutTint,
-        ControlKind::Color { default: 0xFFF0D0 });
-    push_control(&mut groups, &mut all, &mut id, 6, "Blend In", Binding::DropoutBlendIn,
-        ControlKind::Toggle { default: 1.0 });
+    // Retain the old wrinkle parameter IDs for saved AE projects, but hide the removed controls.
+    push_control(&mut groups, &mut all, &mut id, 6, "Wrinkle Distortion", Binding::TapeWrinkleEnabled,
+        ControlKind::Toggle { default: 0.0 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Scroll Speed", Binding::TapeWrinkleScrollSpeed,
+        ControlKind::Float { min: 0.1, max: 20.0, default: 5.0, step: 0.1 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Percent Chance", Binding::TapeWrinkleChance,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Wrinkle Radius", Binding::TapeWrinkleRadius,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 40.0, step: 1.0 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         let kind = glitch_control_kind(p.kind, p.default);
         if p.id == "head_switch" {
@@ -629,6 +634,14 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Float { min: 0.0, max: 3.0, default: 1.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "OSD Shadow", Binding::OsdShadow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 1.0 });
+
+    // New controls are appended after every legacy parameter to keep saved AE ParamIDs stable.
+    push_control(&mut groups, &mut all, &mut id, 6, "Dropout Tint", Binding::Glitch("dropout_tint_mode".into()),
+        ControlKind::Popup { options: vec!["Original".into(), "Custom".into()], values: vec![0.0, 1.0], default: 0.0 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Tint", Binding::DropoutTint,
+        ControlKind::Color { default: 0xFFF0D0 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Blend In", Binding::DropoutBlendIn,
+        ControlKind::Toggle { default: 1.0 });
 
     Ok(ControlSet { preset_default, groups, controls: all })
 }
@@ -744,13 +757,14 @@ fn short_label(s: &str) -> String {
 fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<(), ae::Error> {
     let id = ParamID(c.id);
     let label = short_label(&c.label);
+    let ui_flags = if matches!(&c.binding, Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius) { ae::ParamUIFlags::INVISIBLE } else { ae::ParamUIFlags::NONE };
     match &c.kind {
         ControlKind::Toggle { default } => {
             params.add_with_flags(id, &label, ae::CheckBoxDef::setup(|d| {
                 d.set_default(*default >= 0.5);
                 d.set_label("Enable");
                 d.set_value(d.default());
-            }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+            }), ae::ParamFlag::SUPERVISE, ui_flags)?;
         }
         ControlKind::Float { min, max, default, step } => {
             let precision = if *step >= 1.0 { ae::Precision::Integer } else if *step >= 0.1 { ae::Precision::Tenths } else if *step >= 0.01 { ae::Precision::Hundredths } else { ae::Precision::Thousandths };
@@ -762,7 +776,7 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
                 d.set_default(*default);
                 d.set_precision(precision);
                 d.set_value(d.default());
-            }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+            }), ae::ParamFlag::SUPERVISE, ui_flags)?;
         }
         ControlKind::Popup { options, values, default } => {
             let choices = options.iter().map(|s| short_label(s)).collect::<Vec<_>>();
@@ -772,12 +786,12 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
                 d.set_options(&refs);
                 d.set_default(index);
                 d.set_value(d.default());
-            }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+            }), ae::ParamFlag::SUPERVISE, ui_flags)?;
         }
         ControlKind::Color { default } => {
             let color = ae::Pixel8 { red: ((*default >> 16) & 255) as u8, green: ((*default >> 8) & 255) as u8, blue: (*default & 255) as u8, alpha: 255 };
             params.add_with_flags(id, &label, ae::ColorDef::setup(|d| { d.set_default(color); d.set_value(d.default()); }),
-                ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+                ae::ParamFlag::SUPERVISE, ui_flags)?;
         }
     }
     Ok(())
@@ -1223,13 +1237,6 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NtscLumaSmear => look.ntsc_settings.as_ref().and_then(|m| m.get("luma_smear")).and_then(Value::as_f64)
             .or_else(|| ntscrt_engine::ntsc_default_values().get("luma_smear").and_then(Value::as_f64))
             .map(luma_smear_to_ui).unwrap_or_else(|| control_default(c)),
-        Binding::DropoutBlendIn => look.raw.get("dropout_blend_in").and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
-        Binding::DropoutTint => {
-            let r = look.glitch_values.get("dropout_tint_r").round().clamp(0.0,255.0) as u32;
-            let g = look.glitch_values.get("dropout_tint_g").round().clamp(0.0,255.0) as u32;
-            let b = look.glitch_values.get("dropout_tint_b").round().clamp(0.0,255.0) as u32;
-            ((r << 16) | (g << 8) | b) as f64
-        },
         Binding::GlitchEnabled => look.glitch_enabled as u8 as f64,
         Binding::Glitch(key) => {
             let value = look.glitch_values.get(key);
@@ -1357,8 +1364,14 @@ impl AdobePluginGlobal for Plugin {
             Ok(())
         })?;
         for (i, group) in set.groups.iter().enumerate() {
-            let start = ParamID(60_000 + (i as u16) * 2);
-            let end = ParamID(60_001 + (i as u16) * 2);
+            let slot = match group.name.as_str() {
+                "Noise" => 0u16, "Head Switching" => 1, "Tracking Noise" => 2,
+                "Downscale" => 3, "Digital Video" => 4, "Signal" => 5,
+                "VCR Tape" => 6, "VCR Deck" => 8, "TV Reception" => 9, "Screen Damage" => 10,
+                _ => i as u16,
+            };
+            let start = ParamID(60_000 + slot * 2);
+            let end = ParamID(60_001 + slot * 2);
             params.add_group(start, end, &group.name, true, |p| {
                 for c in &group.controls {
                     add_control(p, c)?;
@@ -2822,17 +2835,6 @@ fn render(
         .and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
     let tracking_blend_in = look.raw.get("tracking_blend_in").and_then(Value::as_bool).unwrap_or(true);
     let noise_enabled = noise_master_enabled(&look);
-    let wrinkle = look.raw.get("tape_wrinkle").and_then(Value::as_object);
-    let wrinkle_enabled = wrinkle.and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false);
-    if wrinkle_enabled {
-        apply_tape_wrinkle(
-            &mut source,
-            frame,
-            wrinkle.and_then(|m| m.get("scroll_speed")).and_then(Value::as_f64).unwrap_or(5.0),
-            wrinkle.and_then(|m| m.get("percent_chance")).and_then(Value::as_f64).unwrap_or(50.0),
-            wrinkle.and_then(|m| m.get("wrinkle_radius")).and_then(Value::as_f64).unwrap_or(40.0),
-        );
-    }
     let snow_intensity = look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
         .and_then(Value::as_f64).unwrap_or(0.0);
     let snow_full_frame = noise_enabled && snow_intensity >= 100.0;
