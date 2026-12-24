@@ -2833,11 +2833,14 @@ fn render(
         tint.and_then(|m| m.get("amount")).and_then(Value::as_f64).unwrap_or(0.0),
     );
     let dropout_blend_in = look.raw.get("dropout_blend_in").and_then(Value::as_bool).unwrap_or(true);
-    // When Dropout Blend In is on, the physical dropout is laid into the tape
-    // signal first; Noise and custom Tracking are deliberately moved after it.
+    let dropout_amount = look.glitch_values.get("tape_dropouts").clamp(0.0, 10.0);
+    let dropout_active = dropout_amount > 0.0 && look.glitch_values.get("vcr") >= 0.5;
+    let dropout_first = dropout_blend_in && dropout_active;
+    // Only reorder the rest of the signal chain while dropouts are active.
+    // This keeps older projects unchanged when Dropout Amount is zero.
     let blend_in = look.raw.get("noise_blend_in").and_then(Value::as_object)
-        .and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true) && !dropout_blend_in;
-    let tracking_blend_in = look.raw.get("tracking_blend_in").and_then(Value::as_bool).unwrap_or(true) && !dropout_blend_in;
+        .and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true) && !dropout_first;
+    let tracking_blend_in = look.raw.get("tracking_blend_in").and_then(Value::as_bool).unwrap_or(true) && !dropout_first;
     let noise_enabled = noise_master_enabled(&look);
     let snow_intensity = look.ntsc_settings.as_ref().and_then(|m| m.get("snow_intensity"))
         .and_then(Value::as_f64).unwrap_or(0.0);
@@ -2874,7 +2877,6 @@ fn render(
     let shaders = PathBuf::new();
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
-    let dropout_amount = look.glitch_values.get("tape_dropouts").clamp(0.0, 10.0);
     let dropout_seed = look.glitch_values.get("tape_seed").round().clamp(0.0, 1_000_000.0) as u32;
     let dropout_custom_tint = look.glitch_values.get("dropout_tint_mode") >= 0.5;
     let dropout_tint = if dropout_custom_tint {
@@ -2957,7 +2959,7 @@ fn render(
         apply_vhspro_saturation(&mut result, profile.get("saturation").and_then(Value::as_f64).unwrap_or(100.0));
     }
 
-    apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize, dropout_blend_in)?;
+    apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize, dropout_first)?;
 
     if tracking_enabled && !tracking_blend_in {
         if *native_state == 0 {
