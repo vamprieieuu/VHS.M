@@ -2887,7 +2887,7 @@ fn render(
         ])
     } else { None };
     if !dropout_blend_in {
-        if let Some(glitch) = settings.glitch.as_mut() { glitch.values.insert("tape_dropouts".into(), 0.0); }
+        if let Some(glitch) = settings.glitch.as_mut() { glitch.settings.values.insert("tape_dropouts".into(), 0.0); }
     }
     // The master Noise switch gates Composite, B&W, Color and Chroma Static
     // inside the main VHS render. Snow remains its own independent section.
