@@ -561,9 +561,9 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Toggle { default: 0.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Type", Binding::ScreenMode,
         ControlKind::Popup {
-            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into()],
-            // Preserve existing numeric IDs for saved projects.
-            values: vec![1.0,2.0,5.0,6.0,3.0,4.0], default: 3.0 });
+            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into(),"Color Static Waves".into()],
+            // Preserve existing numeric IDs for saved projects; the new engine gets ID 7.
+            values: vec![1.0,2.0,5.0,6.0,3.0,4.0,7.0], default: 3.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Opacity", Binding::ScreenOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 100.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Damage Strength", Binding::ScreenStrength,
@@ -2617,7 +2617,7 @@ fn screen_damage_config(look: &Look, time_seconds: f32) -> crate::screen_damage:
     use crate::screen_damage::{Config, TextConfig};
     let mut cfg = Config::default();
     cfg.enabled = screen_damage_bool(look,"enabled",false);
-    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,6.0) as u8;
+    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,7.0) as u8;
     cfg.opacity = (screen_damage_number(look,"opacity",100.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.strength = (screen_damage_number(look,"strength",65.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.time_seconds = time_seconds;

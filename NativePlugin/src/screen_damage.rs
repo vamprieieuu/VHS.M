@@ -7,6 +7,10 @@ extern "C" {
         rgba: *mut u8, width: i32, height: i32, frame: i32,
         time_seconds: f32, mode: i32, opacity: f32, strength: f32,
     );
+    fn vhs_native_vhsm_engine(
+        rgba: *mut u8, width: i32, height: i32, frame: i32,
+        time_seconds: f32, opacity: f32, intensity: f32,
+    );
 }
 #[derive(Clone, Debug)]
 pub struct TextConfig {
@@ -377,8 +381,18 @@ pub fn compose(rgba: &mut [u8], width: usize, height: usize, frame: i64, cfg: &C
     if cfg.enabled && cfg.opacity > 0.0001 && cfg.mode != 0 {
         let opacity = clamp01(cfg.opacity);
         let strength = clamp01(cfg.strength);
-        if cfg.mode >= 5 {
-            // One native call per frame: shader math runs in C++ without per-pixel FFI.
+        if cfg.mode == 7 {
+            // Imported procedural analog-TV engine; math runs natively in one call per frame.
+            #[cfg(windows)]
+            unsafe {
+                vhs_native_vhsm_engine(
+                    rgba.as_mut_ptr(), width as i32, height as i32,
+                    frame.clamp(0, i32::MAX as i64) as i32,
+                    cfg.time_seconds, opacity, strength,
+                );
+            }
+        } else if cfg.mode >= 5 {
+            // Existing Static Noise 1/2 implementations remain unchanged.
             #[cfg(windows)]
             unsafe {
                 vhs_native_static_noise(
