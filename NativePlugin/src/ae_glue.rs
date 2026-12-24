@@ -103,6 +103,7 @@ enum Binding {
     Shader(String, String),
     ShaderPercent(String, String),
     ScreenEnable, ScreenMode, ScreenOpacity, ScreenStrength,
+    ScreenSeed, ScreenScale, ScreenDrift, ScreenDistortion,
     DateEnabled, DateYear, DateMonth, DateDay, DateTimeMode, DateHour, DateMinute,
     DateFormat, DateX, DateY, DateScale, DateOpacity, DateOutline, DateShadow,
     OsdEnabled, OsdText, OsdFont, OsdX, OsdY, OsdScale, OsdOpacity, OsdOutline, OsdShadow,
@@ -561,13 +562,21 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Toggle { default: 0.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Type", Binding::ScreenMode,
         ControlKind::Popup {
-            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into(),"Color Static Waves".into()],
-            // Preserve existing numeric IDs for saved projects; the new engine gets ID 7.
-            values: vec![1.0,2.0,5.0,6.0,3.0,4.0,7.0], default: 3.0 });
+            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into(),"Color Static Waves".into(),"VHSM Colorful Static".into(),"VHSM TV Static".into(),"VHSM Blotchy Static".into(),"VHSM Rainbow Tracking Waves".into()],
+            // Keep IDs 1-7 stable for saved projects; the imported engine variants use 8-11.
+            values: vec![1.0,2.0,5.0,6.0,3.0,4.0,7.0,8.0,9.0,10.0,11.0], default: 3.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Opacity", Binding::ScreenOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 100.0, step: 1.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Damage Strength", Binding::ScreenStrength,
         ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "VHSM Seed", Binding::ScreenSeed,
+        ControlKind::Float { min: 0.0, max: 10000.0, default: 0.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "VHSM Scale", Binding::ScreenScale,
+        ControlKind::Float { min: 1.0, max: 2000.0, default: 400.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "VHSM Scanline Drift", Binding::ScreenDrift,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 20.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 9, "VHSM Distortion", Binding::ScreenDistortion,
+        ControlKind::Float { min: 0.0, max: 100.0, default: 35.0, step: 1.0 });
 
     push_control(&mut groups, &mut all, &mut id, 9, "Enable Date Stamp", Binding::DateEnabled,
         ControlKind::Toggle { default: 0.0 });
@@ -1068,6 +1077,10 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::ScreenMode => screen_damage_number(look,"mode",3.0),
         Binding::ScreenOpacity => screen_damage_number(look,"opacity",100.0),
         Binding::ScreenStrength => screen_damage_number(look,"strength",65.0),
+        Binding::ScreenSeed => screen_damage_number(look,"seed",0.0),
+        Binding::ScreenScale => screen_damage_number(look,"scale",400.0),
+        Binding::ScreenDrift => screen_damage_number(look,"drift",20.0),
+        Binding::ScreenDistortion => screen_damage_number(look,"distortion",35.0),
         Binding::DateEnabled => screen_damage_number(look,"date_enabled",0.0),
         Binding::DateYear => screen_damage_number(look,"date_year",1997.0),
         Binding::DateMonth => screen_damage_number(look,"date_month",8.0),
@@ -1403,6 +1416,7 @@ impl AdobePluginGlobal for Plugin {
                             | Binding::NativeTrackingWave | Binding::NativeTrackingSnow
                             | Binding::NativeTrackingStretch | Binding::NativeTrackingDirection
                             | Binding::ScreenEnable | Binding::ScreenMode | Binding::ScreenOpacity | Binding::ScreenStrength
+                            | Binding::ScreenSeed | Binding::ScreenScale | Binding::ScreenDrift | Binding::ScreenDistortion
                             | Binding::DateEnabled | Binding::DateYear | Binding::DateMonth | Binding::DateDay
                             | Binding::DateTimeMode | Binding::DateHour | Binding::DateMinute | Binding::DateFormat
                             | Binding::DateX | Binding::DateY | Binding::DateScale | Binding::DateOpacity
@@ -1603,6 +1617,10 @@ fn preset_binding_key(binding: &Binding) -> String {
         Binding::ScreenMode => "screen_damage.mode".into(),
         Binding::ScreenOpacity => "screen_damage.opacity".into(),
         Binding::ScreenStrength => "screen_damage.strength".into(),
+        Binding::ScreenSeed => "screen_damage.seed".into(),
+        Binding::ScreenScale => "screen_damage.scale".into(),
+        Binding::ScreenDrift => "screen_damage.drift".into(),
+        Binding::ScreenDistortion => "screen_damage.distortion".into(),
         Binding::DateEnabled => "screen_damage.date_enabled".into(),
         Binding::DateYear => "screen_damage.date_year".into(),
         Binding::DateMonth => "screen_damage.date_month".into(),
@@ -1878,6 +1896,7 @@ fn apply_controls(
         if (value - baseline).abs() <= 1e-7 { continue; }
         match &c.binding {
             Binding::ScreenEnable | Binding::ScreenMode | Binding::ScreenOpacity | Binding::ScreenStrength
+            | Binding::ScreenSeed | Binding::ScreenScale | Binding::ScreenDrift | Binding::ScreenDistortion
             | Binding::DateEnabled | Binding::DateYear | Binding::DateMonth | Binding::DateDay | Binding::DateTimeMode
             | Binding::DateHour | Binding::DateMinute | Binding::DateFormat | Binding::DateX | Binding::DateY
             | Binding::DateScale | Binding::DateOpacity | Binding::DateOutline | Binding::DateShadow
@@ -1887,9 +1906,13 @@ fn apply_controls(
                     .and_then(Value::as_object).cloned().unwrap_or_default();
                 let (key, stored) = match &c.binding {
                     Binding::ScreenEnable => ("enabled", Value::Bool(value >= 0.5)),
-                    Binding::ScreenMode => ("mode", Value::from(value.round().clamp(1.0,6.0))),
+                    Binding::ScreenMode => ("mode", Value::from(value.round().clamp(1.0,11.0))),
                     Binding::ScreenOpacity => ("opacity", Value::from(value.clamp(0.0,100.0))),
                     Binding::ScreenStrength => ("strength", Value::from(value.clamp(0.0,100.0))),
+                    Binding::ScreenSeed => ("seed", Value::from(value.round().clamp(0.0,10000.0))),
+                    Binding::ScreenScale => ("scale", Value::from(value.clamp(1.0,2000.0))),
+                    Binding::ScreenDrift => ("drift", Value::from(value.clamp(0.0,100.0))),
+                    Binding::ScreenDistortion => ("distortion", Value::from(value.clamp(0.0,100.0))),
                     Binding::DateEnabled => ("date_enabled", Value::Bool(value >= 0.5)),
                     Binding::DateYear => ("date_year", Value::from(value.round().clamp(1900.0,2030.0))),
                     Binding::DateMonth => ("date_month", Value::from(value.round().clamp(1.0,12.0))),
@@ -1920,6 +1943,10 @@ fn apply_controls(
                 screen.entry("mode").or_insert(Value::from(3));
                 screen.entry("opacity").or_insert(Value::from(100.0));
                 screen.entry("strength").or_insert(Value::from(65.0));
+                screen.entry("seed").or_insert(Value::from(0.0));
+                screen.entry("scale").or_insert(Value::from(400.0));
+                screen.entry("drift").or_insert(Value::from(20.0));
+                screen.entry("distortion").or_insert(Value::from(35.0));
                 look.raw.insert("screen_damage".into(), Value::Object(screen));
             }
             Binding::NoiseEnabled => {
@@ -2617,9 +2644,13 @@ fn screen_damage_config(look: &Look, time_seconds: f32) -> crate::screen_damage:
     use crate::screen_damage::{Config, TextConfig};
     let mut cfg = Config::default();
     cfg.enabled = screen_damage_bool(look,"enabled",false);
-    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,7.0) as u8;
+    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,11.0) as u8;
     cfg.opacity = (screen_damage_number(look,"opacity",100.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.strength = (screen_damage_number(look,"strength",65.0)/100.0).clamp(0.0,1.0) as f32;
+    cfg.engine_seed = screen_damage_number(look,"seed",0.0) as f32;
+    cfg.engine_scale = screen_damage_number(look,"scale",400.0) as f32;
+    cfg.engine_drift = (screen_damage_number(look,"drift",20.0)/100.0).clamp(0.0,1.0) as f32;
+    cfg.engine_distortion = (screen_damage_number(look,"distortion",35.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.time_seconds = time_seconds;
     cfg.date_enabled = screen_damage_bool(look,"date_enabled",false);
     cfg.date_text = date_stamp_text(look);
