@@ -310,6 +310,7 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "Digital Video".into(), controls: Vec::new() },
         ControlGroup { name: "Signal".into(), controls: Vec::new() },
         ControlGroup { name: "VCR Tape".into(), controls: Vec::new() },
+        ControlGroup { name: "Tape Signal Dropouts".into(), controls: Vec::new() },
         ControlGroup { name: "VCR Deck".into(), controls: Vec::new() },
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
         ControlGroup { name: "Screen Damage".into(), controls: Vec::new() },
@@ -526,12 +527,18 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 2, "Blend In", Binding::TrackingBlendIn,
         ControlKind::Toggle { default: 1.0 });
 
-    push_control(&mut groups, &mut all, &mut id, 7, "Enable VCR playback", Binding::Glitch("vcr".into()),
+    push_control(&mut groups, &mut all, &mut id, 8, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
         let kind = glitch_control_kind(p.kind, p.default);
-        let label = if p.id == "tape_wear" { "Tape Wear" } else { p.label };
-        push_control(&mut groups, &mut all, &mut id, 6, label, Binding::Glitch(p.id.into()), kind);
+        let (target_group, label) = match p.id {
+            "tape_wear" => (6, "Tape Wear"),
+            "tape_dropouts" => (7, "Dropout Amount"),
+            _ => (6, p.label),
+        };
+        // Keep the same control creation order and ParamIDs for old projects;
+        // only the panel group changes.
+        push_control(&mut groups, &mut all, &mut id, target_group, label, Binding::Glitch(p.id.into()), kind);
     }
     push_control(&mut groups, &mut all, &mut id, 6, "Wrinkle Distortion", Binding::TapeWrinkleEnabled,
         ControlKind::Toggle { default: 0.0 });
@@ -545,11 +552,13 @@ fn build_controls() -> Result<ControlSet, String> {
         let kind = glitch_control_kind(p.kind, p.default);
         if p.id == "head_switch" {
             push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
+        } else if p.id == "dropout_compensation" {
+            push_control(&mut groups, &mut all, &mut id, 7, "Dropout Compensation", Binding::Glitch(p.id.into()), kind);
         } else {
-            push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
+            push_control(&mut groups, &mut all, &mut id, 8, p.label, Binding::Glitch(p.id.into()), kind);
         }
     }
-    push_control(&mut groups, &mut all, &mut id, 8, "Enable TV reception", Binding::GlitchEnabled,
+    push_control(&mut groups, &mut all, &mut id, 10, "Enable TV reception", Binding::GlitchEnabled,
         ControlKind::Toggle { default: base.glitch_enabled as u8 as f64 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Reception) {
         let kind = glitch_control_kind(p.kind, p.default);
@@ -557,70 +566,70 @@ fn build_controls() -> Result<ControlSet, String> {
     }
 
     // Generated screens and VCR overlays. Default bypass preserves old projects.
-    push_control(&mut groups, &mut all, &mut id, 9, "Enable Screen", Binding::ScreenEnable,
+    push_control(&mut groups, &mut all, &mut id, 10, "Enable Screen", Binding::ScreenEnable,
         ControlKind::Toggle { default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Screen Type", Binding::ScreenMode,
+    push_control(&mut groups, &mut all, &mut id, 10, "Screen Type", Binding::ScreenMode,
         ControlKind::Popup {
             options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into()],
             // Preserve existing numeric IDs for saved projects.
             values: vec![1.0,2.0,5.0,6.0,3.0,4.0], default: 3.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Screen Opacity", Binding::ScreenOpacity,
+    push_control(&mut groups, &mut all, &mut id, 10, "Screen Opacity", Binding::ScreenOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 100.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Damage Strength", Binding::ScreenStrength,
+    push_control(&mut groups, &mut all, &mut id, 10, "Damage Strength", Binding::ScreenStrength,
         ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
 
-    push_control(&mut groups, &mut all, &mut id, 9, "Enable Date Stamp", Binding::DateEnabled,
+    push_control(&mut groups, &mut all, &mut id, 10, "Enable Date Stamp", Binding::DateEnabled,
         ControlKind::Toggle { default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Date Format", Binding::DateFormat,
+    push_control(&mut groups, &mut all, &mut id, 10, "Date Format", Binding::DateFormat,
         ControlKind::Popup { options: vec!["MM/DD/YY".into(),"DD/MM/YY".into(),"DD-MMM-YYYY".into(),"YYYY-MM-DD".into()],
             values: vec![0.0,1.0,2.0,3.0], default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Year", Binding::DateYear,
+    push_control(&mut groups, &mut all, &mut id, 10, "Year", Binding::DateYear,
         ControlKind::Float { min: 1900.0, max: 2030.0, default: 1997.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Month", Binding::DateMonth,
+    push_control(&mut groups, &mut all, &mut id, 10, "Month", Binding::DateMonth,
         ControlKind::Float { min: 1.0, max: 12.0, default: 8.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Day", Binding::DateDay,
+    push_control(&mut groups, &mut all, &mut id, 10, "Day", Binding::DateDay,
         ControlKind::Float { min: 1.0, max: 31.0, default: 12.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Time Display", Binding::DateTimeMode,
+    push_control(&mut groups, &mut all, &mut id, 10, "Time Display", Binding::DateTimeMode,
         ControlKind::Popup { options: vec!["Off".into(),"24 Hour".into(),"12 Hour + AM/PM".into()],
             values: vec![0.0,1.0,2.0], default: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Hour", Binding::DateHour,
+    push_control(&mut groups, &mut all, &mut id, 10, "Hour", Binding::DateHour,
         ControlKind::Float { min: 0.0, max: 23.0, default: 17.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Minute", Binding::DateMinute,
+    push_control(&mut groups, &mut all, &mut id, 10, "Minute", Binding::DateMinute,
         ControlKind::Float { min: 0.0, max: 59.0, default: 45.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Date Position X", Binding::DateX,
+    push_control(&mut groups, &mut all, &mut id, 10, "Date Position X", Binding::DateX,
         ControlKind::Float { min: 0.0, max: 100.0, default: 4.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Date Position Y", Binding::DateY,
+    push_control(&mut groups, &mut all, &mut id, 10, "Date Position Y", Binding::DateY,
         ControlKind::Float { min: 0.0, max: 100.0, default: 90.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Date Scale", Binding::DateScale,
+    push_control(&mut groups, &mut all, &mut id, 10, "Date Scale", Binding::DateScale,
         ControlKind::Float { min: 1.0, max: 8.0, default: 2.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Date Opacity", Binding::DateOpacity,
+    push_control(&mut groups, &mut all, &mut id, 10, "Date Opacity", Binding::DateOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 95.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Date Outline", Binding::DateOutline,
+    push_control(&mut groups, &mut all, &mut id, 10, "Date Outline", Binding::DateOutline,
         ControlKind::Float { min: 0.0, max: 3.0, default: 1.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "Date Shadow", Binding::DateShadow,
+    push_control(&mut groups, &mut all, &mut id, 10, "Date Shadow", Binding::DateShadow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 1.0 });
 
-    push_control(&mut groups, &mut all, &mut id, 9, "Enable VCR OSD", Binding::OsdEnabled,
+    push_control(&mut groups, &mut all, &mut id, 10, "Enable VCR OSD", Binding::OsdEnabled,
         ControlKind::Toggle { default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "OSD Text / Keyword", Binding::OsdText,
+    push_control(&mut groups, &mut all, &mut id, 10, "OSD Text / Keyword", Binding::OsdText,
         ControlKind::Popup { options: vec!["None".into(),"PLAY".into(),"STOP".into(),"PAUSE".into(),"FF".into(),"REW".into(),
             "REC".into(),"EP".into(),"SP".into(),"LP".into(),"CP".into(),"INDEX".into(),"PLAY >".into(),"REC #".into(),
             "COUNTER".into(),"NO TAPE".into(),"TAPE END".into(),"AUTO TRACK".into(),"CH 03".into(),"CUSTOM TEXT".into()],
             values: (0..20).map(|v| v as f64).collect(), default: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "OSD Font", Binding::OsdFont,
+    push_control(&mut groups, &mut all, &mut id, 10, "OSD Font", Binding::OsdFont,
         ControlKind::Popup { options: vec!["VCR OSD".into(),"Bitmap Mono".into()],
             values: vec![0.0,1.0], default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "OSD Position X", Binding::OsdX,
+    push_control(&mut groups, &mut all, &mut id, 10, "OSD Position X", Binding::OsdX,
         ControlKind::Float { min: 0.0, max: 100.0, default: 4.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 9, "OSD Position Y", Binding::OsdY,
+    push_control(&mut groups, &mut all, &mut id, 10, "OSD Position Y", Binding::OsdY,
         ControlKind::Float { min: 0.0, max: 100.0, default: 5.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 9, "OSD Scale", Binding::OsdScale,
+    push_control(&mut groups, &mut all, &mut id, 10, "OSD Scale", Binding::OsdScale,
         ControlKind::Float { min: 1.0, max: 8.0, default: 2.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "OSD Opacity", Binding::OsdOpacity,
+    push_control(&mut groups, &mut all, &mut id, 10, "OSD Opacity", Binding::OsdOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 95.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "OSD Outline", Binding::OsdOutline,
+    push_control(&mut groups, &mut all, &mut id, 10, "OSD Outline", Binding::OsdOutline,
         ControlKind::Float { min: 0.0, max: 3.0, default: 1.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 9, "OSD Shadow", Binding::OsdShadow,
+    push_control(&mut groups, &mut all, &mut id, 10, "OSD Shadow", Binding::OsdShadow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 1.0 });
 
     Ok(ControlSet { preset_default, groups, controls: all })
