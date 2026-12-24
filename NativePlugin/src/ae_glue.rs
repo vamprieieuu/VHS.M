@@ -2548,9 +2548,10 @@ fn apply_post_noise_overlay(
     settings: &ntscrt_engine::Settings,
     image: &mut Image,
     frame: usize,
+    force_post: bool,
 ) -> Result<(), ae::Error> {
     let blend = look.raw.get("noise_blend_in").and_then(Value::as_object);
-    let blend_in = blend.and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true);
+    let blend_in = blend.and_then(|m| m.get("all")).and_then(Value::as_bool).unwrap_or(true) && !force_post;
     if !noise_master_enabled(look) { return Ok(()); }
     let source = look.ntsc_settings.as_ref();
     let snow_intensity = source.and_then(|m| m.get("snow_intensity")).and_then(Value::as_f64).unwrap_or(0.0);
@@ -2956,7 +2957,7 @@ fn render(
         apply_vhspro_saturation(&mut result, profile.get("saturation").and_then(Value::as_f64).unwrap_or(100.0));
     }
 
-    apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize)?;
+    apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize, dropout_blend_in)?;
 
     if tracking_enabled && !tracking_blend_in {
         if *native_state == 0 {
