@@ -742,16 +742,16 @@ fn vcr_out(@builtin(global_invocation_id) gid: vec3<u32>) {
     var rgb = clamp(yiq2rgb(yiq), vec3<f32>(0.0), vec3<f32>(1.0));
     // Above 800% the oxide layer is treated as effectively gone: every
     // output sample becomes a dropout, with a deterministic horizontal grain.
-    if (U.dropouts >= 8.0) { dropoutHit = true; }
+    if (U.dropouts >= 8.8) { dropoutHit = true; }
     if (dropoutHit && (U.pad0 & 0x01000000u) != 0u) {
         let tint = vec3<f32>(f32((U.pad0 >> 16u) & 255u), f32((U.pad0 >> 8u) & 255u), f32(U.pad0 & 255u)) / 255.0;
-        if (U.dropouts >= 8.0) {
+        if (U.dropouts >= 8.8) {
             let grain = tuni(U.seed, 99u, i32(gid.x / 6u), i32(gid.y / 2u));
             rgb = tint * (0.48 + 0.52 * grain);
         } else {
             rgb = mix(rgb, tint, 0.78);
         }
-    } else if (dropoutHit && U.dropouts >= 8.0) {
+    } else if (dropoutHit && U.dropouts >= 8.8) {
         let grain = tuni(U.seed, 99u, i32(gid.x / 6u), i32(gid.y / 2u));
         let level = select(0.0, 1.0, grain >= 0.5);
         rgb = vec3<f32>(level);
