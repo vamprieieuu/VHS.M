@@ -171,10 +171,13 @@ impl AdobePluginInstance for Sequence {
     fn render(
         &self,
         _: &mut PluginState<'_, '_, '_, '_>,
-        _: &ae::Layer,
-        _: &mut ae::Layer,
+        input: &ae::Layer,
+        output: &mut ae::Layer,
     ) -> Result<(), ae::Error> {
-        Ok(())
+        // Safe legacy-render fallback: never leave an uninitialised/black
+        // output frame if an AE host invokes the classic Render selector.
+        // SmartRender remains the full-quality processing path.
+        output.copy_from(input, None, None)
     }
 
     fn handle_command(
