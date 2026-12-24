@@ -70,7 +70,7 @@ const fn slider(min: f64, max: f64, percent: bool, unit: &'static str) -> Kind {
     Kind::Slider { min, max, percent, unit }
 }
 
-pub const PARAMS: [GlitchParam; 37] = [
+pub const PARAMS: [GlitchParam; 41] = [
     // The antenna socket (composite.rs).
     GlitchParam { id: "rf", label: "RF input", group: Group::Reception, kind: Kind::Toggle, default: 0.0,
         help: "The picture reaches the TV on channel 3 through its antenna socket, as a game console or VCR sent it: one signal carrying brightness and color together, through the tuner, which the set has to pull apart again. Hard edges get colored fringes that differ from line to line and crawl, the finest detail goes, and the tuner's noise is in it. Signal strength, Ghost and Hum below act on that signal: the snow comes out colored and ragged, the ghost in whatever color its delay gives it. Boldest on a low Downscale (256 or 320 wide).", section: Some("Antenna socket") },
