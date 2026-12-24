@@ -7,11 +7,6 @@ extern "C" {
         rgba: *mut u8, width: i32, height: i32, frame: i32,
         time_seconds: f32, mode: i32, opacity: f32, strength: f32,
     );
-    fn vhs_native_vhsm_engine(
-        rgba: *mut u8, width: i32, height: i32, frame: i32,
-        time_seconds: f32, opacity: f32, intensity: f32, mode: i32,
-        seed: f32, scale: f32, drift: f32, distortion: f32,
-    );
 }
 #[derive(Clone, Debug)]
 pub struct TextConfig {
@@ -45,15 +40,10 @@ impl Default for TextConfig {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub enabled: bool,
-    /// 0=input, 1=blue, 2=green, 3=TV color bars/error, 4=damaged signal,
-    /// 5-6=the two static shader ports; 7=legacy VHSM; 8-11=the four VHSM reference looks.
+    /// 0=input, 1=blue, 2=green, 3=TV color bars/error, 4=damaged signal, 5-6=static shaders.
     pub mode: u8,
     pub opacity: f32,
     pub strength: f32,
-    pub engine_seed: f32,
-    pub engine_scale: f32,
-    pub engine_drift: f32,
-    pub engine_distortion: f32,
     /// Composition timestamp in seconds, used by the animated static shaders.
     pub time_seconds: f32,
     pub date_enabled: bool,
@@ -69,10 +59,6 @@ impl Default for Config {
             mode: 3,
             opacity: 1.0,
             strength: 0.65,
-            engine_seed: 0.0,
-            engine_scale: 400.0,
-            engine_drift: 0.20,
-            engine_distortion: 0.35,
             time_seconds: 0.0,
             date_enabled: false,
             date_text: String::new(),
@@ -391,20 +377,8 @@ pub fn compose(rgba: &mut [u8], width: usize, height: usize, frame: i64, cfg: &C
     if cfg.enabled && cfg.opacity > 0.0001 && cfg.mode != 0 {
         let opacity = clamp01(cfg.opacity);
         let strength = clamp01(cfg.strength);
-        if (7..=11).contains(&cfg.mode) {
-            // All VHSM source equations run natively; 7 preserves the legacy look,
-            // 8-11 select the four distinct reference-screen variants.
-            #[cfg(windows)]
-            unsafe {
-                vhs_native_vhsm_engine(
-                    rgba.as_mut_ptr(), width as i32, height as i32,
-                    frame.clamp(0, i32::MAX as i64) as i32,
-                    cfg.time_seconds, opacity, strength, cfg.mode as i32,
-                    cfg.engine_seed, cfg.engine_scale, cfg.engine_drift, cfg.engine_distortion,
-                );
-            }
-        } else if cfg.mode >= 5 {
-            // Existing Static Noise 1/2 implementations remain unchanged.
+        if cfg.mode >= 5 {
+            // One native call per frame: shader math runs in C++ without per-pixel FFI.
             #[cfg(windows)]
             unsafe {
                 vhs_native_static_noise(
@@ -433,45 +407,6 @@ pub fn compose(rgba: &mut [u8], width: usize, height: usize, frame: i64, cfg: &C
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[cfg(windows)]
-    #[test]
-    fn every_vhsm_screen_type_renders_a_distinct_deterministic_frame_and_preserves_alpha() {
-        let width = 96usize;
-        let height = 64usize;
-        let mut outputs = Vec::new();
-        for mode in 7u8..=11u8 {
-            let mut cfg = Config::default();
-            cfg.enabled = true;
-            cfg.mode = mode;
-            cfg.opacity = 1.0;
-            cfg.strength = 1.0;
-            cfg.engine_seed = 17.0;
-            cfg.engine_scale = 520.0;
-            cfg.engine_drift = 0.32;
-            cfg.engine_distortion = 0.72;
-            cfg.time_seconds = 1.25;
-            let mut frame = vec![48u8; width * height * 4];
-            for px in frame.chunks_exact_mut(4) { px[3] = 173; }
-            let original = frame.clone();
-            let mut repeat = frame.clone();
-            compose(&mut frame, width, height, 37, &cfg);
-            compose(&mut repeat, width, height, 37, &cfg);
-            assert_eq!(frame, repeat, "VHSM mode {mode} must be deterministic for the same frame");
-            assert!(frame.chunks_exact(4).all(|px| px[3] == 173),
-                "VHSM mode {mode} must preserve source alpha");
-            assert_ne!(frame, original,
-                "VHSM mode {mode} must change source RGB values");
-            outputs.push(frame);
-        }
-        for i in 0..outputs.len() {
-            for j in (i + 1)..outputs.len() {
-                assert_ne!(outputs[i], outputs[j],
-                    "VHSM screen modes {} and {} must not collapse to the same render",
-                    i + 7, j + 7);
-            }
-        }
-    }
 
     #[test]
     fn disabled_screen_is_pixel_exact_bypass() {
@@ -603,25 +538,6 @@ mod tests {
     }
 
     #[cfg(windows)]
-    #[cfg(windows)]
-    #[test]
-    fn vhsm_color_static_waves_renders_and_preserves_alpha() {
-        let mut cfg = Config::default();
-        cfg.enabled = true;
-        cfg.mode = 7;
-        cfg.opacity = 1.0;
-        cfg.strength = 1.0;
-        cfg.time_seconds = 1.25;
-        let mut pixels = vec![80u8; 96 * 64 * 4];
-        for pixel in pixels.chunks_exact_mut(4) { pixel[3] = 173; }
-        compose(&mut pixels, 96, 64, 30, &cfg);
-        assert!(
-            pixels.chunks_exact(4).any(|p| p[0] != 80 || p[1] != 80 || p[2] != 80),
-            "VHSM screen type must render generated color static"
-        );
-        assert!(pixels.chunks_exact(4).all(|p| p[3] == 173), "source alpha must be preserved");
-    }
-
     #[test]
     fn static_noise_1_is_animated_grayscale_and_preserves_alpha() {
         let mut cfg = Config::default();
