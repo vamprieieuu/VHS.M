@@ -562,7 +562,7 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Toggle { default: 0.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Type", Binding::ScreenMode,
         ControlKind::Popup {
-            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into(),"Color Static Waves".into(),"VHSM Colorful Static".into(),"VHSM TV Static".into(),"VHSM Blotchy Static".into(),"VHSM Rainbow Tracking Waves".into()],
+            options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into(),"Color Static Waves".into(),"Colorful Static".into(),"TV Static".into(),"Static 5".into(),"Waves Rainbow".into()],
             // Keep IDs 1-7 stable for saved projects; the imported engine variants use 8-11.
             values: vec![1.0,2.0,5.0,6.0,3.0,4.0,7.0,8.0,9.0,10.0,11.0], default: 3.0 });
     push_control(&mut groups, &mut all, &mut id, 9, "Screen Opacity", Binding::ScreenOpacity,
