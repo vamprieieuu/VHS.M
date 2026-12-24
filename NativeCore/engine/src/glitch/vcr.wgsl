@@ -175,7 +175,7 @@ fn tape_at(p: TPos) -> TPt {
                     let ddx = tdx(p, ci, 3, tuni(sk, 22u, ci, cj)) * 0.1;
                     let ddy = (f32(cj) + tuni(sk, 23u, ci, cj)) * 0.33333334 - y;
                     let u = tuni(sk, 24u, ci, cj);
-                    let r = 0.018 * pow(9.0, u * u);
+                    let r = 0.018 * pow(9.0, u * u) * (1.0 + max(0.0, U.dropouts - 3.0) * 1.5);
                     let e = 0.5 + 0.6 * tuni(sk, 25u, ci, cj);
                     let d = sqrt((ddx / e) * (ddx / e) + (ddy * e) * (ddy * e));
                     if (d < r * 1.5) {
@@ -713,9 +713,11 @@ fn vcr_out(@builtin(global_invocation_id) gid: vec3<u32>) {
     n1 = min(n1, i32(U.n));
     var ire = 0.0;
     var c = vec2<f32>(0.0);
+    var dropoutHit = false;
     for (var i = n0; i < n1; i++) {
         var v = luma[gid.y * U.n + u32(i)];
         if (v > 5000.0) {
+            dropoutHit = true;
             v -= 10000.0;
             // With compensation the deck replays the line before from its
             // one-line delay — that line's own output, so a tall flaw
@@ -737,5 +739,10 @@ fn vcr_out(@builtin(global_invocation_id) gid: vec3<u32>) {
     let rc = color[gid.y];
     let iq = vec2<f32>(c.x * rc.x - c.y * rc.y, c.x * rc.y + c.y * rc.x) * rc.z;
     let yiq = vec3<f32>((ire - 7.5) / 92.5, iq.x, iq.y);
-    textureStore(dst, vec2<i32>(gid.xy), vec4<f32>(clamp(yiq2rgb(yiq), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0));
+    var rgb = clamp(yiq2rgb(yiq), vec3<f32>(0.0), vec3<f32>(1.0));
+    if (dropoutHit && (U.pad0 & 0x01000000u) != 0u) {
+        let tint = vec3<f32>(f32((U.pad0 >> 16u) & 255u), f32((U.pad0 >> 8u) & 255u), f32(U.pad0 & 255u)) / 255.0;
+        rgb = mix(rgb, tint, 0.78);
+    }
+    textureStore(dst, vec2<i32>(gid.xy), vec4<f32>(rgb, 1.0));
 }

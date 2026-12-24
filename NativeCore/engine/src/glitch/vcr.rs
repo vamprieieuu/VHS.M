@@ -231,7 +231,7 @@ fn input_chroma_delay() -> i32 {
 }
 
 /// The uniforms (mirrors `VcrU` in vcr.wgsl: 12 u32, 52 f32, 2 u32, 18 f32).
-fn uniforms(plan: &VcrFieldPlan, compensate: bool, raster: &Raster, width: u32, rows: u32, field: u32) -> Vec<u8> {
+fn uniforms(plan: &VcrFieldPlan, compensate: bool, raster: &Raster, width: u32, rows: u32, field: u32, dropout_tint: Option<[u8; 3]>) -> Vec<u8> {
     let t = &plan.tape;
     let fmt = plan.format;
     let em = shelf(EMPHASIS_ZERO_MHZ, EMPHASIS_POLE_MHZ);
@@ -259,7 +259,7 @@ fn uniforms(plan: &VcrFieldPlan, compensate: bool, raster: &Raster, width: u32, 
         LEVELS,
         REACH,
         raster.total_lines() as u32,
-        0,
+        dropout_tint.map(|c| 0x0100_0000u32 | ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | c[2] as u32).unwrap_or(0),
     ];
     let f32s: [f32; 52] = [
         (T::ACTIVE_LENGTH / width as f64) as f32,
@@ -504,21 +504,28 @@ impl VcrGpu {
         let mut source = input.clone();
         for (i, generation) in plan.earlier.iter().enumerate() {
             let tex = self.pass_texture(device, i % 2, input);
-            self.encode_pass(device, queue, enc, &work, &source, &tex, generation, true, raster, field);
+            self.encode_pass(device, queue, enc, &work, &source, &tex, generation, true, raster, field, None);
             source = tex;
         }
-        self.encode_pass(device, queue, enc, &work, &source, output, plan, settings.flag("dropout_compensation"), raster, field);
+        let tint = if settings.get("dropout_tint_mode") >= 0.5 {
+            Some([
+                settings.get("dropout_tint_r").round().clamp(0.0,255.0) as u8,
+                settings.get("dropout_tint_g").round().clamp(0.0,255.0) as u8,
+                settings.get("dropout_tint_b").round().clamp(0.0,255.0) as u8,
+            ])
+        } else { None };
+        self.encode_pass(device, queue, enc, &work, &source, output, plan, settings.flag("dropout_compensation"), raster, field, tint);
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn encode_pass(&self, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, work: &Work, input: &wgpu::Texture, output: &wgpu::Texture, plan: &VcrFieldPlan, compensate: bool, raster: &Raster, field: u32) {
+    fn encode_pass(&self, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, work: &Work, input: &wgpu::Texture, output: &wgpu::Texture, plan: &VcrFieldPlan, compensate: bool, raster: &Raster, field: u32, dropout_tint: Option<[u8; 3]>) {
         let rows = plan.lines.len().min(input.height() as usize) as u32;
         if rows == 0 {
             return;
         }
         let width = input.width();
         let bank = self.bank_buffer(device, queue, &plan.deck);
-        let ubuf = Self::upload(device, queue, &uniforms(plan, compensate, raster, width, rows, field), wgpu::BufferUsages::UNIFORM);
+        let ubuf = Self::upload(device, queue, &uniforms(plan, compensate, raster, width, rows, field, dropout_tint), wgpu::BufferUsages::UNIFORM);
         let lines = Self::upload(device, queue, bytemuck::cast_slice(&plan.lines[..rows as usize]), wgpu::BufferUsages::STORAGE);
         let in_view = input.create_view(&Default::default());
         let out_view = output.create_view(&Default::default());

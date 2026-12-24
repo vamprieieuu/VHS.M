@@ -62,6 +62,8 @@ enum Binding {
     NoiseEnabled,
     NoiseBlendIn(String),
     TrackingBlendIn,
+    DropoutBlendIn,
+    DropoutTint,
     TapeWrinkleEnabled,
     TapeWrinkleScrollSpeed,
     TapeWrinkleChance,
@@ -113,6 +115,7 @@ enum ControlKind {
     Toggle { default: f64 },
     Float { min: f64, max: f64, default: f64, step: f64 },
     Popup { options: Vec<String>, values: Vec<f64>, default: f64 },
+    Color { default: u32 },
 }
 
 #[derive(Clone)]
@@ -310,7 +313,6 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "Digital Video".into(), controls: Vec::new() },
         ControlGroup { name: "Signal".into(), controls: Vec::new() },
         ControlGroup { name: "VCR Tape".into(), controls: Vec::new() },
-        ControlGroup { name: "Tape Signal Dropouts".into(), controls: Vec::new() },
         ControlGroup { name: "VCR Deck".into(), controls: Vec::new() },
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
         ControlGroup { name: "Screen Damage".into(), controls: Vec::new() },
@@ -527,38 +529,34 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 2, "Blend In", Binding::TrackingBlendIn,
         ControlKind::Toggle { default: 1.0 });
 
-    push_control(&mut groups, &mut all, &mut id, 8, "Enable VCR playback", Binding::Glitch("vcr".into()),
+    push_control(&mut groups, &mut all, &mut id, 7, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
-    for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape) {
+    for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape && !matches!(p.id, "dropout_tint_r" | "dropout_tint_g" | "dropout_tint_b")) {
         let kind = glitch_control_kind(p.kind, p.default);
         let (target_group, label) = match p.id {
             "tape_wear" => (6, "Tape Wear"),
-            "tape_dropouts" => (7, "Dropout Amount"),
+            "tape_dropouts" => (6, "Dropout Amount"),
             _ => (6, p.label),
         };
         // Keep the same control creation order and ParamIDs for old projects;
         // only the panel group changes.
         push_control(&mut groups, &mut all, &mut id, target_group, label, Binding::Glitch(p.id.into()), kind);
     }
-    push_control(&mut groups, &mut all, &mut id, 6, "Wrinkle Distortion", Binding::TapeWrinkleEnabled,
-        ControlKind::Toggle { default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 6, "Scroll Speed", Binding::TapeWrinkleScrollSpeed,
-        ControlKind::Float { min: 0.1, max: 20.0, default: 5.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 6, "Percent Chance", Binding::TapeWrinkleChance,
-        ControlKind::Float { min: 0.0, max: 100.0, default: 50.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 6, "Wrinkle Radius", Binding::TapeWrinkleRadius,
-        ControlKind::Float { min: 0.0, max: 100.0, default: 40.0, step: 1.0 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Tint", Binding::DropoutTint,
+        ControlKind::Color { default: 0xFFF0D0 });
+    push_control(&mut groups, &mut all, &mut id, 6, "Blend In", Binding::DropoutBlendIn,
+        ControlKind::Toggle { default: 1.0 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         let kind = glitch_control_kind(p.kind, p.default);
         if p.id == "head_switch" {
             push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
         } else if p.id == "dropout_compensation" {
-            push_control(&mut groups, &mut all, &mut id, 7, "Dropout Compensation", Binding::Glitch(p.id.into()), kind);
+            push_control(&mut groups, &mut all, &mut id, 6, "Dropout Compensation", Binding::Glitch(p.id.into()), kind);
         } else {
-            push_control(&mut groups, &mut all, &mut id, 8, p.label, Binding::Glitch(p.id.into()), kind);
+            push_control(&mut groups, &mut all, &mut id, 7, p.label, Binding::Glitch(p.id.into()), kind);
         }
     }
-    push_control(&mut groups, &mut all, &mut id, 10, "Enable TV reception", Binding::GlitchEnabled,
+    push_control(&mut groups, &mut all, &mut id, 8, "Enable TV reception", Binding::GlitchEnabled,
         ControlKind::Toggle { default: base.glitch_enabled as u8 as f64 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Reception) {
         let kind = glitch_control_kind(p.kind, p.default);
@@ -566,70 +564,70 @@ fn build_controls() -> Result<ControlSet, String> {
     }
 
     // Generated screens and VCR overlays. Default bypass preserves old projects.
-    push_control(&mut groups, &mut all, &mut id, 10, "Enable Screen", Binding::ScreenEnable,
+    push_control(&mut groups, &mut all, &mut id, 9, "Enable Screen", Binding::ScreenEnable,
         ControlKind::Toggle { default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Screen Type", Binding::ScreenMode,
+    push_control(&mut groups, &mut all, &mut id, 9, "Screen Type", Binding::ScreenMode,
         ControlKind::Popup {
             options: vec!["Blue Screen".into(),"Green Screen".into(),"Static Noise 1".into(),"Static Noise 2".into(),"TV Error Bars".into(),"Signal Damage".into()],
             // Preserve existing numeric IDs for saved projects.
             values: vec![1.0,2.0,5.0,6.0,3.0,4.0], default: 3.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Screen Opacity", Binding::ScreenOpacity,
+    push_control(&mut groups, &mut all, &mut id, 9, "Screen Opacity", Binding::ScreenOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 100.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Damage Strength", Binding::ScreenStrength,
+    push_control(&mut groups, &mut all, &mut id, 9, "Damage Strength", Binding::ScreenStrength,
         ControlKind::Float { min: 0.0, max: 100.0, default: 65.0, step: 1.0 });
 
-    push_control(&mut groups, &mut all, &mut id, 10, "Enable Date Stamp", Binding::DateEnabled,
+    push_control(&mut groups, &mut all, &mut id, 9, "Enable Date Stamp", Binding::DateEnabled,
         ControlKind::Toggle { default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Date Format", Binding::DateFormat,
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Format", Binding::DateFormat,
         ControlKind::Popup { options: vec!["MM/DD/YY".into(),"DD/MM/YY".into(),"DD-MMM-YYYY".into(),"YYYY-MM-DD".into()],
             values: vec![0.0,1.0,2.0,3.0], default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Year", Binding::DateYear,
+    push_control(&mut groups, &mut all, &mut id, 9, "Year", Binding::DateYear,
         ControlKind::Float { min: 1900.0, max: 2030.0, default: 1997.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Month", Binding::DateMonth,
+    push_control(&mut groups, &mut all, &mut id, 9, "Month", Binding::DateMonth,
         ControlKind::Float { min: 1.0, max: 12.0, default: 8.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Day", Binding::DateDay,
+    push_control(&mut groups, &mut all, &mut id, 9, "Day", Binding::DateDay,
         ControlKind::Float { min: 1.0, max: 31.0, default: 12.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Time Display", Binding::DateTimeMode,
+    push_control(&mut groups, &mut all, &mut id, 9, "Time Display", Binding::DateTimeMode,
         ControlKind::Popup { options: vec!["Off".into(),"24 Hour".into(),"12 Hour + AM/PM".into()],
             values: vec![0.0,1.0,2.0], default: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Hour", Binding::DateHour,
+    push_control(&mut groups, &mut all, &mut id, 9, "Hour", Binding::DateHour,
         ControlKind::Float { min: 0.0, max: 23.0, default: 17.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Minute", Binding::DateMinute,
+    push_control(&mut groups, &mut all, &mut id, 9, "Minute", Binding::DateMinute,
         ControlKind::Float { min: 0.0, max: 59.0, default: 45.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Date Position X", Binding::DateX,
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Position X", Binding::DateX,
         ControlKind::Float { min: 0.0, max: 100.0, default: 4.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Date Position Y", Binding::DateY,
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Position Y", Binding::DateY,
         ControlKind::Float { min: 0.0, max: 100.0, default: 90.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Date Scale", Binding::DateScale,
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Scale", Binding::DateScale,
         ControlKind::Float { min: 1.0, max: 8.0, default: 2.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Date Opacity", Binding::DateOpacity,
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Opacity", Binding::DateOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 95.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Date Outline", Binding::DateOutline,
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Outline", Binding::DateOutline,
         ControlKind::Float { min: 0.0, max: 3.0, default: 1.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "Date Shadow", Binding::DateShadow,
+    push_control(&mut groups, &mut all, &mut id, 9, "Date Shadow", Binding::DateShadow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 1.0 });
 
-    push_control(&mut groups, &mut all, &mut id, 10, "Enable VCR OSD", Binding::OsdEnabled,
+    push_control(&mut groups, &mut all, &mut id, 9, "Enable VCR OSD", Binding::OsdEnabled,
         ControlKind::Toggle { default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "OSD Text / Keyword", Binding::OsdText,
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Text / Keyword", Binding::OsdText,
         ControlKind::Popup { options: vec!["None".into(),"PLAY".into(),"STOP".into(),"PAUSE".into(),"FF".into(),"REW".into(),
             "REC".into(),"EP".into(),"SP".into(),"LP".into(),"CP".into(),"INDEX".into(),"PLAY >".into(),"REC #".into(),
             "COUNTER".into(),"NO TAPE".into(),"TAPE END".into(),"AUTO TRACK".into(),"CH 03".into(),"CUSTOM TEXT".into()],
             values: (0..20).map(|v| v as f64).collect(), default: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "OSD Font", Binding::OsdFont,
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Font", Binding::OsdFont,
         ControlKind::Popup { options: vec!["VCR OSD".into(),"Bitmap Mono".into()],
             values: vec![0.0,1.0], default: 0.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "OSD Position X", Binding::OsdX,
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Position X", Binding::OsdX,
         ControlKind::Float { min: 0.0, max: 100.0, default: 4.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 10, "OSD Position Y", Binding::OsdY,
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Position Y", Binding::OsdY,
         ControlKind::Float { min: 0.0, max: 100.0, default: 5.0, step: 0.1 });
-    push_control(&mut groups, &mut all, &mut id, 10, "OSD Scale", Binding::OsdScale,
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Scale", Binding::OsdScale,
         ControlKind::Float { min: 1.0, max: 8.0, default: 2.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "OSD Opacity", Binding::OsdOpacity,
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Opacity", Binding::OsdOpacity,
         ControlKind::Float { min: 0.0, max: 100.0, default: 95.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "OSD Outline", Binding::OsdOutline,
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Outline", Binding::OsdOutline,
         ControlKind::Float { min: 0.0, max: 3.0, default: 1.0, step: 1.0 });
-    push_control(&mut groups, &mut all, &mut id, 10, "OSD Shadow", Binding::OsdShadow,
+    push_control(&mut groups, &mut all, &mut id, 9, "OSD Shadow", Binding::OsdShadow,
         ControlKind::Float { min: 0.0, max: 100.0, default: 0.0, step: 1.0 });
 
     Ok(ControlSet { preset_default, groups, controls: all })
@@ -776,6 +774,11 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
                 d.set_value(d.default());
             }), ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
         }
+        ControlKind::Color { default } => {
+            let color = ae::Pixel8 { red: ((*default >> 16) & 255) as u8, green: ((*default >> 8) & 255) as u8, blue: (*default & 255) as u8, alpha: 255 };
+            params.add_with_flags(id, &label, ae::ColorDef::setup(|d| { d.set_default(color); d.set_value(d.default()); }),
+                ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+        }
     }
     Ok(())
 }
@@ -788,6 +791,10 @@ fn read_control(params: &ae::Parameters<'_, ParamID>, c: &Control) -> Result<f64
         ControlKind::Popup { values, .. } => {
             let i = (p.as_popup()?.value() - 1).max(0) as usize;
             Ok(values.get(i).copied().unwrap_or_else(|| values.first().copied().unwrap_or(0.0)))
+        }
+        ControlKind::Color { .. } => {
+            let c = p.as_color()?.value();
+            Ok(((c.red as u32) << 16 | (c.green as u32) << 8 | c.blue as u32) as f64)
         }
     }
 }
@@ -828,6 +835,7 @@ fn tracking_intensity_to_engine(value: f64) -> f32 {
 fn control_default(c: &Control) -> f64 {
     match &c.kind {
         ControlKind::Toggle { default } | ControlKind::Float { default, .. } | ControlKind::Popup { default, .. } => *default,
+        ControlKind::Color { default } => *default as f64,
     }
 }
 
@@ -1119,6 +1127,13 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NoiseBlendIn(key) => look.raw.get("noise_blend_in").and_then(Value::as_object)
             .and_then(|m| m.get(key)).and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
         Binding::TrackingBlendIn => look.raw.get("tracking_blend_in").and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
+        Binding::DropoutBlendIn => look.raw.get("dropout_blend_in").and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
+        Binding::DropoutTint => {
+            let r = look.glitch_values.get("dropout_tint_r").round().clamp(0.0,255.0) as u32;
+            let g = look.glitch_values.get("dropout_tint_g").round().clamp(0.0,255.0) as u32;
+            let b = look.glitch_values.get("dropout_tint_b").round().clamp(0.0,255.0) as u32;
+            ((r << 16) | (g << 8) | b) as f64
+        },
         Binding::TapeWrinkleEnabled => look.raw.get("tape_wrinkle").and_then(Value::as_object)
             .and_then(|m| m.get("enabled")).and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
         Binding::TapeWrinkleScrollSpeed => look.raw.get("tape_wrinkle").and_then(Value::as_object)
@@ -1208,6 +1223,13 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NtscLumaSmear => look.ntsc_settings.as_ref().and_then(|m| m.get("luma_smear")).and_then(Value::as_f64)
             .or_else(|| ntscrt_engine::ntsc_default_values().get("luma_smear").and_then(Value::as_f64))
             .map(luma_smear_to_ui).unwrap_or_else(|| control_default(c)),
+        Binding::DropoutBlendIn => look.raw.get("dropout_blend_in").and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
+        Binding::DropoutTint => {
+            let r = look.glitch_values.get("dropout_tint_r").round().clamp(0.0,255.0) as u32;
+            let g = look.glitch_values.get("dropout_tint_g").round().clamp(0.0,255.0) as u32;
+            let b = look.glitch_values.get("dropout_tint_b").round().clamp(0.0,255.0) as u32;
+            ((r << 16) | (g << 8) | b) as f64
+        },
         Binding::GlitchEnabled => look.glitch_enabled as u8 as f64,
         Binding::Glitch(key) => {
             let value = look.glitch_values.get(key);
@@ -1261,6 +1283,11 @@ fn set_control_value(
             let mut d = p.as_popup_mut()?;
             d.set_default(i);
             d.set_value(i);
+        }
+        ControlKind::Color { .. } => {
+            let rgb = value.round().clamp(0.0, 16_777_215.0) as u32;
+            let color = ae::Pixel8 { red: ((rgb >> 16) & 255) as u8, green: ((rgb >> 8) & 255) as u8, blue: (rgb & 255) as u8, alpha: 255 };
+            p.as_color_mut()?.set_value(color);
         }
     }
     // The value and changed flag are sufficient for AE to refresh the
@@ -1638,6 +1665,8 @@ fn preset_binding_key(binding: &Binding) -> String {
         Binding::NoiseEnabled => "noise.enabled".into(),
         Binding::NoiseBlendIn(key) => format!("noise.blend_in.{key}"),
         Binding::TrackingBlendIn => "tracking.blend_in".into(),
+        Binding::DropoutBlendIn => "dropout.blend_in".into(),
+        Binding::DropoutTint => "dropout.tint".into(),
         Binding::TapeWrinkleEnabled => "tape_wrinkle.enabled".into(),
         Binding::TapeWrinkleScrollSpeed => "tape_wrinkle.scroll_speed".into(),
         Binding::TapeWrinkleChance => "tape_wrinkle.percent_chance".into(),
@@ -1950,6 +1979,16 @@ fn apply_controls(
             }
             Binding::TrackingBlendIn => {
                 look.raw.insert("tracking_blend_in".into(), Value::Bool(value >= 0.5));
+            }
+            Binding::DropoutBlendIn => {
+                look.raw.insert("dropout_blend_in".into(), Value::Bool(value >= 0.5));
+            }
+            Binding::DropoutTint => {
+                let rgb = value.round().clamp(0.0, 16_777_215.0) as u32;
+                for (key, channel) in [("dropout_tint_r", (rgb >> 16) & 255), ("dropout_tint_g", (rgb >> 8) & 255), ("dropout_tint_b", rgb & 255)] {
+                    look.glitch_values.values.insert(key.into(), channel as f64);
+                    for keyframe in &mut look.keys { keyframe.glitch.insert(key.into(), Value::from(channel)); }
+                }
             }
             Binding::VhsProSaturation => {
                 let key = if look.raw.contains_key("vhs_glitch_finish") { "vhs_glitch_finish" } else { "vhspro" };
@@ -2572,6 +2611,78 @@ fn apply_post_noise_overlay(
 }
 
 
+
+fn dropout_hash(seed: u32, x: u32, y: u32, frame: u32) -> u32 {
+    let mut h = seed ^ x.wrapping_mul(0x9E37_79B9) ^ y.wrapping_mul(0x85EB_CA6B) ^ frame.wrapping_mul(0xC2B2_AE35);
+    h ^= h >> 16; h = h.wrapping_mul(0x7FEB_352D); h ^= h >> 15; h = h.wrapping_mul(0x846C_A68B); h ^ (h >> 16)
+}
+
+fn apply_dropout_overlay(image: &mut Image, amount: f64, seed: u32, frame: u32, tint: Option<[u8; 3]>) {
+    let strength = (amount / 10.0).clamp(0.0, 1.0);
+    if strength <= 0.0 || image.width == 0 || image.height == 0 { return; }
+    let width = image.width as usize;
+    let height = image.height as usize;
+    if strength >= 0.999 {
+        // At the extreme end the oxide is effectively gone: dense horizontal
+        // dropout bands replace the picture instead of merely tinting it.
+        for y in 0..height {
+            for x in 0..width {
+                let h = dropout_hash(seed, (x / 6) as u32, (y / 2) as u32, frame);
+                let i = (y * width + x) * 4;
+                if let Some(c) = tint {
+                    let gain = 0.48 + ((h >> 24) as f32 / 255.0) * 0.52;
+                    image.rgba[i] = (c[0] as f32 * gain).round() as u8;
+                    image.rgba[i + 1] = (c[1] as f32 * gain).round() as u8;
+                    image.rgba[i + 2] = (c[2] as f32 * gain).round() as u8;
+                } else {
+                    let v = if (h & 0xFF) < 118 { 0 } else { 255 };
+                    image.rgba[i] = v; image.rgba[i + 1] = v; image.rgba[i + 2] = v;
+                }
+            }
+        }
+        return;
+    }
+    let cell_w = (width / 96).max(4);
+    let cell_h = (height / 72).max(3);
+    let nx = width.div_ceil(cell_w);
+    let ny = height.div_ceil(cell_h);
+    for cy in 0..ny {
+        for cx in 0..nx {
+            let h = dropout_hash(seed, cx as u32, cy as u32, frame / 2);
+            let chance = (h & 0xFFFF) as f64 / 65535.0;
+            if chance > strength * 0.78 { continue; }
+            let count = (1.0 + strength * 5.0).round() as usize;
+            for k in 0..count {
+                let q = dropout_hash(h, k as u32, 17, frame);
+                let cxp = cx * cell_w + ((q >> 8) as usize % cell_w);
+                let cyp = cy * cell_h + ((q >> 20) as usize % cell_h);
+                let rx = (cell_w as f64 * (0.12 + strength * 0.95)).round().max(1.0) as isize;
+                let ry = (cell_h as f64 * (0.08 + strength * 0.28)).round().max(1.0) as isize;
+                for yy in (cyp as isize - ry).max(0)..=(cyp as isize + ry).min(height as isize - 1) {
+                    for xx in (cxp as isize - rx).max(0)..=(cxp as isize + rx).min(width as isize - 1) {
+                        let dx = (xx - cxp as isize) as f64 / rx as f64;
+                        let dy = (yy - cyp as isize) as f64 / ry as f64;
+                        let d = dx * dx + dy * dy;
+                        if d > 1.0 { continue; }
+                        let alpha = ((1.0 - d) * (0.35 + 0.55 * strength)).clamp(0.0, 0.95) as f32;
+                        let i = (yy as usize * width + xx as usize) * 4;
+                        let c = if let Some(c) = tint {
+                            let gain = 0.58 + ((q >> 24) as f32 / 255.0) * 0.42;
+                            [c[0] as f32 * gain, c[1] as f32 * gain, c[2] as f32 * gain]
+                        } else {
+                            let v = if (q & 0x100) == 0 { 0.0 } else { 255.0 };
+                            [v, v, v]
+                        };
+                        for ch in 0..3 {
+                            image.rgba[i + ch] = (image.rgba[i + ch] as f32 * (1.0 - alpha) + c[ch] * alpha).round().clamp(0.0,255.0) as u8;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn screen_damage_number(look: &Look, key: &str, default: f64) -> f64 {
     look.raw.get("screen_damage").and_then(Value::as_object)
         .and_then(|m| m.get(key))
@@ -2757,6 +2868,20 @@ fn render(
     let shaders = PathBuf::new();
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
+    let dropout_blend_in = look.raw.get("dropout_blend_in").and_then(Value::as_bool).unwrap_or(true);
+    let dropout_amount = look.glitch_values.get("tape_dropouts").clamp(0.0, 10.0);
+    let dropout_seed = look.glitch_values.get("tape_seed").round().clamp(0.0, 1_000_000.0) as u32;
+    let dropout_custom_tint = look.glitch_values.get("dropout_tint_mode") >= 0.5;
+    let dropout_tint = if dropout_custom_tint {
+        Some([
+            look.glitch_values.get("dropout_tint_r").round().clamp(0.0,255.0) as u8,
+            look.glitch_values.get("dropout_tint_g").round().clamp(0.0,255.0) as u8,
+            look.glitch_values.get("dropout_tint_b").round().clamp(0.0,255.0) as u8,
+        ])
+    } else { None };
+    if !dropout_blend_in {
+        if let Some(glitch) = settings.glitch.as_mut() { glitch.values.insert("tape_dropouts".into(), 0.0); }
+    }
     // The master Noise switch gates Composite, B&W, Color and Chroma Static
     // inside the main VHS render. Snow remains its own independent section.
     if !noise_enabled || !blend_in || (snow_full_frame && blend_in) {
@@ -2848,6 +2973,9 @@ fn render(
         unsafe { vhs_native_tracking(*native_state as *mut std::ffi::c_void, result.rgba.as_mut_ptr(),
             result.width as i32, result.height as i32, frame.clamp(0, i32::MAX as i64) as i32,
             height, coverage, position_x, position_y, wave, snow, stretch, intensity, shadow, tracking_mode, direction); }
+    }
+    if !dropout_blend_in && dropout_amount > 0.0 && look.glitch_values.get("vcr") >= 0.5 {
+        apply_dropout_overlay(&mut result, dropout_amount, dropout_seed, frame.max(0) as u32, dropout_tint);
     }
     from_rgba8_depth(&result.rgba, &mut output, depth);
     Ok(())

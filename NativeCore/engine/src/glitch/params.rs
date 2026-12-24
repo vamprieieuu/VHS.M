@@ -112,7 +112,7 @@ pub const PARAMS: [GlitchParam; 37] = [
         help: "How many times the picture was dubbed from tape to tape before this one, at this tape's speed. Each copy is really played back, sent over a composite cable — where the recording deck has to pull picture and color apart again, losing fine detail and mistaking some of it for color — and recorded again: softness, noise, smeared color and every deck's timing errors pile up.", section: None },
     GlitchParam { id: "tape_wear", label: "Wear", group: Group::Tape, kind: slider(0.0, 1.0, true, ""), default: 0.0,
         help: "Age and plays. The magnetic coating weakens and roughens, so the heads read a weaker signal over a slightly larger gap — noisier pictures, then sparkles where the signal sinks to the FM threshold — and pinholes appear in the oxide.", section: None },
-    GlitchParam { id: "tape_dropouts", label: "Oxide flaws", group: Group::Tape, kind: slider(0.0, 1.0, true, ""), default: 0.0,
+    GlitchParam { id: "tape_dropouts", label: "Dropout Amount", group: Group::Tape, kind: slider(0.0, 10.0, true, ""), default: 0.0,
         help: "Pinholes and flakes missing from the magnetic coating: dropouts. Each is a short dash that starts with a spark, somewhere new every field; turn it up for more of them, a blizzard at the top. With Dropout compensation on the deck fills each dash from the line above; off, they are black and white streaks and they jog the picture. A flaw smaller than one 58 µm track only weakens the signal, and is seen only when the signal is weak already.", section: None },
     GlitchParam { id: "tape_scratches", label: "Scratches", group: Group::Tape, kind: slider(0.0, 1.0, true, ""), default: 0.0,
         help: "Scratches along the tape from worn guides. Height across the tape is height in the picture, so a lengthwise scratch is a thin sparkling line right across, at the same height in every field. Turn it up for more lines, not thicker ones.", section: None },
@@ -146,6 +146,11 @@ pub const PARAMS: [GlitchParam; 37] = [
         help: "Fast-forward picture search: the tape runs n× as fast, so each head's sweep crosses n−1 tracks. On the tracks of its own azimuth it reads picture; on the others, noise, with the color gone where the comb filter cancels it. The bars stand still at odd speeds and drift between them.", section: Some("Controls") },
     GlitchParam { id: "dropout_compensation", label: "Dropout compensation", group: Group::Deck, kind: Kind::Toggle, default: 1.0,
         help: "The deck watches the signal coming off the heads and, where it drops out, repeats the line before — its sync pulse too. On, a dropout is a spark and a short smear of the line above; off, it shows as the demodulator's black and white streaks, and one that lands on a sync pulse jogs the picture sideways.", section: Some("Controls") },
+    GlitchParam { id: "dropout_tint_mode", label: "Dropout Tint", group: Group::Tape, kind: Kind::Choice(&["Original", "Custom"]), default: 0.0,
+        help: "Original keeps the deck's natural dropout colors. Custom applies the selected tint to detected dropout samples.", section: None },
+    GlitchParam { id: "dropout_tint_r", label: "Dropout Tint Red", group: Group::Tape, kind: slider(0.0, 255.0, false, ""), default: 255.0, help: "Custom dropout tint red channel.", section: None },
+    GlitchParam { id: "dropout_tint_g", label: "Dropout Tint Green", group: Group::Tape, kind: slider(0.0, 255.0, false, ""), default: 240.0, help: "Custom dropout tint green channel.", section: None },
+    GlitchParam { id: "dropout_tint_b", label: "Dropout Tint Blue", group: Group::Tape, kind: slider(0.0, 255.0, false, ""), default: 208.0, help: "Custom dropout tint blue channel.", section: None },
 ];
 
 pub fn param(id: &str) -> Option<&'static GlitchParam> {

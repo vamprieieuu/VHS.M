@@ -185,7 +185,10 @@ impl TapeParams {
         Self {
             seed: (s.get("tape_seed").round() as i64).wrapping_mul(7919).wrapping_add(17) as u32,
             wear: amount("tape_wear", u("tape_wear")),
-            dropouts: amount("tape_dropouts", u("tape_dropouts")),
+            dropouts: {
+                let knob = s.get("tape_dropouts").max(0.0) as f32;
+                if knob <= 1.0 { amount("tape_dropouts", knob) } else { 3.0 + (knob - 1.0) * 0.65 }
+            },
             scratches: amount("tape_scratches", u("tape_scratches")),
             creases: amount("tape_creases", u("tape_creases")),
             edge: amount("tape_edge_damage", u("tape_edge_damage")),
@@ -201,7 +204,7 @@ impl TapeParams {
         0.015 + 0.1 * self.wear
     }
     pub fn pinhole_chance(&self) -> f32 {
-        (0.05 + 6.0 * self.dropouts + 2.0 * self.wear) * 0.01
+        ((0.05 + 6.0 * self.dropouts + 2.0 * self.wear) * 0.01).clamp(0.0, 1.0)
     }
     /// Flakes of missing coating per 0.3 × 0.33 mm cell (up to three; the
     /// fraction is the chance of the next one). The square of the knob's
