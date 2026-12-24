@@ -9,7 +9,8 @@ extern "C" {
     );
     fn vhs_native_vhsm_engine(
         rgba: *mut u8, width: i32, height: i32, frame: i32,
-        time_seconds: f32, opacity: f32, intensity: f32,
+        time_seconds: f32, opacity: f32, intensity: f32, mode: i32,
+        seed: f32, scale: f32, drift: f32, distortion: f32,
     );
 }
 #[derive(Clone, Debug)]
@@ -45,10 +46,14 @@ impl Default for TextConfig {
 pub struct Config {
     pub enabled: bool,
     /// 0=input, 1=blue, 2=green, 3=TV color bars/error, 4=damaged signal,
-    /// 5-6=the two independent static shader ports, 7=the imported VHSM color-static/wave engine.
+    /// 5-6=the two static shader ports; 7=legacy VHSM; 8-11=the four VHSM reference looks.
     pub mode: u8,
     pub opacity: f32,
     pub strength: f32,
+    pub engine_seed: f32,
+    pub engine_scale: f32,
+    pub engine_drift: f32,
+    pub engine_distortion: f32,
     /// Composition timestamp in seconds, used by the animated static shaders.
     pub time_seconds: f32,
     pub date_enabled: bool,
@@ -64,6 +69,10 @@ impl Default for Config {
             mode: 3,
             opacity: 1.0,
             strength: 0.65,
+            engine_seed: 0.0,
+            engine_scale: 400.0,
+            engine_drift: 0.20,
+            engine_distortion: 0.35,
             time_seconds: 0.0,
             date_enabled: false,
             date_text: String::new(),
@@ -382,14 +391,16 @@ pub fn compose(rgba: &mut [u8], width: usize, height: usize, frame: i64, cfg: &C
     if cfg.enabled && cfg.opacity > 0.0001 && cfg.mode != 0 {
         let opacity = clamp01(cfg.opacity);
         let strength = clamp01(cfg.strength);
-        if cfg.mode == 7 {
-            // Imported procedural analog-TV engine; math runs natively in one call per frame.
+        if (7..=11).contains(&cfg.mode) {
+            // All VHSM source equations run natively; 7 preserves the legacy look,
+            // 8-11 select the four distinct reference-screen variants.
             #[cfg(windows)]
             unsafe {
                 vhs_native_vhsm_engine(
                     rgba.as_mut_ptr(), width as i32, height as i32,
                     frame.clamp(0, i32::MAX as i64) as i32,
-                    cfg.time_seconds, opacity, strength,
+                    cfg.time_seconds, opacity, strength, cfg.mode as i32,
+                    cfg.engine_seed, cfg.engine_scale, cfg.engine_drift, cfg.engine_distortion,
                 );
             }
         } else if cfg.mode >= 5 {
