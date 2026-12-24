@@ -59,7 +59,6 @@ fn main() {
     println!("cargo:rerun-if-changed=native/tv_static_noise.cpp");
     println!("cargo:rerun-if-changed=native/static1.cpp");
     println!("cargo:rerun-if-changed=native/static2.cpp");
-    println!("cargo:rerun-if-changed=native/vhsm_engine.cpp");
     println!("cargo:rerun-if-changed=native/custom_text_dialog.cpp");
     println!("cargo:rerun-if-changed=native/vhs_tracking_dsp.hpp");
     println!("cargo:rerun-if-changed=native/vhs_engine.hpp");
@@ -71,7 +70,6 @@ fn main() {
         .file(manifest.join("native/tv_static_noise.cpp"))
         .file(manifest.join("native/static1.cpp"))
         .file(manifest.join("native/static2.cpp"))
-        .file(manifest.join("native/vhsm_engine.cpp"))
         .file(manifest.join("native/custom_text_dialog.cpp"))
         .warnings(false)
         .compile("vhs_native");
