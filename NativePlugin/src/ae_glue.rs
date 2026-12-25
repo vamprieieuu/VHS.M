@@ -454,7 +454,7 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
         ControlGroup { name: "Screen Damage".into(), controls: Vec::new() },
         ControlGroup { name: "Emulator 3 - RetroTape".into(), controls: Vec::new() },
-        ControlGroup { name: "Emulator 2 - ntsc-rs".into(), controls: Vec::new() },
+        ControlGroup { name: "ntsc-rs Engine".into(), controls: Vec::new() },
     ];
     let mut all = Vec::new();
     let mut id = 3u16;
@@ -959,15 +959,92 @@ fn short_label(s: &str) -> String {
     s[..end].to_string()
 }
 
+fn add_ntsc_source_ui_nodes(
+    params: &mut ae::Parameters<'_, ParamID>,
+    nodes: &[NtscUiNode],
+) -> Result<(), ae::Error> {
+    for node in nodes {
+        match node {
+            NtscUiNode::Control(control) => add_control(params,control)?,
+            NtscUiNode::Group { start_id,label,enabled,children } => {
+                params.add_group(
+                    ParamID(*start_id),
+                    ParamID(*start_id + 1),
+                    label,
+                    false,
+                    |nested| {
+                        add_control(nested,enabled)?;
+                        add_ntsc_source_ui_nodes(nested,children)?;
+                        Ok(())
+                    },
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn set_ntsc_control_disabled(
+    params: &mut ae::Parameters<'_, ParamID>,
+    control: &Control,
+    disabled: bool,
+) -> Result<(), ae::Error> {
+    let param = params.get(ParamID(control.id))?;
+    let currently_disabled = param.ui_flags().contains(ae::ParamUIFlags::DISABLED);
+    if currently_disabled != disabled {
+        let mut param = param.clone();
+        param.set_ui_flag(ae::ParamUIFlags::DISABLED,disabled);
+        param.update_param_ui()?;
+    }
+    Ok(())
+}
+
+fn update_ntsc_source_ui_disabled(
+    params: &mut ae::Parameters<'_, ParamID>,
+    nodes: &[NtscUiNode],
+    parent_enabled: bool,
+) -> Result<(), ae::Error> {
+    for node in nodes {
+        match node {
+            NtscUiNode::Control(control) => {
+                set_ntsc_control_disabled(params,control,!parent_enabled)?;
+            }
+            NtscUiNode::Group { enabled,children,.. } => {
+                let group_enabled = read_control(params,enabled)? >= 0.5;
+                update_ntsc_source_ui_disabled(params,children,parent_enabled && group_enabled)?;
+                set_ntsc_control_disabled(params,enabled,!parent_enabled)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn update_ntsc_engine_ui_disabled(
+    params: &mut ae::Parameters<'_, ParamID>,
+    set: &ControlSet,
+) -> Result<(), ae::Error> {
+    let engine_enabled = set.controls.iter()
+        .find(|c|matches!(&c.binding,Binding::NtscEmulatorEnabled))
+        .map(|c|read_control(params,c))
+        .transpose()?
+        .unwrap_or(0.0) >= 0.5;
+    update_ntsc_source_ui_disabled(params,&set.ntsc_source_ui,engine_enabled)
+}
+
 fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<(), ae::Error> {
     let id = ParamID(c.id);
     let label = short_label(&c.label);
     let ui_flags = if matches!(&c.binding, Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius) { ae::ParamUIFlags::INVISIBLE } else { ae::ParamUIFlags::NONE };
+    let checkbox_label = match &c.binding {
+        Binding::NtscEmulatorGroup(_) | Binding::NtscEmulatorEnabled => "Enabled".to_string(),
+        Binding::NtscEmulatorBool(_) => label.clone(),
+        _ => "Enable".to_string(),
+    };
     match &c.kind {
         ControlKind::Toggle { default } => {
             params.add_with_flags(id, &label, ae::CheckBoxDef::setup(|d| {
                 d.set_default(*default >= 0.5);
-                d.set_label("Enable");
+                d.set_label(&checkbox_label);
                 d.set_value(d.default());
             }), ae::ParamFlag::SUPERVISE, ui_flags)?;
         }
@@ -1313,7 +1390,7 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             Binding::NtscEmulator(key)=>Some((key.clone(),Value::from(value))),
             Binding::NtscEmulatorInt(key)=>Some((key.clone(),Value::from(value.round() as i64))),
             Binding::NtscEmulatorEnum(key)=>Some((key.clone(),Value::from(value.round() as u64))),
-            Binding::NtscEmulatorBool(key)=>Some((key.clone(),Value::Bool(value>=0.5))),
+ Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorGroup(key) =>Some((key.clone(),Value::Bool(value>=0.5))),
             Binding::NtscEmulatorPercent(key,logarithmic)=>{
                 let v=value/100.0;
                 Some((key.clone(),Value::from(if *logarithmic{source_log_map(v,0.0,1.0,100.0)}else{v})))
@@ -1498,7 +1575,7 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         Binding::NtscEmulatorEnabled => look.raw.get("ntsc_emulator_enabled").and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
         Binding::NtscEmulator(key) | Binding::NtscEmulatorInt(key) | Binding::NtscEmulatorEnum(key)
             => ntsc_emulator.and_then(|m|m.get(key)).and_then(Value::as_f64).unwrap_or_else(||control_default(c)),
-        Binding::NtscEmulatorBool(key) => ntsc_emulator.and_then(|m|m.get(key)).and_then(Value::as_bool).map(|v|if v{1.0}else{0.0}).unwrap_or_else(||control_default(c)),
+ Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorGroup(key) => ntsc_emulator.and_then(|m|m.get(key)).and_then(Value::as_bool).map(|v|if v{1.0}else{0.0}).unwrap_or_else(||control_default(c)),
         Binding::NtscEmulatorPercent(key,logarithmic) => {
             let v=ntsc_emulator.and_then(|m|m.get(key)).and_then(Value::as_f64).unwrap_or(0.0);
             (if *logarithmic{source_log_inverse(v,0.0,1.0,100.0)}else{v})*100.0
@@ -1631,7 +1708,7 @@ impl AdobePluginGlobal for Plugin {
                 "Downscale" => 3, "Digital Video" => 4, "Signal" => 5,
                 "VCR Tape" => 6, "VCR Deck" => 8, "TV Reception" => 9, "Screen Damage" => 10,
                 "Emulator 3 - RetroTape" => 11,
-                "Emulator 2 - ntsc-rs" => 16,
+                "ntsc-rs Engine" => 16,
                 _ => i as u16,
             };
             let start = ParamID(60_000 + slot * 2);
@@ -1645,7 +1722,7 @@ impl AdobePluginGlobal for Plugin {
                         ae::ButtonDef::setup(|d| { d.set_label("Save Preset"); }),
                         ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
                 }
-                if group.name == "Emulator 2 - ntsc-rs" {
+                if group.name == "ntsc-rs Engine" {
                     p.add_with_flags(ParamID(59_976), "Load ntsc-rs Preset",
                         ae::ButtonDef::setup(|d| { d.set_label("Load Preset"); }),
                         ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
@@ -1665,9 +1742,13 @@ impl AdobePluginGlobal for Plugin {
                         )?;
                     }
                 }
+                if group.name == "ntsc-rs Engine" {
+                    add_ntsc_source_ui_nodes(p,&set.ntsc_source_ui)?;
+                }
                 Ok(())
             })?;
         }
+        update_ntsc_engine_ui_disabled(params,set)?;
         Ok(())
     }
 
@@ -1686,6 +1767,10 @@ impl AdobePluginGlobal for Plugin {
                 out_data.set_out_flag(ae::OutFlags::DeepColorAware, true);
                 out_data.set_out_flag2(ae::OutFlags2::SupportsSmartRender, true);
                 out_data.set_out_flag2(ae::OutFlags2::FloatColorAware, true);
+            }
+            ae::Command::UpdateParamsUi => {
+                let set = controls()?;
+                update_ntsc_engine_ui_disabled(params,set)?;
             }
             ae::Command::About => out_data.set_return_msg("VHS.M — NTSCRT native processing engine"),
             ae::Command::UserChangedParam { param_index } => {
@@ -1782,6 +1867,10 @@ impl AdobePluginGlobal for Plugin {
                                     set_control_value(params,candidate,0.0)?;
                                 }
                             }
+                        }
+                        if matches!(&control.binding,
+                            Binding::NtscEmulatorEnabled | Binding::NtscEmulatorGroup(_)) {
+                            update_ntsc_engine_ui_disabled(params,set)?;
                         }
                         let mut required = Vec::new();
                         match &control.binding {
@@ -2044,7 +2133,7 @@ fn preset_binding_key(binding: &Binding) -> String {
         Binding::RetroTape(key) => format!("retrotape.{key}"),
         Binding::NtscEmulatorEnabled => "emulator2.ntsc_rs.enabled".into(),
         Binding::NtscEmulator(key) | Binding::NtscEmulatorInt(key) | Binding::NtscEmulatorEnum(key)
-            | Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorPercent(key,_) | Binding::NtscEmulatorFloat(key,_,_,_)
+ Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorGroup(key)   | Binding::NtscEmulatorFloat(key,_,_,_)
             => format!("emulator2.ntsc_rs.{key}"),
         Binding::ShaderEnabled => "shader.enabled".into(),
         Binding::ShaderPreset => "shader.preset".into(),
@@ -2243,7 +2332,7 @@ fn ntsc_emulator_ui_value(binding:&Binding,map:&Map<String,Value>)->Option<f64>{
     match binding{
         Binding::NtscEmulator(key) | Binding::NtscEmulatorInt(key) | Binding::NtscEmulatorEnum(key)
             =>map.get(key).and_then(Value::as_f64),
-        Binding::NtscEmulatorBool(key)=>map.get(key).and_then(Value::as_bool).map(|v|if v{1.0}else{0.0}),
+ Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorGroup(key) =>map.get(key).and_then(Value::as_bool).map(|v|if v{1.0}else{0.0}),
         Binding::NtscEmulatorPercent(key,logarithmic)=>map.get(key).and_then(Value::as_f64)
             .map(|v|(if *logarithmic{source_log_inverse(v,0.0,1.0,100.0)}else{v})*100.0),
         Binding::NtscEmulatorFloat(key,min,max,logarithmic)=>map.get(key).and_then(Value::as_f64)
@@ -2458,7 +2547,7 @@ fn apply_controls(
                 let mut map=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
                 map.insert(key.clone(),Value::from(value.round() as u64)); look.raw.insert("ntsc_emulator".into(),Value::Object(map));
             }
-            Binding::NtscEmulatorBool(key)=>{
+ Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorGroup(key) =>{
                 let mut map=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
                 map.insert(key.clone(),Value::Bool(value>=0.5)); look.raw.insert("ntsc_emulator".into(),Value::Object(map));
             }
@@ -3357,7 +3446,8 @@ fn render(
     let ntsc_enabled = look.raw.get("ntsc_emulator_enabled").and_then(Value::as_bool).unwrap_or(false);
     let retrotape_enabled = look.raw.get("retrotape_enabled").and_then(Value::as_bool).unwrap_or(false);
 
-    // ntsc-rs remains a standalone signal-processing route.
+    // The two alternate engines are exclusive routes. A legacy state with both
+    // enabled resolves to ntsc-rs; RetroTape is never applied after it.
     if ntsc_enabled {
         let settings=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned()
             .unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
