@@ -2133,7 +2133,7 @@ fn preset_binding_key(binding: &Binding) -> String {
         Binding::RetroTape(key) => format!("retrotape.{key}"),
         Binding::NtscEmulatorEnabled => "emulator2.ntsc_rs.enabled".into(),
         Binding::NtscEmulator(key) | Binding::NtscEmulatorInt(key) | Binding::NtscEmulatorEnum(key)
- Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorGroup(key)   | Binding::NtscEmulatorFloat(key,_,_,_)
+ Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorGroup(key) | Binding::NtscEmulatorPercent(key,_) | Binding::NtscEmulatorFloat(key,_,_,_)
             => format!("emulator2.ntsc_rs.{key}"),
         Binding::ShaderEnabled => "shader.enabled".into(),
         Binding::ShaderPreset => "shader.preset".into(),
@@ -2320,6 +2320,7 @@ fn load_retrotape_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<()
             set_control_value(params,control,0.0).map_err(|e|e.to_string())?;
         }
     }
+    update_ntsc_engine_ui_disabled(params,&set).map_err(|e|e.to_string())?;
     Ok(())
 }
 
@@ -2367,6 +2368,7 @@ fn load_ntsc_emulator_preset_json(params:&mut ae::Parameters<ParamID>)->Result<(
             _=>{}
         }
     }
+    update_ntsc_engine_ui_disabled(params,&set).map_err(|e|e.to_string())?;
     Ok(())
 }
 
@@ -2496,6 +2498,7 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
             }
         }
     }
+    update_ntsc_engine_ui_disabled(params,&set).map_err(|e|e.to_string())?;
     Ok(())
 }
 
