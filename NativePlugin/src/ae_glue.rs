@@ -108,6 +108,7 @@ enum Binding {
     DateEnabled, DateYear, DateMonth, DateDay, DateTimeMode, DateHour, DateMinute,
     DateFormat, DateX, DateY, DateScale, DateOpacity, DateOutline, DateShadow,
     OsdEnabled, OsdText, OsdFont, OsdX, OsdY, OsdScale, OsdOpacity, OsdOutline, OsdShadow,
+    RetroTapeEnabled, RetroTapePreset, RetroTape(String),
 }
 
 #[derive(Clone)]
@@ -316,6 +317,7 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "VCR Deck".into(), controls: Vec::new() },
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
         ControlGroup { name: "Screen Damage".into(), controls: Vec::new() },
+        ControlGroup { name: "RetroTape Simulator".into(), controls: Vec::new() },
     ];
     let mut all = Vec::new();
     let mut id = 3u16;
@@ -642,6 +644,65 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Color { default: 0xFFF0D0 });
     push_control(&mut groups, &mut all, &mut id, 6, "Blend In", Binding::DropoutBlendIn,
         ControlKind::Toggle { default: 1.0 });
+
+    push_control(&mut groups, &mut all, &mut id, 6, "Blend In", Binding::DropoutBlendIn,
+        ControlKind::Toggle { default: 1.0 });
+
+    // Independent RetroTape simulator. Its controls are appended to preserve all legacy ParamIDs.
+    push_control(&mut groups, &mut all, &mut id, 10, "Enable RetroTape Simulator", Binding::RetroTapeEnabled,
+        ControlKind::Toggle { default: 0.0 });
+    let rt_names = crate::retrotape::PRESET_NAMES.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    let rt_values = (0..rt_names.len()).map(|i| i as f64).collect::<Vec<_>>();
+    push_control(&mut groups, &mut all, &mut id, 10, "RetroTape Preset", Binding::RetroTapePreset,
+        ControlKind::Popup { options: rt_names, values: rt_values, default: crate::retrotape::preset_index("RGM") as f64 });
+    let rt_float_controls: [(&str, &str, f64, f64, f64, f64); 14] = [
+        ("blend","Blend",0.0,1.0,1.0,0.01),
+        ("saturation","Saturation",0.0,2.0,1.0,0.01),
+        ("black_lift","Black Lift",0.0,1.0,0.0,0.01),
+        ("ringing","Ringing",0.0,1.0,0.0,0.01),
+        ("tracking_jitter","Tracking Jitter",0.0,12.0,0.0,0.1),
+        ("tape_warp","Tape Warp",0.0,18.0,0.0,0.1),
+        ("dropouts","Dropouts",0.0,1.0,0.0,0.01),
+        ("ghosting","Ghosting",0.0,1.0,0.0,0.01),
+        ("scanlines","Scanlines",0.0,1.0,0.0,0.01),
+        ("color_drift","Color Drift",0.0,1.0,0.0,0.01),
+        ("luma_smear","Luma Smear",0.0,1.0,0.0,0.01),
+        ("interlace","Interlace",0.0,1.0,0.0,0.01),
+        ("vertical_roll","Vertical Roll",0.0,1.0,0.0,0.01),
+        ("analog_glow","Analog Glow",0.0,1.0,0.0,0.01),
+    ];
+    for (key,label,min,max,default,step) in rt_float_controls {
+        let d=crate::retrotape::preset_value("RGM",key).unwrap_or(default);
+        push_control(&mut groups,&mut all,&mut id,10,label,Binding::RetroTape(key.into()),
+            ControlKind::Float { min,max,default:d,step });
+    }
+    let rt_int_controls: [(&str, &str, f64, f64, f64); 12] = [
+        ("seed","Seed",0.0,2_147_483_647.0,0.0),
+        ("video_noise","Video Noise",0.0,9000.0,0.0),
+        ("chroma_noise","Chroma Noise",0.0,32768.0,0.0),
+        ("chroma_phase_noise","Chroma Phase Noise",0.0,120.0,0.0),
+        ("chroma_loss","Chroma Loss",0.0,5000.0,0.0),
+        ("color_bleed_h","Horizontal Color Bleed",0.0,24.0,0.0),
+        ("color_bleed_v","Vertical Color Bleed",0.0,12.0,0.0),
+        ("ringing_power","Ringing Power",1.0,12.0,1.0),
+        ("vhs_edge_wave","VHS Edge Wave",0.0,12.0,0.0),
+        ("scanline_phase","Scanline Phase",0.0,270.0,90.0),
+        ("scanline_offset","Scanline Offset",0.0,3.0,0.0),
+        ("chroma_delay","Chroma Delay",0.0,24.0,0.0),
+    ];
+    for (key,label,min,max,default) in rt_int_controls {
+        let d=crate::retrotape::preset_value("RGM",key).unwrap_or(default);
+        push_control(&mut groups,&mut all,&mut id,10,label,Binding::RetroTape(key.into()),
+            ControlKind::Float { min,max,default:d,step:1.0 });
+    }
+    for (key,label,default) in [
+        ("vhs_enabled","VHS Tape Emulation",true),
+        ("head_switching","Head Switching",true),
+    ] {
+        let d=crate::retrotape::preset_bool("RGM",key).unwrap_or(default);
+        push_control(&mut groups,&mut all,&mut id,10,label,Binding::RetroTape(key.into()),
+            ControlKind::Toggle { default: d as u8 as f64 });
+    }
 
     Ok(ControlSet { preset_default, groups, controls: all })
 }

@@ -24,6 +24,9 @@ fn catalog() -> &'static Value {
 pub fn preset_value(name: &str, key: &str) -> Option<f64> {
     catalog().get("presets")?.get(name)?.get(key)?.as_f64()
 }
+pub fn preset_settings(name: &str) -> Map<String, Value> {
+    catalog().get("presets").and_then(|p| p.get(name)).and_then(Value::as_object).cloned().unwrap_or_default()
+}
 pub fn preset_bool(name: &str, key: &str) -> Option<bool> {
     catalog().get("presets")?.get(name)?.get(key)?.as_bool()
 }
