@@ -5,10 +5,6 @@ use ntscrt_engine::serde_json::{Map, Value};
 use std::sync::OnceLock;
 
 const PRESET_DATA: &str = include_str!("../assets/retrotape_presets.json");
-#[used]
-static RETROTAPE_LICENSE_COPY: &str = include_str!("../assets/RETROTAPE_LICENSE.txt");
-#[used]
-static RETROTAPE_NOTICE_COPY: &str = include_str!("../assets/RETROTAPE_NOTICE.txt");
 pub const PRESET_NAMES: [&str; 19] = [
     "yobelkcip", "Master Nama", "RGM", "JaneLon", "Sun Bleached",
     "First Gen", "Home Movie 1987", "Rental Copy", "Film Transfer",
@@ -352,8 +348,6 @@ fn analog_glow(rgb:&mut [u8],w:usize,h:usize,amount:f32,hscale:f32){
 }
 pub fn apply_rgba8(rgba:&mut [u8],width:usize,height:usize,frame:usize,settings:&Map<String,Value>){
     if width==0||height==0||rgba.len()<width*height*4{return;}
-    // Keep the upstream Apache-2.0 license and attribution in the distributed AEX.
-    let _embedded_notices = std::hint::black_box((RETROTAPE_LICENSE_COPY,RETROTAPE_NOTICE_COPY));
     let s=Settings::from_map(settings);
     let original=rgba.to_vec();
     let pad=(4-width%4)%4;let w=width+pad;let h=height;
