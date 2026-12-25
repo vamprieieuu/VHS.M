@@ -213,6 +213,7 @@ pub fn apply_rgba8(rgba:&mut [u8],width:usize,height:usize,frame:usize,settings:
         const W:usize=720; const H:usize=480;
         if unsafe { vhs_analog_ntsc_param_count() as usize } != PARAMS.len() { return false; }
         let letterbox=settings.get("letterbox_to_4_3").and_then(Value::as_bool).unwrap_or(true);
+        let source_aspect=width as f32/height as f32;
         let target_aspect=W as f32/H as f32;
         let (sx,sy,sw,sh,dx,dy,dw,dh)=if letterbox {
             let scale=(W as f32/width as f32).min(H as f32/height as f32);
