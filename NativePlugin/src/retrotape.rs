@@ -541,6 +541,29 @@ mod tests {
     }
 
     #[test]
+    fn none_selection_is_a_true_neutral_bypass() {
+        let settings=neutral_settings();
+        let mut image=frame(96,64);
+        let original=image.clone();
+        apply_rgba8(&mut image,96,64,19,&settings);
+        assert_eq!(image,original,"None must not run hidden composite or tape processing");
+    }
+
+    #[test]
+    fn film_transfer_and_weather_channel_keep_source_chroma() {
+        for (name,expected_saturation) in [("Film Transfer",1.12),("Weather Channel",1.28)] {
+            let settings=preset_settings(name);
+            assert_eq!(settings.get("saturation").and_then(Value::as_f64),Some(expected_saturation));
+            let mut image=frame(96,64);
+            apply_rgba8(&mut image,96,64,23,&settings);
+            let colored=image.chunks_exact(4)
+                .filter(|p| (p[0] as i16-p[1] as i16).abs()>3 || (p[1] as i16-p[2] as i16).abs()>3)
+                .count();
+            assert!(colored>96*64/5,"{name} must retain visible color; got {colored} chromatic pixels");
+        }
+    }
+
+    #[test]
     fn processing_is_deterministic_and_preserves_alpha() {
         let mut settings=preset_settings("RGM");
         settings.insert("seed".into(),Value::from(9876));
