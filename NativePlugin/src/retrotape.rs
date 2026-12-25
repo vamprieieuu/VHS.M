@@ -287,7 +287,7 @@ fn dropouts(y:&mut Plane,i:&mut Plane,q:&mut Plane,s:&Settings,rng:&mut Rng,hsca
         for yy in row..y1{for x in x0..x1{let n=yy*y.w+x;let noise=rng.normal()*(18.0+a*22.0);y.d[n]=y.d[n]*(1.0-alpha)+(target+noise)*alpha;i.d[n]*=1.0-alpha*0.75;q.d[n]*=1.0-alpha*0.75;}}
     }
     let chance=(a*0.0018/(hscale*vscale).max(0.05)).min(1.0);let speckles=(y.w*y.h) as f32*chance;
-    let count=(speckles.floor() as usize)+usize::from(rng.f()<speckles.fract());
+    let count=(speckles.floor() as usize)+if rng.f()<speckles.fract(){1}else{0};
     for _ in 0..count.min(y.d.len()){let n=rng.range(0,y.d.len());y.d[n]=rng.f()*255.0;}
 }
 fn scanlines(y:&Plane,s:&Settings,hscale:f32,vscale:f32)->Plane{
