@@ -31,10 +31,10 @@ pub fn preset_bool(name: &str, key: &str) -> Option<bool> {
     catalog().get("presets")?.get(name)?.get(key)?.as_bool()
 }
 pub fn preset_index(name: &str) -> usize {
-    PRESET_NAMES.iter().position(|n| *n == name).unwrap_or(2)
+    if name == "None" { 0 } else { PRESET_NAMES.iter().position(|n| *n == name).map(|i| i + 1).unwrap_or(3) }
 }
 pub fn preset_name(index: usize) -> &'static str {
-    PRESET_NAMES.get(index).copied().unwrap_or("RGM")
+    if index == 0 { "None" } else { PRESET_NAMES.get(index - 1).copied().unwrap_or("RGM") }
 }
 
 #[derive(Clone)]
