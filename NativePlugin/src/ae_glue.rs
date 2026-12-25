@@ -1150,11 +1150,20 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     if has_tape || glitch_choice >= 2 {
         apply_preset_downscale_defaults(&mut look);
     }
+    // Resolve the independent simulator preset from its own selector.
+    let control_set = controls()?;
+    let simulator_preset = control_set.controls.iter()
+        .find(|c| matches!(&c.binding, Binding::RetroTapePreset))
+        .map(|c| read_control(params,c)).transpose()?.unwrap_or(crate::retrotape::preset_index("RGM") as f64);
+    let simulator_name = crate::retrotape::preset_name(simulator_preset.round().clamp(0.0,18.0) as usize);
+    look.raw.insert("retrotape".into(),Value::Object(crate::retrotape::preset_settings(simulator_name)));
     Ok(look)
 }
 
 fn preset_control_value(look: &Look, c: &Control) -> f64 {
     let digital = look.digital.as_ref().map(|d| &d.1);
+    let retrotape = look.raw.get("retrotape").and_then(Value::as_object);
+    let retrotape_name = retrotape.and_then(|m| m.get("preset")).and_then(Value::as_str).unwrap_or("RGM");
     match &c.binding {
         Binding::ScreenEnable => screen_damage_number(look,"enabled",0.0),
         Binding::ScreenMode => screen_damage_number(look,"mode",3.0),
@@ -1306,6 +1315,13 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
                 _ => value,
             }
         },
+        Binding::RetroTapeEnabled => look.raw.get("retrotape_enabled").and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
+        Binding::RetroTapePreset => crate::retrotape::preset_index(retrotape_name) as f64,
+        Binding::RetroTape(key) => retrotape.and_then(|m| m.get(key))
+            .and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b {1.0} else {0.0})))
+            .or_else(|| crate::retrotape::preset_value(retrotape_name,key))
+            .or_else(|| crate::retrotape::preset_bool(retrotape_name,key).map(|b| if b {1.0} else {0.0}))
+            .unwrap_or_else(|| control_default(c)),
         Binding::ShaderEnabled => look.shader_enabled.unwrap_or(true) as u8 as f64,
         Binding::ShaderPreset => ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == look.shader_preset.as_deref()).unwrap_or(0) as f64,
         Binding::Shader(shader, key) | Binding::ShaderPercent(shader, key) => {
@@ -1777,6 +1793,9 @@ fn preset_binding_key(binding: &Binding) -> String {
         Binding::NtscLumaSmear => "ntsc.luma_smear".into(),
         Binding::GlitchEnabled => "glitch.enabled".into(),
         Binding::Glitch(key) => format!("glitch.{key}"),
+        Binding::RetroTapeEnabled => "retrotape.enabled".into(),
+        Binding::RetroTapePreset => "retrotape.preset".into(),
+        Binding::RetroTape(key) => format!("retrotape.{key}"),
         Binding::ShaderEnabled => "shader.enabled".into(),
         Binding::ShaderPreset => "shader.preset".into(),
         Binding::Shader(shader, key) => format!("shader.{shader}.{key}"),
@@ -1989,6 +2008,22 @@ fn apply_controls(
         let value = read_control(params, c)?;
         if (value - baseline).abs() <= 1e-7 { continue; }
         match &c.binding {
+            Binding::RetroTapeEnabled => {
+                look.raw.insert("retrotape_enabled".into(), Value::Bool(value >= 0.5));
+            }
+            Binding::RetroTapePreset => {
+                let name = crate::retrotape::preset_name(value.round().clamp(0.0,18.0) as usize);
+                look.raw.insert("retrotape".into(), Value::Object(crate::retrotape::preset_settings(name)));
+            }
+            Binding::RetroTape(key) => {
+                let mut settings = look.raw.get("retrotape").and_then(Value::as_object).cloned()
+                    .unwrap_or_else(|| crate::retrotape::preset_settings("RGM"));
+                let stored = if matches!(key.as_str(),"vhs_enabled"|"head_switching") {
+                    Value::Bool(value >= 0.5)
+                } else { Value::from(value) };
+                settings.insert(key.clone(),stored);
+                look.raw.insert("retrotape".into(),Value::Object(settings));
+            }
             Binding::ScreenEnable | Binding::ScreenMode | Binding::ScreenOpacity | Binding::ScreenStrength
             | Binding::DateEnabled | Binding::DateYear | Binding::DateMonth | Binding::DateDay | Binding::DateTimeMode
             | Binding::DateHour | Binding::DateMinute | Binding::DateFormat | Binding::DateX | Binding::DateY
@@ -2870,7 +2905,14 @@ fn render(
     if depth != output.bit_depth() {
         return Err(ae::Error::BadCallbackParameter);
     }
-    let source = Image::new(w as u32, h as u32, to_rgba8_depth(input, w, h, depth));
+    let mut source = Image::new(w as u32, h as u32, to_rgba8_depth(input, w, h, depth));
+    // Independent simulator mode: no VHS.M-native tape, deck, TV, noise or screen stages.
+    if look.raw.get("retrotape_enabled").and_then(Value::as_bool).unwrap_or(false) {
+        let simulator = look.raw.get("retrotape").and_then(Value::as_object).cloned().unwrap_or_default();
+        crate::retrotape::apply_rgba8(&mut source.rgba,w as usize,h as usize,frame.max(0) as usize,&simulator);
+        from_rgba8_depth(&source.rgba,&mut output,depth);
+        return Ok(());
+    }
     let mut source = look.crop.map(|crop| crop.apply(&source)).unwrap_or(source);
     if look.downscale_enabled.unwrap_or(false) {
         // Keep the UI's requested width, but never create a larger intermediate
