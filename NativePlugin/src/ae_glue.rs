@@ -3759,14 +3759,14 @@ mod native_dsp_tests {
     #[test]
     fn analog_ntsc_and_ntsc_rs_compose_in_the_declared_order() {
         let mut pixels=vec![10u8,20,30,255];
-        let mut calls=Vec::new();
+        let calls=std::cell::RefCell::new(Vec::new());
         let processed=apply_signal_emulator_chain(
             &mut pixels,true,true,
-            |p|{calls.push("Analog-NTSC");p[0]=p[0].saturating_add(5);Ok(())},
-            |p|{calls.push("ntsc-rs");p[0]=p[0].saturating_mul(2);Ok(())},
+            |p|{calls.borrow_mut().push("Analog-NTSC");p[0]=p[0].saturating_add(5);Ok(())},
+            |p|{calls.borrow_mut().push("ntsc-rs");p[0]=p[0].saturating_mul(2);Ok(())},
         ).unwrap();
         assert!(processed);
-        assert_eq!(calls,vec!["Analog-NTSC","ntsc-rs"]);
+        assert_eq!(*calls.borrow(),vec!["Analog-NTSC","ntsc-rs"]);
         assert_eq!(pixels[0],30);
         assert_eq!(pixels[3],255);
     }
@@ -3775,13 +3775,13 @@ mod native_dsp_tests {
     fn each_signal_emulator_can_still_run_alone() {
         for (analog_enabled,ntsc_enabled,expected) in [(true,false,1),(false,true,2),(false,false,0)] {
             let mut pixels=vec![0u8;4];
-            let mut calls=0;
+            let calls=std::cell::Cell::new(0);
             let processed=apply_signal_emulator_chain(
                 &mut pixels,analog_enabled,ntsc_enabled,
-                |p|{calls+=1;p[0]=1;Ok(())},
-                |p|{calls+=1;p[0]=2;Ok(())},
+                |p|{calls.set(calls.get()+1);p[0]=1;Ok(())},
+                |p|{calls.set(calls.get()+1);p[0]=2;Ok(())},
             ).unwrap();
-            assert_eq!(calls,expected);
+            assert_eq!(calls.get(),expected);
             assert_eq!(processed,expected!=0);
             if expected==1 {assert_eq!(pixels[0],1);}
             if expected==2 {assert_eq!(pixels[0],2);}
