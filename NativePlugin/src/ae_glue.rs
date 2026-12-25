@@ -1035,6 +1035,25 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
     let id = ParamID(c.id);
     let label = short_label(&c.label);
     let ui_flags = if matches!(&c.binding, Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius) { ae::ParamUIFlags::INVISIBLE } else { ae::ParamUIFlags::NONE };
+    let ntsc_source_parameter = matches!(
+        &c.binding,
+        Binding::NtscEmulatorEnabled
+            | Binding::NtscEmulator(_)
+            | Binding::NtscEmulatorInt(_)
+            | Binding::NtscEmulatorEnum(_)
+            | Binding::NtscEmulatorBool(_)
+            | Binding::NtscEmulatorGroup(_)
+            | Binding::NtscEmulatorPercent(_, _)
+            | Binding::NtscEmulatorFloat(_, _, _, _)
+    );
+    let param_flags = if ntsc_source_parameter {
+        ae::ParamFlag::SUPERVISE
+            | ae::ParamFlag::START_COLLAPSED
+            | ae::ParamFlag::USE_VALUE_FOR_OLD_PROJECTS
+    } else {
+        ae::ParamFlag::SUPERVISE
+    };
+    let ntsc_percent = matches!(&c.binding, Binding::NtscEmulatorPercent(_, _));
     let checkbox_label = match &c.binding {
         Binding::NtscEmulatorGroup(_) | Binding::NtscEmulatorEnabled => "Enabled".to_string(),
         Binding::NtscEmulatorBool(_) => label.clone(),
@@ -1046,7 +1065,7 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
                 d.set_default(*default >= 0.5);
                 d.set_label(&checkbox_label);
                 d.set_value(d.default());
-            }), ae::ParamFlag::SUPERVISE, ui_flags)?;
+            }), param_flags, ui_flags)?;
         }
         ControlKind::Float { min, max, default, step } => {
             let precision = if *step >= 1.0 { ae::Precision::Integer } else if *step >= 0.1 { ae::Precision::Tenths } else if *step >= 0.01 { ae::Precision::Hundredths } else { ae::Precision::Thousandths };
@@ -1057,8 +1076,11 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
                 d.set_slider_max(*max as f32);
                 d.set_default(*default);
                 d.set_precision(precision);
+                if ntsc_percent {
+                    d.set_display_flags(ae::ValueDisplayFlag::PERCENT);
+                }
                 d.set_value(d.default());
-            }), ae::ParamFlag::SUPERVISE, ui_flags)?;
+            }), param_flags, ui_flags)?;
         }
         ControlKind::Popup { options, values, default } => {
             let choices = options.iter().map(|s| short_label(s)).collect::<Vec<_>>();
@@ -1068,12 +1090,12 @@ fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<
                 d.set_options(&refs);
                 d.set_default(index);
                 d.set_value(d.default());
-            }), ae::ParamFlag::SUPERVISE, ui_flags)?;
+            }), param_flags, ui_flags)?;
         }
         ControlKind::Color { default } => {
             let color = ae::Pixel8 { red: ((*default >> 16) & 255) as u8, green: ((*default >> 8) & 255) as u8, blue: (*default & 255) as u8, alpha: 255 };
             params.add_with_flags(id, &label, ae::ColorDef::setup(|d| { d.set_default(color); d.set_value(d.default()); }),
-                ae::ParamFlag::SUPERVISE, ui_flags)?;
+                param_flags, ui_flags)?;
         }
     }
     Ok(())
