@@ -2133,7 +2133,7 @@ fn preset_binding_key(binding: &Binding) -> String {
         Binding::RetroTape(key) => format!("retrotape.{key}"),
         Binding::NtscEmulatorEnabled => "emulator2.ntsc_rs.enabled".into(),
         Binding::NtscEmulator(key) | Binding::NtscEmulatorInt(key) | Binding::NtscEmulatorEnum(key)
- Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorGroup(key) | Binding::NtscEmulatorPercent(key,_) | Binding::NtscEmulatorFloat(key,_,_,_)
+            | Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorGroup(key) | Binding::NtscEmulatorPercent(key,_) | Binding::NtscEmulatorFloat(key,_,_,_)
             => format!("emulator2.ntsc_rs.{key}"),
         Binding::ShaderEnabled => "shader.enabled".into(),
         Binding::ShaderPreset => "shader.preset".into(),
