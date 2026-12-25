@@ -645,9 +645,6 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 6, "Blend In", Binding::DropoutBlendIn,
         ControlKind::Toggle { default: 1.0 });
 
-    push_control(&mut groups, &mut all, &mut id, 6, "Blend In", Binding::DropoutBlendIn,
-        ControlKind::Toggle { default: 1.0 });
-
     // Independent RetroTape simulator. Its controls are appended to preserve all legacy ParamIDs.
     push_control(&mut groups, &mut all, &mut id, 10, "Enable RetroTape Simulator", Binding::RetroTapeEnabled,
         ControlKind::Toggle { default: 0.0 });
