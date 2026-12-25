@@ -721,7 +721,7 @@ fn build_controls() -> Result<ControlSet, String> {
             ControlKind::Toggle { default: d as u8 as f64 });
     }
 
-    push_control(&mut groups,&mut all,&mut id,15,"Enable Emulator 2",Binding::NtscEmulatorEnabled,ControlKind::Toggle {default:0.0});
+    push_control(&mut groups,&mut all,&mut id,11,"Enable Emulator 2",Binding::NtscEmulatorEnabled,ControlKind::Toggle {default:0.0});
     let ntsc_defaults=ntscrt_engine::ntsc_source_default_values();
     let mut source_settings=Vec::new();
     flatten_ntsc_source(&ntscrt_engine::ntsc_source_settings(),&mut source_settings);
