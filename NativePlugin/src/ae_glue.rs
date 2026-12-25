@@ -959,22 +959,33 @@ fn short_label(s: &str) -> String {
     s[..end].to_string()
 }
 
+fn control_default_enabled(control: &Control) -> bool {
+    match &control.kind {
+        ControlKind::Toggle { default } => *default >= 0.5,
+        _ => true,
+    }
+}
+
 fn add_ntsc_source_ui_nodes(
     params: &mut ae::Parameters<'_, ParamID>,
     nodes: &[NtscUiNode],
+    parent_enabled: bool,
 ) -> Result<(), ae::Error> {
     for node in nodes {
         match node {
-            NtscUiNode::Control(control) => add_control(params,control)?,
+            NtscUiNode::Control(control) => {
+                add_control_with_disabled(params, control, !parent_enabled)?;
+            }
             NtscUiNode::Group { start_id,label,enabled,children } => {
+                let group_enabled = parent_enabled && control_default_enabled(enabled);
                 params.add_group(
                     ParamID(*start_id),
                     ParamID(*start_id + 1),
                     label,
                     false,
                     |nested| {
-                        add_control(nested,enabled)?;
-                        add_ntsc_source_ui_nodes(nested,children)?;
+                        add_control_with_disabled(nested, enabled, !parent_enabled)?;
+                        add_ntsc_source_ui_nodes(nested, children, group_enabled)?;
                         Ok(())
                     },
                 )?;
@@ -1032,9 +1043,20 @@ fn update_ntsc_engine_ui_disabled(
 }
 
 fn add_control(params: &mut ae::Parameters<'_, ParamID>, c: &Control) -> Result<(), ae::Error> {
+    add_control_with_disabled(params, c, false)
+}
+
+fn add_control_with_disabled(
+    params: &mut ae::Parameters<'_, ParamID>,
+    c: &Control,
+    disabled: bool,
+) -> Result<(), ae::Error> {
     let id = ParamID(c.id);
     let label = short_label(&c.label);
-    let ui_flags = if matches!(&c.binding, Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius) { ae::ParamUIFlags::INVISIBLE } else { ae::ParamUIFlags::NONE };
+    let mut ui_flags = if matches!(&c.binding, Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius) { ae::ParamUIFlags::INVISIBLE } else { ae::ParamUIFlags::NONE };
+    if disabled {
+        ui_flags |= ae::ParamUIFlags::DISABLED;
+    }
     let ntsc_source_parameter = matches!(
         &c.binding,
         Binding::NtscEmulatorEnabled
@@ -1735,6 +1757,10 @@ impl AdobePluginGlobal for Plugin {
             };
             let start = ParamID(60_000 + slot * 2);
             let end = ParamID(60_001 + slot * 2);
+            let ntsc_source_parent_enabled = group.controls.iter()
+                .find(|control| matches!(&control.binding, Binding::NtscEmulatorEnabled))
+                .map(control_default_enabled)
+                .unwrap_or(false);
             params.add_group(start, end, &group.name, true, |p| {
                 if group.name == "Emulator 3 - RetroTape" {
                     p.add_with_flags(ParamID(59_974), "Load Preset",
@@ -1765,12 +1791,14 @@ impl AdobePluginGlobal for Plugin {
                     }
                 }
                 if group.name == "ntsc-rs Engine" {
-                    add_ntsc_source_ui_nodes(p,&set.ntsc_source_ui)?;
+                    add_ntsc_source_ui_nodes(p, &set.ntsc_source_ui, ntsc_source_parent_enabled)?;
                 }
                 Ok(())
             })?;
         }
-        update_ntsc_engine_ui_disabled(params,set)?;
+        // Do not access parameter values during PF_Cmd_PARAMS_SETUP. AE rejects
+        // PF_CHECKOUT_PARAM/PF_CHECKIN_PARAM in this selector (InvalidCallback 515).
+        // Initial disabled states were assigned from schema defaults above.
         Ok(())
     }
 
