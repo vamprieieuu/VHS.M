@@ -204,7 +204,7 @@ fn resample_taps(scale:f32)->Vec<f32>{
 }
 fn ringing(y:&Plane,s:&Settings,hscale:f32)->Plane {
     if s.ringing<=0.0{return y.clone();}
-    let blur=gaussian(y,(1.25+s.ringing_power*0.15)*hscale,0.0);
+    let sigma=(1.25+s.ringing_power*0.15)*hscale;let blur=gaussian(y,sigma,sigma);
     let mut edge=y.clone();for n in 0..edge.d.len(){edge.d[n]-=blur.d[n];}
     let taps=resample_taps(hscale);let radius=(taps.len()/2) as isize;let mut ring=Plane::new(y.w,y.h);
     for row in 0..y.h {for x in 0..y.w {let mut v=0.0;for (j,t) in taps.iter().enumerate(){let sx=reflect(x as isize+j as isize-radius,y.w);v+=edge.at(sx,row)*t;}ring.set(x,row,v);}}
@@ -220,19 +220,37 @@ fn composite(y:&Plane,i:&Plane,q:&Plane,s:&Settings,hscale:f32,vscale:f32)->(Pla
 }
 fn noise(y:&Plane,i:&Plane,q:&Plane,s:&Settings,rng:&mut Rng,hscale:f32)->(Plane,Plane,Plane){
     let mut yy=y.clone();let mut ii=i.clone();let mut qq=q.clone();
-    if s.video_noise>0.0 {let sigma=s.video_noise/9000.0*42.0;let mut n=Plane::new(y.w,y.h);let mut fine=Plane::new(y.w,y.h);
-        for k in 0..n.d.len(){n.d[k]=rng.normal()*sigma;fine.d[k]=rng.normal()*sigma*0.28;}
-        n=lowpass(&n,2_000_000.0,1,hscale);for k in 0..n.d.len(){yy.d[k]+=n.d[k]+fine.d[k];}
+    if s.video_noise>0.0 {
+        let sigma=s.video_noise/9000.0*42.0;
+        let mut n=Plane::new(y.w,y.h);
+        for v in &mut n.d{*v=rng.normal()*sigma;}
+        n=lowpass(&n,2_000_000.0,1,hscale);
+        let mut fine=Plane::new(y.w,y.h);
+        for v in &mut fine.d{*v=rng.normal()*sigma*0.28;}
+        for k in 0..n.d.len(){yy.d[k]+=n.d[k]+fine.d[k];}
     }
-    if s.chroma_noise>0.0 {let sigma=s.chroma_noise/32768.0*82.0;for k in 0..ii.d.len(){ii.d[k]+=rng.normal()*sigma;qq.d[k]+=rng.normal()*sigma;}}
-    if s.chroma_phase_noise>0.0 {for row in 0..i.h {let angle=rng.normal()*s.chroma_phase_noise/120.0*0.72;let sn=angle.sin();let cs=angle.cos();for x in 0..i.w{let n=row*i.w+x;let a=ii.d[n];let b=qq.d[n];ii.d[n]=a*cs-b*sn;qq.d[n]=a*sn+b*cs;}}}
-    if s.chroma_loss>0.0 {let chance=(s.chroma_loss/65000.0).min(1.0);for row in 0..i.h{if rng.f()<chance{for x in 0..i.w{let n=row*i.w+x;ii.d[n]*=0.08;qq.d[n]*=0.08;}}}}
+    if s.chroma_noise>0.0 {
+        let sigma=s.chroma_noise/32768.0*82.0;
+        for v in &mut ii.d{*v+=rng.normal()*sigma;}
+        for v in &mut qq.d{*v+=rng.normal()*sigma;}
+    }
+    if s.chroma_phase_noise>0.0 {
+        let mut row_angles=vec![0.0f32;i.h];
+        for v in &mut row_angles{*v=rng.normal()*s.chroma_phase_noise/120.0*0.72;}
+        for row in 0..i.h {let angle=row_angles[row];let sn=angle.sin();let cs=angle.cos();
+            for x in 0..i.w{let n=row*i.w+x;let a=ii.d[n];let b=qq.d[n];ii.d[n]=a*cs-b*sn;qq.d[n]=a*sn+b*cs;}
+        }
+    }
+    if s.chroma_loss>0.0 {
+        let chance=(s.chroma_loss/65000.0).min(1.0);
+        for row in 0..i.h{if rng.f()<chance{for x in 0..i.w{let n=row*i.w+x;ii.d[n]*=0.08;qq.d[n]*=0.08;}}}
+    }
     (yy,ii,qq)
 }
 fn ghosting(y:&Plane,i:&Plane,q:&Plane,s:&Settings,hscale:f32)->(Plane,Plane,Plane){
     if s.ghosting<=0.0&&s.chroma_delay<=0.0{return(y.clone(),i.clone(),q.clone());}
     let mut yy=y.clone();let mut ii=i.clone();let mut qq=q.clone();
-    if s.ghosting>0.0 {let delay=((s.chroma_delay*hscale+y.w as f32*s.ghosting*0.035).round() as isize).max(1);let second=((delay as f32*2.35).round() as isize).max(delay+1);let echo=shift(y,delay,0);let old=yy.clone();for n in 0..yy.d.len(){yy.d[n]=old.d[n]*(1.0-s.ghosting*0.18)+echo.d[n]*s.ghosting*0.15;}let echo2=shift(&yy,second,0);for n in 0..yy.d.len(){yy.d[n]+=echo2.d[n]*s.ghosting*0.06;}}
+    if s.ghosting>0.0 {let delay=((s.chroma_delay*hscale+y.w as f32*s.ghosting*0.035).round() as isize).max(1);let second=((delay as f32*2.35) as isize).max(delay+1);let echo=shift(y,delay,0);let old=yy.clone();for n in 0..yy.d.len(){yy.d[n]=old.d[n]*(1.0-s.ghosting*0.18)+echo.d[n]*s.ghosting*0.15;}let echo2=shift(&yy,second,0);for n in 0..yy.d.len(){yy.d[n]+=echo2.d[n]*s.ghosting*0.06;}}
     if s.chroma_delay>0.0 {let d=(s.chroma_delay*hscale).round().max(1.0) as isize;let a=shift(i,d,0);let b=shift(q,(d/2).max(1),0);for n in 0..ii.d.len(){ii.d[n]=i.d[n]*0.35+a.d[n]*0.65;qq.d[n]=q.d[n]*0.45+b.d[n]*0.55;}}
     (yy,ii,qq)
 }
@@ -281,7 +299,7 @@ fn smear(y:&Plane,s:&Settings,hscale:f32)->Plane{
 }
 fn dropouts(y:&mut Plane,i:&mut Plane,q:&mut Plane,s:&Settings,rng:&mut Rng,hscale:f32,vscale:f32){
     let a=s.dropouts;if a<=0.0{return;}
-    let count=rng.poisson(a*(y.h as f32/(22.0*vscale).max(1.0)));
+    let count=rng.poisson(a*(y.h as f32/(22.0*vscale)).max(1.0));
     for _ in 0..count {let row=rng.range(0,y.h);let band=rng.range(1,((2.0+a*7.0)*vscale).round().max(2.0) as usize);let y1=(row+band).min(y.h);let x0=rng.range(0,y.w);let x1=(x0+rng.range((y.w/10).max(2),y.w.max(3))).min(y.w);if x1<=x0{continue;}
         let alpha=(0.24+a*(0.28+rng.f()*0.44)).clamp(0.0,0.96);let target=if rng.f()>0.35{235.0}else{18.0};
         for yy in row..y1{for x in x0..x1{let n=yy*y.w+x;let noise=rng.normal()*(18.0+a*22.0);y.d[n]=y.d[n]*(1.0-alpha)+(target+noise)*alpha;i.d[n]*=1.0-alpha*0.75;q.d[n]*=1.0-alpha*0.75;}}
@@ -318,7 +336,7 @@ fn analog_glow(rgb:&mut [u8],w:usize,h:usize,amount:f32,hscale:f32){
         let mask=((luma-135.0)/120.0).clamp(0.0,1.0);
         channels[0].d[n]=r*mask;channels[1].d[n]=g*mask;channels[2].d[n]=b*mask;
     }
-    let gains=[0.694,0.473,0.301];
+    let gains=[0.696,0.473,0.301];
     for c in 0..3{
         let bloom=gaussian(&channels[c],sigma,sigma);
         for n in 0..w*h{rgb[n*4+c]=(rgb[n*4+c] as f32+bloom.d[n]*gains[c]*amount).round().clamp(0.0,255.0) as u8;}
