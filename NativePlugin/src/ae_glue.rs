@@ -109,7 +109,7 @@ enum Binding {
     DateFormat, DateX, DateY, DateScale, DateOpacity, DateOutline, DateShadow,
     OsdEnabled, OsdText, OsdFont, OsdX, OsdY, OsdScale, OsdOpacity, OsdOutline, OsdShadow,
     RetroTapeEnabled, RetroTapePreset, RetroTape(String),
-    NtscEmulatorEnabled, NtscEmulator(String), NtscEmulatorInt(String), NtscEmulatorEnum(String), NtscEmulatorBool(String),
+    NtscEmulatorEnabled, NtscEmulator(String), NtscEmulatorInt(String), NtscEmulatorEnum(String), NtscEmulatorBool(String), NtscEmulatorGroup(String),
     NtscEmulatorPercent(String, bool), NtscEmulatorFloat(String, f64, f64, bool),
 }
 
@@ -134,10 +134,22 @@ struct ControlGroup {
     controls: Vec<Control>,
 }
 
+#[derive(Clone)]
+enum NtscUiNode {
+    Control(Control),
+    Group {
+        start_id: u16,
+        label: String,
+        enabled: Control,
+        children: Vec<NtscUiNode>,
+    },
+}
+
 struct ControlSet {
     preset_default: usize,
     groups: Vec<ControlGroup>,
     controls: Vec<Control>,
+    ntsc_source_ui: Vec<NtscUiNode>,
 }
 
 struct SharedEngine {
@@ -295,15 +307,121 @@ fn flatten_ntsc(items: &[NtscSetting], out: &mut Vec<NtscSetting>) {
     }
 }
 
-fn flatten_ntsc_source(items: &[NtscSetting], out: &mut Vec<NtscSetting>) {
-    for item in items {
-        match &item.kind {
-            NtscKind::Group { children } => { out.push(item.clone()); flatten_ntsc_source(children,out); }
-            NtscKind::Section { children } => flatten_ntsc_source(children,out),
-            _ => out.push(item.clone()),
+fn build_ntsc_source_ui(
+    items: &[NtscSetting],
+    defaults: &Map<String, Value>,
+    next_param_id: &mut u16,
+    next_group_id: &mut u16,
+    all_controls: &mut Vec<Control>,
+) -> Vec<NtscUiNode> {
+    let mut nodes = Vec::new();
+    for setting in items {
+        let raw = defaults.get(&setting.name).cloned().unwrap_or(Value::Null);
+        let number = raw.as_f64()
+            .or_else(||raw.as_bool().map(|v|if v {1.0} else {0.0}))
+            .unwrap_or(0.0);
+        match &setting.kind {
+            NtscKind::Section { children } => {
+                nodes.extend(build_ntsc_source_ui(children,defaults,next_param_id,next_group_id,all_controls));
+            }
+            NtscKind::Group { children } => {
+                let enabled = Control {
+                    id: *next_param_id,
+                    label: setting.label.clone(),
+                    binding: Binding::NtscEmulatorGroup(setting.name.clone()),
+                    kind: ControlKind::Toggle { default: number },
+                };
+                *next_param_id += 1;
+                all_controls.push(enabled.clone());
+                let start_id = *next_group_id;
+                *next_group_id = (*next_group_id).checked_add(2)
+                    .expect("ntsc-rs group parameter IDs exhausted");
+                let child_nodes = build_ntsc_source_ui(
+                    children,defaults,next_param_id,next_group_id,all_controls
+                );
+                nodes.push(NtscUiNode::Group {
+                    start_id,
+                    label: setting.label.clone(),
+                    enabled,
+                    children: child_nodes,
+                });
+            }
+            NtscKind::Boolean => {
+                let control = Control {
+                    id: *next_param_id,
+                    label: setting.label.clone(),
+                    binding: Binding::NtscEmulatorBool(setting.name.clone()),
+                    kind: ControlKind::Toggle { default: number },
+                };
+                *next_param_id += 1;
+                all_controls.push(control.clone());
+                nodes.push(NtscUiNode::Control(control));
+            }
+            NtscKind::Percentage { logarithmic } => {
+                let ui = (if *logarithmic {
+                    source_log_inverse(number,0.0,1.0,100.0)
+                } else { number }) * 100.0;
+                let control = Control {
+                    id: *next_param_id,
+                    label: setting.label.clone(),
+                    binding: Binding::NtscEmulatorPercent(setting.name.clone(),*logarithmic),
+                    kind: ControlKind::Float { min:0.0,max:100.0,default:ui,step:0.1 },
+                };
+                *next_param_id += 1;
+                all_controls.push(control.clone());
+                nodes.push(NtscUiNode::Control(control));
+            }
+            NtscKind::Int { min, max } => {
+                let control = Control {
+                    id: *next_param_id,
+                    label: setting.label.clone(),
+                    binding: Binding::NtscEmulatorInt(setting.name.clone()),
+                    kind: ControlKind::Float {
+                        min:*min as f64,max:*max as f64,default:number,step:1.0
+                    },
+                };
+                *next_param_id += 1;
+                all_controls.push(control.clone());
+                nodes.push(NtscUiNode::Control(control));
+            }
+            NtscKind::Float { min, max, logarithmic } => {
+                let ui = if *logarithmic {
+                    source_log_inverse(number,*min as f64,*max as f64,100.0)
+                } else { number };
+                let control = Control {
+                    id: *next_param_id,
+                    label: setting.label.clone(),
+                    binding: Binding::NtscEmulatorFloat(
+                        setting.name.clone(),*min as f64,*max as f64,*logarithmic
+                    ),
+                    kind: ControlKind::Float {
+                        min:*min as f64,max:*max as f64,default:ui,step:0.01
+                    },
+                };
+                *next_param_id += 1;
+                all_controls.push(control.clone());
+                nodes.push(NtscUiNode::Control(control));
+            }
+            NtscKind::Enumeration { options } => {
+                let control = Control {
+                    id: *next_param_id,
+                    label: setting.label.clone(),
+                    binding: Binding::NtscEmulatorEnum(setting.name.clone()),
+                    kind: ControlKind::Popup {
+                        options: options.iter().map(|v|v.0.clone()).collect(),
+                        values: options.iter().map(|v|v.1 as f64).collect(),
+                        default: number,
+                    },
+                };
+                *next_param_id += 1;
+                all_controls.push(control.clone());
+                nodes.push(NtscUiNode::Control(control));
+            }
         }
     }
+    nodes
 }
+
 fn source_log_map(value:f64,min:f64,max:f64,base:f64)->f64 {
     (max-min)*((base.powf((value-min)/(max-min))-1.0)/(base-1.0))+min
 }
@@ -721,35 +839,16 @@ fn build_controls() -> Result<ControlSet, String> {
             ControlKind::Toggle { default: d as u8 as f64 });
     }
 
-    push_control(&mut groups,&mut all,&mut id,11,"Enable Emulator 2",Binding::NtscEmulatorEnabled,ControlKind::Toggle {default:0.0});
+    push_control(&mut groups,&mut all,&mut id,11,"Enable ntsc-rs",Binding::NtscEmulatorEnabled,ControlKind::Toggle {default:0.0});
     let ntsc_defaults=ntscrt_engine::ntsc_source_default_values();
-    let mut source_settings=Vec::new();
-    flatten_ntsc_source(&ntscrt_engine::ntsc_source_settings(),&mut source_settings);
-    for setting in source_settings {
-        let raw=ntsc_defaults.get(&setting.name).cloned().unwrap_or(Value::Null);
-        let number=raw.as_f64().or_else(||raw.as_bool().map(|v|if v{1.0}else{0.0})).unwrap_or(0.0);
-        let (kind,binding)=match &setting.kind {
-            NtscKind::Boolean | NtscKind::Group {..} => (ControlKind::Toggle {default:number},Binding::NtscEmulatorBool(setting.name.clone())),
-            NtscKind::Percentage {logarithmic} => {
-                let ui=(if *logarithmic{source_log_inverse(number,0.0,1.0,100.0)}else{number})*100.0;
-                (ControlKind::Float {min:0.0,max:100.0,default:ui,step:0.1},Binding::NtscEmulatorPercent(setting.name.clone(),*logarithmic))
-            }
-            NtscKind::Int {min,max} => (ControlKind::Float {min:*min as f64,max:*max as f64,default:number,step:1.0},Binding::NtscEmulatorInt(setting.name.clone())),
-            NtscKind::Float {min,max,logarithmic} => {
-                let ui=if *logarithmic{source_log_inverse(number,*min as f64,*max as f64,100.0)}else{number};
-                (ControlKind::Float {min:*min as f64,max:*max as f64,default:ui,step:0.01},
-                    Binding::NtscEmulatorFloat(setting.name.clone(),*min as f64,*max as f64,*logarithmic))
-            }
-            NtscKind::Enumeration {options} => (ControlKind::Popup {
-                options:options.iter().map(|v|v.0.clone()).collect(),values:options.iter().map(|v|v.1 as f64).collect(),default:number
-            },Binding::NtscEmulatorEnum(setting.name.clone())),
-            NtscKind::Section {..} => continue,
-        };
-        push_control(&mut groups,&mut all,&mut id,11,setting.label,binding,kind);
-    }
+    let source_settings=ntscrt_engine::ntsc_source_settings();
+    let mut next_group_id=62_000u16;
+    let ntsc_source_ui=build_ntsc_source_ui(
+        &source_settings,&ntsc_defaults,&mut id,&mut next_group_id,&mut all
+    );
     let emulator3=groups.remove(10);
     groups.push(emulator3);
-    Ok(ControlSet { preset_default, groups, controls: all })
+    Ok(ControlSet { preset_default, groups, controls: all, ntsc_source_ui })
 }
 
 fn ntsc_setting_label(name: &str, original: &str) -> String {
