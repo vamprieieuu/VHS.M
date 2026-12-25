@@ -1427,20 +1427,6 @@ impl AdobePluginGlobal for Plugin {
             ae::ParamUIFlags::NONE,
         )?;
         params.add_with_flags(
-            ParamID(59_974),
-            "Load RetroTape Preset",
-            ae::ButtonDef::setup(|d| { d.set_label("Load RetroTape Preset"); }),
-            ae::ParamFlag::SUPERVISE,
-            ae::ParamUIFlags::NONE,
-        )?;
-        params.add_with_flags(
-            ParamID(59_975),
-            "Save RetroTape Preset",
-            ae::ButtonDef::setup(|d| { d.set_label("Save RetroTape Preset"); }),
-            ae::ParamFlag::SUPERVISE,
-            ae::ParamUIFlags::NONE,
-        )?;
-        params.add_with_flags(
             ParamID(59_973),
             "OSD Text Revision",
             ae::FloatSliderDef::setup(|d| {
@@ -1478,6 +1464,14 @@ impl AdobePluginGlobal for Plugin {
             let start = ParamID(60_000 + slot * 2);
             let end = ParamID(60_001 + slot * 2);
             params.add_group(start, end, &group.name, true, |p| {
+                if group.name == "RetroTape Simulator" {
+                    p.add_with_flags(ParamID(59_974), "Load Preset",
+                        ae::ButtonDef::setup(|d| { d.set_label("Load Preset"); }),
+                        ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+                    p.add_with_flags(ParamID(59_975), "Save Preset",
+                        ae::ButtonDef::setup(|d| { d.set_label("Save Preset"); }),
+                        ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+                }
                 for c in &group.controls {
                     add_control(p, c)?;
                     if matches!(&c.binding, Binding::OsdText) {
