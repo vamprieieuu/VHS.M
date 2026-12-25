@@ -39,7 +39,6 @@ pub fn preset_name(index: usize) -> &'static str {
 
 #[derive(Clone)]
 struct Settings {
-    preset: String,
     blend: f32, seed: u64, video_noise: f32, chroma_noise: f32,
     chroma_phase_noise: f32, chroma_loss: f32, color_bleed_h: f32,
     color_bleed_v: f32, ringing: f32, ringing_power: f32,
@@ -62,7 +61,6 @@ impl Settings {
             map.get(key).and_then(Value::as_bool).unwrap_or_else(|| preset_bool(name, key).unwrap_or(default))
         };
         Self {
-            preset: name.to_string(),
             blend: f("blend", 1.0, 0.0, 1.0), seed: f("seed", 0.0, 0.0, 2_147_483_647.0) as u64,
             video_noise: f("video_noise", 0.0, 0.0, 9000.0),
             chroma_noise: f("chroma_noise", 0.0, 0.0, 32768.0),
@@ -240,7 +238,7 @@ fn ghosting(y:&Plane,i:&Plane,q:&Plane,s:&Settings,hscale:f32)->(Plane,Plane,Pla
 }
 fn one_pole_profile(seed:u64,epoch:usize,height:usize,amount:f32,vscale:f32,edge:bool)->Vec<f32>{
     let mul=if edge{3_732_913_099u64}else{2_654_435_761u64};let mut rng=Rng::new(seed.wrapping_mul(mul).wrapping_add(epoch as u64*40_503));
-    let gain0=if edge{0.08}else{0.055};let pole0=if edge{0.92}else{0.945};
+    let gain0: f32=if edge{0.08}else{0.055};let pole0: f32=if edge{0.92}else{0.945};
     let pole=pole0.powf(1.0/vscale.max(1e-6));let gain=gain0*((1.0-pole*pole)/(1.0-pole0*pole0)).max(1e-12).sqrt();
     let sigma=if edge{amount}else{amount*0.55};let mut out=vec![0.0;height];let mut prev=0.0;
     for v in &mut out{let raw=rng.normal()*sigma;prev=gain*raw+pole*prev;*v=prev;}out
@@ -363,4 +361,64 @@ pub fn apply_rgba8(rgba:&mut [u8],width:usize,height:usize,frame:usize,settings:
     for row in 0..h{for x in 0..width{let n=(row*w+x)*4;let src=(row*width+x)*4;rgba[src..src+3].copy_from_slice(&out[n..n+3]);}}
     analog_glow(rgba,width,height,s.analog_glow,hscale);
     if s.blend<1.0{for n in 0..width*height{for c in 0..3{let k=n*4+c;rgba[k]=(rgba[k] as f32*s.blend+original[k] as f32*(1.0-s.blend)).round().clamp(0.0,255.0) as u8;}}}
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(w: usize, h: usize) -> Vec<u8> {
+        let mut p=vec![0u8;w*h*4];
+        for y in 0..h { for x in 0..w {
+            let n=(y*w+x)*4;
+            p[n]=(x*255/w.max(1)) as u8;
+            p[n+1]=(y*255/h.max(1)) as u8;
+            p[n+2]=((x*7+y*11)&255) as u8;
+            p[n+3]=((x+y)&255) as u8;
+        }}
+        p
+    }
+
+    #[test]
+    fn embeds_all_nineteen_source_presets() {
+        assert_eq!(PRESET_NAMES.len(),19);
+        for name in PRESET_NAMES {
+            let p=preset_settings(name);
+            assert_eq!(p.get("preset").and_then(Value::as_str),Some(name));
+            assert_eq!(p.len(),29);
+        }
+    }
+
+    #[test]
+    fn processing_is_deterministic_and_preserves_alpha() {
+        let mut settings=preset_settings("RGM");
+        settings.insert("seed".into(),Value::from(9876));
+        let mut a=frame(96,64);let original=a.clone();let mut b=original.clone();
+        apply_rgba8(&mut a,96,64,37,&settings);
+        apply_rgba8(&mut b,96,64,37,&settings);
+        assert_eq!(a,b);
+        assert_ne!(a,original);
+        for n in 0..96*64 {assert_eq!(a[n*4+3],original[n*4+3]);}
+    }
+
+    #[test]
+    fn zero_blend_is_a_bit_exact_bypass() {
+        let mut settings=preset_settings("Damaged Tape");
+        settings.insert("blend".into(),Value::from(0.0));
+        let mut image=frame(79,53);let original=image.clone();
+        apply_rgba8(&mut image,79,53,12,&settings);
+        assert_eq!(image,original);
+    }
+
+    #[test]
+    fn every_source_preset_renders_without_invalid_dimensions() {
+        for name in PRESET_NAMES {
+            let settings=preset_settings(name);
+            let mut image=frame(64,48);
+            apply_rgba8(&mut image,64,48,3,&settings);
+            assert_eq!(image.len(),64*48*4);
+            assert!(image.chunks_exact(4).all(|px| px[3] <= 255));
+        }
+    }
 }
