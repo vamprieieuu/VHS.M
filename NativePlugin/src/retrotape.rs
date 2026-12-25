@@ -57,6 +57,23 @@ pub fn neutral_settings() -> Map<String, Value> {
     m
 }
 
+/// Return true when None still contains only neutral values. In that state
+/// the host must bypass the processor entirely to preserve every input bit.
+pub fn is_noop(map: &Map<String, Value>) -> bool {
+    let number = |key: &str, default: f64| map.get(key).and_then(Value::as_f64).unwrap_or(default);
+    let boolean = |key: &str| map.get(key).and_then(Value::as_bool).unwrap_or(false);
+    number("blend",1.0) >= 1.0
+        && (number("saturation",1.0)-1.0).abs() < 1e-8
+        && number("black_lift",0.0) == 0.0
+        && ["ringing","tracking_jitter","tape_warp","dropouts","ghosting","scanlines",
+            "color_drift","luma_smear","interlace","vertical_roll","analog_glow",
+            "video_noise","chroma_noise","chroma_phase_noise","chroma_loss",
+            "color_bleed_h","color_bleed_v","vhs_edge_wave","chroma_delay"]
+            .iter().all(|key| number(key,0.0)==0.0)
+        && !boolean("vhs_enabled")
+        && !boolean("head_switching")
+}
+
 #[derive(Clone)]
 struct Settings {
     blend: f32, seed: u64, video_noise: f32, chroma_noise: f32,
@@ -573,6 +590,19 @@ mod tests {
         assert_eq!(a,b);
         assert_ne!(a,original);
         for n in 0..96*64 {assert_eq!(a[n*4+3],original[n*4+3]);}
+    }
+
+    #[test]
+    fn none_selection_is_a_true_bit_exact_no_effect_state() {
+        let settings=neutral_settings();
+        assert!(is_noop(&settings));
+        let mut image=frame(83,57);
+        let original=image.clone();
+        apply_rgba8(&mut image,83,57,17,&settings);
+        assert_eq!(image,original);
+        let mut adjusted=settings;
+        adjusted.insert("dropouts".into(),Value::from(0.15));
+        assert!(!is_noop(&adjusted));
     }
 
     #[test]

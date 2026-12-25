@@ -1,0 +1,13 @@
+ntsc-rs native CPU emulator
+Upstream: https://github.com/ntsc-rs/ntsc-rs
+Pinned submodule commit in VHS.M: add90f5bf1bf7e3c573e4e945a16f44a82941b51
+
+The complete ntsc-rs CPU crate is already vendored as the Vendor/ntsc-rs
+submodule and is compiled into the native NTSCRT engine. Emulator 2 obtains
+its full source settings schema and defaults from the upstream
+NtscEffectFullSettings SettingsList and invokes the same ntsc-rs CPU
+processing path. VHS.M adds only the AE controls, JSON preset bridge and
+exclusive emulator routing. GUI, CLI and GStreamer/video-file plumbing are
+not part of the After Effects effect.
+The upstream crate declares: MIT OR ISC OR Apache-2.0. Copies of all three
+license texts are included in this assets directory.

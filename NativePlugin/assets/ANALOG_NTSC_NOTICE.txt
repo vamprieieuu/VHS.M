@@ -1,0 +1,11 @@
+Analog-NTSC native CPU emulator
+Upstream: https://github.com/kdkd/Analog-NTSC
+Pinned upstream commit: 1a67648eb6db4c472476a237bdf3f37fd328b709
+License: BSD-2-Clause (see ANALOG_NTSC_LICENSE.txt)
+
+The common C++ NTSC encoder, composite signal effects, decoder, parameter
+metadata and DSP implementation are vendored unchanged from this upstream
+revision. VHS.M adds an After Effects parameter bridge and a fixed 720x480
+RGB frame adapter. The encoder cutoff sliders keep the upstream MHz units
+and are converted to Hz at the DSP boundary. Frame-varying RNG seeds follow
+the original plug-in's frame-index + 1 behavior.

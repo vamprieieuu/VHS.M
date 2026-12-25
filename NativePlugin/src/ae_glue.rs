@@ -109,6 +109,9 @@ enum Binding {
     DateFormat, DateX, DateY, DateScale, DateOpacity, DateOutline, DateShadow,
     OsdEnabled, OsdText, OsdFont, OsdX, OsdY, OsdScale, OsdOpacity, OsdOutline, OsdShadow,
     RetroTapeEnabled, RetroTapePreset, RetroTape(String),
+    AnalogEnabled, AnalogPreset, AnalogParam(String), AnalogBool(String), AnalogLetterbox,
+    NtscEmulatorEnabled, NtscEmulator(String), NtscEmulatorInt(String), NtscEmulatorEnum(String), NtscEmulatorBool(String),
+    NtscEmulatorPercent(String, bool), NtscEmulatorFloat(String, f64, f64, bool),
 }
 
 #[derive(Clone)]
@@ -293,6 +296,22 @@ fn flatten_ntsc(items: &[NtscSetting], out: &mut Vec<NtscSetting>) {
     }
 }
 
+fn flatten_ntsc_source(items: &[NtscSetting], out: &mut Vec<NtscSetting>) {
+    for item in items {
+        match &item.kind {
+            NtscKind::Group { children } => { out.push(item.clone()); flatten_ntsc_source(children,out); }
+            NtscKind::Section { children } => flatten_ntsc_source(children,out),
+            _ => out.push(item.clone()),
+        }
+    }
+}
+fn source_log_map(value:f64,min:f64,max:f64,base:f64)->f64 {
+    (max-min)*((base.powf((value-min)/(max-min))-1.0)/(base-1.0))+min
+}
+fn source_log_inverse(value:f64,min:f64,max:f64,base:f64)->f64 {
+    (((value-min)/(max-min))*(base-1.0)+1.0).log(base)*(max-min)+min
+}
+
 fn controls() -> Result<&'static ControlSet, ae::Error> {
     static SET: OnceLock<Result<ControlSet, String>> = OnceLock::new();
     match SET.get_or_init(build_controls) {
@@ -317,7 +336,12 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlGroup { name: "VCR Deck".into(), controls: Vec::new() },
         ControlGroup { name: "TV Reception".into(), controls: Vec::new() },
         ControlGroup { name: "Screen Damage".into(), controls: Vec::new() },
-        ControlGroup { name: "RetroTape Simulator".into(), controls: Vec::new() },
+        ControlGroup { name: "Emulator 3 - RetroTape".into(), controls: Vec::new() },
+        ControlGroup { name: "Emulator 1 - Analog-NTSC".into(), controls: Vec::new() },
+        ControlGroup { name: "Analog-NTSC - Decode".into(), controls: Vec::new() },
+        ControlGroup { name: "Analog-NTSC - Signal Effects".into(), controls: Vec::new() },
+        ControlGroup { name: "Analog-NTSC - Encoder".into(), controls: Vec::new() },
+        ControlGroup { name: "Emulator 2 - ntsc-rs".into(), controls: Vec::new() },
     ];
     let mut all = Vec::new();
     let mut id = 3u16;
@@ -646,12 +670,12 @@ fn build_controls() -> Result<ControlSet, String> {
         ControlKind::Toggle { default: 1.0 });
 
     // Independent RetroTape simulator. Its controls are appended to preserve all legacy ParamIDs.
-    push_control(&mut groups, &mut all, &mut id, 10, "Enable RetroTape Simulator", Binding::RetroTapeEnabled,
+    push_control(&mut groups, &mut all, &mut id, 10, "Enable Emulator 3", Binding::RetroTapeEnabled,
         ControlKind::Toggle { default: 0.0 });
     let mut rt_names = vec!["None".to_string()];
     rt_names.extend(crate::retrotape::PRESET_NAMES.iter().map(|s| (*s).to_string()));
     let rt_values = (0..rt_names.len()).map(|i| i as f64).collect::<Vec<_>>();
-    push_control(&mut groups, &mut all, &mut id, 10, "RetroTape Preset", Binding::RetroTapePreset,
+    push_control(&mut groups, &mut all, &mut id, 10, "Preset", Binding::RetroTapePreset,
         ControlKind::Popup { options: rt_names, values: rt_values, default: crate::retrotape::preset_index("RGM") as f64 });
     let rt_float_controls: [(&str, &str, f64, f64, f64, f64); 14] = [
         ("blend","Blend",0.0,1.0,1.0,0.01),
@@ -702,6 +726,55 @@ fn build_controls() -> Result<ControlSet, String> {
             ControlKind::Toggle { default: d as u8 as f64 });
     }
 
+    push_control(&mut groups,&mut all,&mut id,11,"Enable Emulator 1",Binding::AnalogEnabled,ControlKind::Toggle {default:0.0});
+    let analog_names=crate::analog_ntsc::PRESET_NAMES.iter().map(|v|(*v).to_string()).collect::<Vec<_>>();
+    push_control(&mut groups,&mut all,&mut id,11,"Preset",Binding::AnalogPreset,
+        ControlKind::Popup {options:analog_names.clone(),values:(0..analog_names.len()).map(|i|i as f64).collect(),default:0.0});
+    let analog_defaults=crate::analog_ntsc::default_settings();
+    for p in crate::analog_ntsc::PARAMS {
+        // The source plug-in derives both RNG seeds from the current frame;
+        // these are internal DSP state, not editable Effect Controls parameters.
+        if matches!(p.key,"decoder_random_seed"|"effects_random_seed") { continue; }
+        let default=analog_defaults.get(p.key).and_then(Value::as_f64)
+            .or_else(||analog_defaults.get(p.key).and_then(Value::as_bool).map(|v|if v{1.0}else{0.0})).unwrap_or(p.default);
+        let group=if p.id<200 {12} else if p.id<300 {13} else {14};
+        if p.is_bool {
+            push_control(&mut groups,&mut all,&mut id,group,p.label,Binding::AnalogBool(p.key.into()),ControlKind::Toggle {default});
+        } else {
+            push_control(&mut groups,&mut all,&mut id,group,p.label,Binding::AnalogParam(p.key.into()),
+                ControlKind::Float {min:p.min,max:p.max,default,step:p.step});
+        }
+    }
+    push_control(&mut groups,&mut all,&mut id,14,"Letterbox to 4:3",Binding::AnalogLetterbox,ControlKind::Toggle {default:1.0});
+
+    push_control(&mut groups,&mut all,&mut id,15,"Enable Emulator 2",Binding::NtscEmulatorEnabled,ControlKind::Toggle {default:0.0});
+    let ntsc_defaults=ntscrt_engine::ntsc_source_default_values();
+    let mut source_settings=Vec::new();
+    flatten_ntsc_source(&ntscrt_engine::ntsc_source_settings(),&mut source_settings);
+    for setting in source_settings {
+        let raw=ntsc_defaults.get(&setting.name).cloned().unwrap_or(Value::Null);
+        let number=raw.as_f64().or_else(||raw.as_bool().map(|v|if v{1.0}else{0.0})).unwrap_or(0.0);
+        let (kind,binding)=match &setting.kind {
+            NtscKind::Boolean | NtscKind::Group {..} => (ControlKind::Toggle {default:number},Binding::NtscEmulatorBool(setting.name.clone())),
+            NtscKind::Percentage {logarithmic} => {
+                let ui=(if *logarithmic{source_log_inverse(number,0.0,1.0,100.0)}else{number})*100.0;
+                (ControlKind::Float {min:0.0,max:100.0,default:ui,step:0.1},Binding::NtscEmulatorPercent(setting.name.clone(),*logarithmic))
+            }
+            NtscKind::Int {min,max} => (ControlKind::Float {min:*min as f64,max:*max as f64,default:number,step:1.0},Binding::NtscEmulatorInt(setting.name.clone())),
+            NtscKind::Float {min,max,logarithmic} => {
+                let ui=if *logarithmic{source_log_inverse(number,*min as f64,*max as f64,100.0)}else{number};
+                (ControlKind::Float {min:*min as f64,max:*max as f64,default:ui,step:0.01},
+                    Binding::NtscEmulatorFloat(setting.name.clone(),*min as f64,*max as f64,*logarithmic))
+            }
+            NtscKind::Enumeration {options} => (ControlKind::Popup {
+                options:options.iter().map(|v|v.0.clone()).collect(),values:options.iter().map(|v|v.1 as f64).collect(),default:number
+            },Binding::NtscEmulatorEnum(setting.name.clone())),
+            NtscKind::Section {..} => continue,
+        };
+        push_control(&mut groups,&mut all,&mut id,15,setting.label,binding,kind);
+    }
+    let emulator3=groups.remove(10);
+    groups.push(emulator3);
     Ok(ControlSet { preset_default, groups, controls: all })
 }
 
@@ -1148,36 +1221,70 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     if has_tape || glitch_choice >= 2 {
         apply_preset_downscale_defaults(&mut look);
     }
-    // Resolve the independent simulator preset from its own selector.
-    let control_set = controls()?;
-    let simulator_preset = control_set.controls.iter()
-        .find(|c| matches!(&c.binding, Binding::RetroTapePreset))
-        .map(|c| read_control(params,c)).transpose()?.unwrap_or(crate::retrotape::preset_index("RGM") as f64);
-    let simulator_name = crate::retrotape::preset_name(simulator_preset.round().clamp(0.0,19.0) as usize);
-    let mut simulator_settings = if simulator_name == "None" {
-        let mut values = crate::retrotape::neutral_settings();
+    let control_set=controls()?;
+    let simulator_preset=control_set.controls.iter().find(|c|matches!(&c.binding,Binding::RetroTapePreset))
+        .map(|c|read_control(params,c)).transpose()?.unwrap_or(0.0);
+    let simulator_name=crate::retrotape::preset_name(simulator_preset.round().clamp(0.0,19.0) as usize);
+    let mut simulator_settings=if simulator_name=="None"{crate::retrotape::neutral_settings()}
+        else{crate::retrotape::preset_settings(simulator_name)};
+    simulator_settings.insert("preset".into(),Value::String(simulator_name.to_string()));
+    look.raw.insert("retrotape".into(),Value::Object(simulator_settings));
+    look.raw.insert("retrotape_enabled".into(),Value::Bool(control_set.controls.iter()
+        .find(|c|matches!(&c.binding,Binding::RetroTapeEnabled))
+        .map(|c|read_control(params,c)).transpose()?.unwrap_or(0.0)>=0.5));
+
+    let analog_idx=control_set.controls.iter().find(|c|matches!(&c.binding,Binding::AnalogPreset))
+        .map(|c|read_control(params,c)).transpose()?.unwrap_or(0.0);
+    let analog_name=crate::analog_ntsc::preset_name(analog_idx.round().clamp(0.0,7.0) as usize);
+    let mut analog_settings=crate::analog_ntsc::preset_settings(analog_name);
+    if analog_name=="Custom" {
         for control in &control_set.controls {
-            if let Binding::RetroTape(key) = &control.binding {
-                let value = read_control(params, control)?;
-                let stored = if matches!(key.as_str(), "vhs_enabled" | "head_switching") {
-                    Value::Bool(value >= 0.5)
-                } else { Value::from(value) };
-                values.insert(key.clone(), stored);
+            match &control.binding {
+                Binding::AnalogParam(key)=>{analog_settings.insert(key.clone(),Value::from(read_control(params,control)?));}
+                Binding::AnalogBool(key)=>{analog_settings.insert(key.clone(),Value::Bool(read_control(params,control)? >=0.5));}
+                Binding::AnalogLetterbox=>{analog_settings.insert("letterbox_to_4_3".into(),Value::Bool(read_control(params,control)? >=0.5));}
+                _=>{}
             }
         }
-        values
-    } else {
-        crate::retrotape::preset_settings(simulator_name)
-    };
-    simulator_settings.insert("preset".into(), Value::String(simulator_name.to_string()));
-    look.raw.insert("retrotape".into(),Value::Object(simulator_settings));
+    }
+    look.raw.insert("analog_ntsc".into(),Value::Object(analog_settings));
+    look.raw.insert("analog_ntsc_enabled".into(),Value::Bool(control_set.controls.iter()
+        .find(|c|matches!(&c.binding,Binding::AnalogEnabled))
+        .map(|c|read_control(params,c)).transpose()?.unwrap_or(0.0)>=0.5));
+
+    let mut source_ntsc=ntscrt_engine::ntsc_source_default_values();
+    for control in &control_set.controls {
+        let value=read_control(params,control)?;
+        let pair:Option<(String,Value)>=match &control.binding {
+            Binding::NtscEmulator(key)=>Some((key.clone(),Value::from(value))),
+            Binding::NtscEmulatorInt(key)=>Some((key.clone(),Value::from(value.round() as i64))),
+            Binding::NtscEmulatorEnum(key)=>Some((key.clone(),Value::from(value.round() as u64))),
+            Binding::NtscEmulatorBool(key)=>Some((key.clone(),Value::Bool(value>=0.5))),
+            Binding::NtscEmulatorPercent(key,logarithmic)=>{
+                let v=value/100.0;
+                Some((key.clone(),Value::from(if *logarithmic{source_log_map(v,0.0,1.0,100.0)}else{v})))
+            }
+            Binding::NtscEmulatorFloat(key,min,max,logarithmic)=>{
+                Some((key.clone(),Value::from(if *logarithmic{source_log_map(value,*min,*max,100.0)}else{value})))
+            }
+            _=>None
+        };
+        if let Some((key,v))=pair{source_ntsc.insert(key,v);}
+    }
+    look.raw.insert("ntsc_emulator".into(),Value::Object(source_ntsc));
+    look.raw.insert("ntsc_emulator_enabled".into(),Value::Bool(control_set.controls.iter()
+        .find(|c|matches!(&c.binding,Binding::NtscEmulatorEnabled))
+        .map(|c|read_control(params,c)).transpose()?.unwrap_or(0.0)>=0.5));
     Ok(look)
 }
 
 fn preset_control_value(look: &Look, c: &Control) -> f64 {
     let digital = look.digital.as_ref().map(|d| &d.1);
     let retrotape = look.raw.get("retrotape").and_then(Value::as_object);
-    let retrotape_name = retrotape.and_then(|m| m.get("preset")).and_then(Value::as_str).unwrap_or("RGM");
+    let retrotape_name = retrotape.and_then(|m|m.get("preset")).and_then(Value::as_str).unwrap_or("RGM");
+    let analog=look.raw.get("analog_ntsc").and_then(Value::as_object);
+    let analog_name=analog.and_then(|m|m.get("preset")).and_then(Value::as_str).unwrap_or("Custom");
+    let ntsc_emulator=look.raw.get("ntsc_emulator").and_then(Value::as_object);
     match &c.binding {
         Binding::ScreenEnable => screen_damage_number(look,"enabled",0.0),
         Binding::ScreenMode => screen_damage_number(look,"mode",3.0),
@@ -1331,11 +1438,31 @@ fn preset_control_value(look: &Look, c: &Control) -> f64 {
         },
         Binding::RetroTapeEnabled => look.raw.get("retrotape_enabled").and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
         Binding::RetroTapePreset => crate::retrotape::preset_index(retrotape_name) as f64,
-        Binding::RetroTape(key) => retrotape.and_then(|m| m.get(key))
-            .and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b {1.0} else {0.0})))
-            .or_else(|| crate::retrotape::preset_value(retrotape_name,key))
-            .or_else(|| crate::retrotape::preset_bool(retrotape_name,key).map(|b| if b {1.0} else {0.0}))
-            .unwrap_or_else(|| control_default(c)),
+        Binding::RetroTape(key) => retrotape.and_then(|m|m.get(key))
+            .and_then(|v|v.as_f64().or_else(||v.as_bool().map(|b|if b{1.0}else{0.0})))
+            .or_else(||crate::retrotape::preset_value(retrotape_name,key))
+            .or_else(||crate::retrotape::preset_bool(retrotape_name,key).map(|b|if b{1.0}else{0.0}))
+            .unwrap_or_else(||control_default(c)),
+        Binding::AnalogEnabled => look.raw.get("analog_ntsc_enabled").and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
+        Binding::AnalogPreset => crate::analog_ntsc::preset_index(analog_name) as f64,
+        Binding::AnalogParam(key) => analog.and_then(|m|m.get(key)).and_then(Value::as_f64)
+            .or_else(||crate::analog_ntsc::default_settings().get(key).and_then(Value::as_f64)).unwrap_or_else(||control_default(c)),
+        Binding::AnalogBool(key) => analog.and_then(|m|m.get(key)).and_then(Value::as_bool).map(|v|if v{1.0}else{0.0})
+            .or_else(||crate::analog_ntsc::default_settings().get(key).and_then(Value::as_bool).map(|v|if v{1.0}else{0.0}))
+            .unwrap_or_else(||control_default(c)),
+        Binding::AnalogLetterbox => analog.and_then(|m|m.get("letterbox_to_4_3")).and_then(Value::as_bool).unwrap_or(true) as u8 as f64,
+        Binding::NtscEmulatorEnabled => look.raw.get("ntsc_emulator_enabled").and_then(Value::as_bool).unwrap_or(false) as u8 as f64,
+        Binding::NtscEmulator(key) | Binding::NtscEmulatorInt(key) | Binding::NtscEmulatorEnum(key)
+            => ntsc_emulator.and_then(|m|m.get(key)).and_then(Value::as_f64).unwrap_or_else(||control_default(c)),
+        Binding::NtscEmulatorBool(key) => ntsc_emulator.and_then(|m|m.get(key)).and_then(Value::as_bool).map(|v|if v{1.0}else{0.0}).unwrap_or_else(||control_default(c)),
+        Binding::NtscEmulatorPercent(key,logarithmic) => {
+            let v=ntsc_emulator.and_then(|m|m.get(key)).and_then(Value::as_f64).unwrap_or(0.0);
+            (if *logarithmic{source_log_inverse(v,0.0,1.0,100.0)}else{v})*100.0
+        },
+        Binding::NtscEmulatorFloat(key,min,max,logarithmic) => {
+            let v=ntsc_emulator.and_then(|m|m.get(key)).and_then(Value::as_f64).unwrap_or_else(||control_default(c));
+            if *logarithmic{source_log_inverse(v,*min,*max,100.0)}else{v}
+        },
         Binding::ShaderEnabled => look.shader_enabled.unwrap_or(true) as u8 as f64,
         Binding::ShaderPreset => ntscrt_engine::CRT_SHADERS.iter().position(|s| Some(s.0) == look.shader_preset.as_deref()).unwrap_or(0) as f64,
         Binding::Shader(shader, key) | Binding::ShaderPercent(shader, key) => {
@@ -1458,17 +1585,39 @@ impl AdobePluginGlobal for Plugin {
             let slot = match group.name.as_str() {
                 "Noise" => 0u16, "Head Switching" => 1, "Tracking Noise" => 2,
                 "Downscale" => 3, "Digital Video" => 4, "Signal" => 5,
-                "VCR Tape" => 6, "VCR Deck" => 8, "TV Reception" => 9, "Screen Damage" => 10, "RetroTape Simulator" => 11,
+                "VCR Tape" => 6, "VCR Deck" => 8, "TV Reception" => 9, "Screen Damage" => 10,
+                "Emulator 3 - RetroTape" => 11,
+                "Emulator 1 - Analog-NTSC" => 12,
+                "Analog-NTSC - Decode" => 13,
+                "Analog-NTSC - Signal Effects" => 14,
+                "Analog-NTSC - Encoder" => 15,
+                "Emulator 2 - ntsc-rs" => 16,
                 _ => i as u16,
             };
             let start = ParamID(60_000 + slot * 2);
             let end = ParamID(60_001 + slot * 2);
             params.add_group(start, end, &group.name, true, |p| {
-                if group.name == "RetroTape Simulator" {
+                if group.name == "Emulator 3 - RetroTape" {
                     p.add_with_flags(ParamID(59_974), "Load Preset",
                         ae::ButtonDef::setup(|d| { d.set_label("Load Preset"); }),
                         ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
                     p.add_with_flags(ParamID(59_975), "Save Preset",
+                        ae::ButtonDef::setup(|d| { d.set_label("Save Preset"); }),
+                        ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+                }
+                if group.name == "Emulator 1 - Analog-NTSC" {
+                    p.add_with_flags(ParamID(59_978), "Load Analog-NTSC Preset",
+                        ae::ButtonDef::setup(|d| { d.set_label("Load Preset"); }),
+                        ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+                    p.add_with_flags(ParamID(59_979), "Save Analog-NTSC Preset",
+                        ae::ButtonDef::setup(|d| { d.set_label("Save Preset"); }),
+                        ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+                }
+                if group.name == "Emulator 2 - ntsc-rs" {
+                    p.add_with_flags(ParamID(59_976), "Load ntsc-rs Preset",
+                        ae::ButtonDef::setup(|d| { d.set_label("Load Preset"); }),
+                        ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
+                    p.add_with_flags(ParamID(59_977), "Save ntsc-rs Preset",
                         ae::ButtonDef::setup(|d| { d.set_label("Save Preset"); }),
                         ae::ParamFlag::SUPERVISE, ae::ParamUIFlags::NONE)?;
                 }
@@ -1534,6 +1683,22 @@ impl AdobePluginGlobal for Plugin {
                     }
                     return Ok(());
                 }
+                if params.index(ParamID(59_978)) == Some(param_index) {
+                    if let Err(error)=load_analog_ntsc_preset_json(params){out_data.set_return_msg(&format!("Analog-NTSC Load Preset failed: {error}"));}
+                    return Ok(());
+                }
+                if params.index(ParamID(59_979)) == Some(param_index) {
+                    if let Err(error)=save_analog_ntsc_preset_json(params){out_data.set_return_msg(&format!("Analog-NTSC Save Preset failed: {error}"));}
+                    return Ok(());
+                }
+                if params.index(ParamID(59_976)) == Some(param_index) {
+                    if let Err(error)=load_ntsc_emulator_preset_json(params){out_data.set_return_msg(&format!("ntsc-rs Load Preset failed: {error}"));}
+                    return Ok(());
+                }
+                if params.index(ParamID(59_977)) == Some(param_index) {
+                    if let Err(error)=save_ntsc_emulator_preset_json(params){out_data.set_return_msg(&format!("ntsc-rs Save Preset failed: {error}"));}
+                    return Ok(());
+                }
                 if params.index(ParamID(59_972)) == Some(param_index) {
                     let initial = custom_osd_text().unwrap_or_else(|| {
                         selected_look(params).ok().map(|look| preset_custom_osd_text(&look)).unwrap_or_default()
@@ -1580,6 +1745,27 @@ impl AdobePluginGlobal for Plugin {
                     let set = controls()?;
                     let changed = set.controls.iter().find(|c| params.index(ParamID(c.id)) == Some(param_index));
                     if let Some(control) = changed {
+                        // Emulator selection is exclusive. When all switches are off,
+                        // render falls through to the original VHS.M processing path.
+                        if read_control(params,control)? >= 0.5 {
+                            let active=match &control.binding {
+                                Binding::AnalogEnabled=>Some(0u8),
+                                Binding::NtscEmulatorEnabled=>Some(1u8),
+                                Binding::RetroTapeEnabled=>Some(2u8),
+                                _=>None
+                            };
+                            if let Some(active)=active {
+                                for candidate in &set.controls {
+                                    let other=match &candidate.binding {
+                                        Binding::AnalogEnabled=>Some(0u8),
+                                        Binding::NtscEmulatorEnabled=>Some(1u8),
+                                        Binding::RetroTapeEnabled=>Some(2u8),
+                                        _=>None
+                                    };
+                                    if other.is_some_and(|v|v!=active){set_control_value(params,candidate,0.0)?;}
+                                }
+                            }
+                        }
                         let mut required = Vec::new();
                         match &control.binding {
                             Binding::Digital(_) | Binding::DigitalPercent(_) => required.push("DigitalEnabled"),
@@ -1631,12 +1817,24 @@ impl AdobePluginGlobal for Plugin {
                         }
                     }
                     if changed.is_some_and(|control| matches!(&control.binding, Binding::RetroTapePreset)) {
-                        let set = controls()?;
-                        let look = selected_look(params)?;
+                        let set=controls()?;
+                        let look=selected_look(params)?;
                         for control in &set.controls {
-                            if matches!(&control.binding, Binding::RetroTape(_)) {
-                                let value = preset_control_value(&look, control);
-                                set_control_value(params, control, value)?;
+                            if matches!(&control.binding,Binding::RetroTape(_)) {
+                                set_control_value(params,control,preset_control_value(&look,control))?;
+                            }
+                        }
+                    }
+                    if changed.is_some_and(|control|matches!(&control.binding,Binding::AnalogPreset)) {
+                        let set=controls()?;
+                        let look=selected_look(params)?;
+                        let preset=look.raw.get("analog_ntsc").and_then(Value::as_object)
+                            .and_then(|m|m.get("preset")).and_then(Value::as_str).unwrap_or("Custom");
+                        if preset!="Custom" {
+                            for control in &set.controls {
+                                if matches!(&control.binding,Binding::AnalogParam(_) | Binding::AnalogBool(_) | Binding::AnalogLetterbox) {
+                                    set_control_value(params,control,preset_control_value(&look,control))?;
+                                }
                             }
                         }
                     }
@@ -1840,6 +2038,14 @@ fn preset_binding_key(binding: &Binding) -> String {
         Binding::RetroTapeEnabled => "retrotape.enabled".into(),
         Binding::RetroTapePreset => "retrotape.preset".into(),
         Binding::RetroTape(key) => format!("retrotape.{key}"),
+        Binding::AnalogEnabled => "emulator1.analog_ntsc.enabled".into(),
+        Binding::AnalogPreset => "emulator1.analog_ntsc.preset".into(),
+        Binding::AnalogParam(key) | Binding::AnalogBool(key) => format!("emulator1.analog_ntsc.{key}"),
+        Binding::AnalogLetterbox => "emulator1.analog_ntsc.letterbox_to_4_3".into(),
+        Binding::NtscEmulatorEnabled => "emulator2.ntsc_rs.enabled".into(),
+        Binding::NtscEmulator(key) | Binding::NtscEmulatorInt(key) | Binding::NtscEmulatorEnum(key)
+            | Binding::NtscEmulatorBool(key) | Binding::NtscEmulatorPercent(key,_) | Binding::NtscEmulatorFloat(key,_,_,_)
+            => format!("emulator2.ntsc_rs.{key}"),
         Binding::ShaderEnabled => "shader.enabled".into(),
         Binding::ShaderPreset => "shader.preset".into(),
         Binding::Shader(shader, key) => format!("shader.{shader}.{key}"),
@@ -2005,7 +2211,8 @@ fn load_retrotape_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<()
         .ok_or_else(||"RetroTape preset selector is missing".to_string())?;
     set_control_value(params,preset_control,crate::retrotape::preset_index(name) as f64)
         .map_err(|e|format!("Could not set RetroTape preset selector: {e}"))?;
-    let defaults=if name=="None"{crate::retrotape::preset_settings("RGM")}else{crate::retrotape::preset_settings(name)};
+    let defaults=if name=="None"{crate::retrotape::neutral_settings()}else{crate::retrotape::preset_settings(name)};
+    let enabled=object.get("enabled").and_then(Value::as_bool).unwrap_or(false);
     for control in &set.controls {
         if let Binding::RetroTape(key)=&control.binding {
             let raw=settings.get(key).or_else(||defaults.get(key));
@@ -2017,10 +2224,147 @@ fn load_retrotape_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<()
                 .map_err(|e|format!("Could not import RetroTape setting {key}: {e}"))?;
         }
         if matches!(&control.binding,Binding::RetroTapeEnabled) {
-            if let Some(enabled)=object.get("enabled").and_then(Value::as_bool) {
-                set_control_value(params,control,if enabled{1.0}else{0.0})
-                    .map_err(|e|format!("Could not restore RetroTape enabled state: {e}"))?;
+            set_control_value(params,control,if enabled{1.0}else{0.0})
+                .map_err(|e|format!("Could not restore RetroTape enabled state: {e}"))?;
+        }
+        if enabled && matches!(&control.binding,Binding::AnalogEnabled|Binding::NtscEmulatorEnabled) {
+            set_control_value(params,control,0.0).map_err(|e|e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn analog_ntsc_file_dialog(save:bool)->Option<PathBuf>{
+    let dialog=rfd::FileDialog::new().add_filter("Analog-NTSC preset (*.json)",&["json"])
+        .set_title(if save{"Save Analog-NTSC Preset"}else{"Load Analog-NTSC Preset"});
+    if save{dialog.set_file_name("Analog-NTSC Preset.json").save_file()}else{dialog.pick_file()}
+}
+fn save_analog_ntsc_preset_json(params:&ae::Parameters<ParamID>)->Result<(),String>{
+    let Some(mut path)=analog_ntsc_file_dialog(true)else{return Ok(());};
+    if path.extension().and_then(|s|s.to_str()).is_none_or(|s|!s.eq_ignore_ascii_case("json")){path.set_extension("json");}
+    let set=controls().map_err(|e|e.to_string())?;
+    let preset=set.controls.iter().find(|c|matches!(&c.binding,Binding::AnalogPreset))
+        .map(|c|read_control(params,c)).transpose().map_err(|e|e.to_string())?.unwrap_or(0.0);
+    let enabled=set.controls.iter().find(|c|matches!(&c.binding,Binding::AnalogEnabled))
+        .map(|c|read_control(params,c)).transpose().map_err(|e|e.to_string())?.unwrap_or(0.0)>=0.5;
+    let preset_name=crate::analog_ntsc::preset_name(preset.round().clamp(0.0,7.0) as usize);
+    let mut settings=Map::new();
+    for control in &set.controls{
+        let item=match &control.binding{
+            Binding::AnalogParam(key)=>{
+                let v=read_control(params,control).map_err(|e|e.to_string())?;
+                if !v.is_finite(){return Err(format!("{} contains a non-finite value",control.label));}
+                Some((key.clone(),Value::from(v)))
             }
+            Binding::AnalogBool(key)=>{
+                let v=read_control(params,control).map_err(|e|e.to_string())?;
+                Some((key.clone(),Value::Bool(v>=0.5)))
+            }
+            Binding::AnalogLetterbox=>{
+                let v=read_control(params,control).map_err(|e|e.to_string())?;
+                Some(("letterbox_to_4_3".into(),Value::Bool(v>=0.5)))
+            }
+            _=>None
+        };
+        if let Some((k,v))=item{settings.insert(k,v);}
+    }
+    let root=serde_json::json!({
+        "format":"analog-ntsc-preset",
+        "schemaVersion":1,
+        "preset":preset_name,
+        "enabled":enabled,
+        "settings":Value::Object(settings)
+    });
+    let bytes=serde_json::to_vec_pretty(&root).map_err(|e|e.to_string())?;
+    if bytes.len() as u64>PRESET_JSON_MAX_BYTES{return Err("Analog-NTSC preset exceeds 16 MiB".into());}
+    std::fs::write(&path,&bytes).map_err(|e|format!("Could not write Analog-NTSC preset: {e}"))
+}
+fn load_analog_ntsc_preset_json(params:&mut ae::Parameters<ParamID>)->Result<(),String>{
+    let Some(path)=analog_ntsc_file_dialog(false)else{return Ok(());};
+    if path.extension().and_then(|s|s.to_str()).is_none_or(|s|!s.eq_ignore_ascii_case("json")){return Err("The selected file must have a .json extension".into());}
+    let meta=std::fs::metadata(&path).map_err(|e|e.to_string())?;
+    if meta.len()>PRESET_JSON_MAX_BYTES{return Err("Analog-NTSC preset exceeds 16 MiB".into());}
+    let bytes=std::fs::read(&path).map_err(|e|e.to_string())?;
+    let root:Value=serde_json::from_slice(&bytes).map_err(|e|format!("Invalid Analog-NTSC JSON: {e}"))?;
+    let object=root.as_object().ok_or_else(||"Preset root must be a JSON object".to_string())?;
+    if object.get("format").and_then(Value::as_str)!=Some("analog-ntsc-preset"){return Err("This is not an Analog-NTSC preset".into());}
+    if object.get("schemaVersion").and_then(Value::as_u64)!=Some(1){return Err("Unsupported Analog-NTSC schemaVersion".into());}
+    let saved=object.get("settings").and_then(Value::as_object).ok_or_else(||"Preset settings must be an object".to_string())?;
+    let defaults=crate::analog_ntsc::default_settings();
+    let enabled=object.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+    let set=controls().map_err(|e|e.to_string())?;
+    // Saved custom settings are restored into the source's Custom preset. All
+    // omitted keys inherit exact initial source defaults for forward compatibility.
+    let selector=set.controls.iter().find(|c|matches!(&c.binding,Binding::AnalogPreset))
+        .ok_or_else(||"Analog-NTSC preset selector is missing".to_string())?;
+    set_control_value(params,selector,0.0).map_err(|e|e.to_string())?;
+    for control in &set.controls{
+        let key=match &control.binding{
+            Binding::AnalogParam(key)|Binding::AnalogBool(key)=>Some(key.as_str()),
+            Binding::AnalogLetterbox=>Some("letterbox_to_4_3"),
+            _=>None
+        };
+        if let Some(key)=key{
+            let raw=saved.get(key).or_else(||defaults.get(key)).ok_or_else(||format!("Missing Analog-NTSC setting {key}"))?;
+            let value=raw.as_f64().or_else(||raw.as_bool().map(|v|if v{1.0}else{0.0}))
+                .ok_or_else(||format!("Invalid Analog-NTSC setting {key}"))?;
+            if !value.is_finite(){return Err(format!("Non-finite Analog-NTSC setting {key}"));}
+            set_control_value(params,control,value).map_err(|e|format!("Could not restore {key}: {e}"))?;
+        }
+        match &control.binding{
+            Binding::AnalogEnabled=>{
+                set_control_value(params,control,if enabled{1.0}else{0.0}).map_err(|e|e.to_string())?;
+            }
+            Binding::NtscEmulatorEnabled|Binding::RetroTapeEnabled if enabled=>
+                set_control_value(params,control,0.0).map_err(|e|e.to_string())?,
+            _=>{}
+        }
+    }
+    Ok(())
+}
+
+fn ntsc_emulator_file_dialog(save:bool)->Option<PathBuf>{
+    let dialog=rfd::FileDialog::new().add_filter("ntsc-rs preset (*.json)",&["json"])
+        .set_title(if save{"Save ntsc-rs Preset"}else{"Load ntsc-rs Preset"});
+    if save{dialog.set_file_name("ntsc-rs Preset.json").save_file()}else{dialog.pick_file()}
+}
+fn ntsc_emulator_ui_value(binding:&Binding,map:&Map<String,Value>)->Option<f64>{
+    match binding{
+        Binding::NtscEmulator(key) | Binding::NtscEmulatorInt(key) | Binding::NtscEmulatorEnum(key)
+            =>map.get(key).and_then(Value::as_f64),
+        Binding::NtscEmulatorBool(key)=>map.get(key).and_then(Value::as_bool).map(|v|if v{1.0}else{0.0}),
+        Binding::NtscEmulatorPercent(key,logarithmic)=>map.get(key).and_then(Value::as_f64)
+            .map(|v|(if *logarithmic{source_log_inverse(v,0.0,1.0,100.0)}else{v})*100.0),
+        Binding::NtscEmulatorFloat(key,min,max,logarithmic)=>map.get(key).and_then(Value::as_f64)
+            .map(|v|if *logarithmic{source_log_inverse(v,*min,*max,100.0)}else{v}),
+        _=>None
+    }
+}
+fn save_ntsc_emulator_preset_json(params:&ae::Parameters<ParamID>)->Result<(),String>{
+    let Some(mut path)=ntsc_emulator_file_dialog(true)else{return Ok(());};
+    if path.extension().and_then(|s|s.to_str()).is_none_or(|s|!s.eq_ignore_ascii_case("json")){path.set_extension("json");}
+    let look=selected_look(params).map_err(|e|e.to_string())?;
+    let map=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
+    let bytes=serde_json::to_vec_pretty(&Value::Object(map)).map_err(|e|e.to_string())?;
+    if bytes.len() as u64>PRESET_JSON_MAX_BYTES{return Err("ntsc-rs preset exceeds the 16 MiB safety limit".into());}
+    std::fs::write(&path,&bytes).map_err(|e|format!("Could not write ntsc-rs preset: {e}"))
+}
+fn load_ntsc_emulator_preset_json(params:&mut ae::Parameters<ParamID>)->Result<(),String>{
+    let Some(path)=ntsc_emulator_file_dialog(false)else{return Ok(());};
+    if path.extension().and_then(|s|s.to_str()).is_none_or(|s|!s.eq_ignore_ascii_case("json")){return Err("The selected file must have a .json extension".into());}
+    let meta=std::fs::metadata(&path).map_err(|e|e.to_string())?;
+    if meta.len()>PRESET_JSON_MAX_BYTES{return Err("ntsc-rs preset exceeds the 16 MiB safety limit".into());}
+    let json=std::fs::read_to_string(&path).map_err(|e|e.to_string())?;
+    let values=ntscrt_engine::ntsc_source_values_from_json(&json).map_err(|e|format!("Invalid ntsc-rs preset: {e}"))?;
+    let set=controls().map_err(|e|e.to_string())?;
+    for control in &set.controls{
+        if let Some(v)=ntsc_emulator_ui_value(&control.binding,&values){
+            set_control_value(params,control,v).map_err(|e|format!("Could not restore {}: {e}",control.label))?;
+        }
+        match &control.binding{
+            Binding::NtscEmulatorEnabled=>set_control_value(params,control,1.0).map_err(|e|e.to_string())?,
+            Binding::AnalogEnabled|Binding::RetroTapeEnabled=>set_control_value(params,control,0.0).map_err(|e|e.to_string())?,
+            _=>{}
         }
     }
     Ok(())
@@ -2135,6 +2479,25 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
             clear_custom_osd_text();
         }
     }
+    // Imported global presets may contain stale, conflicting switches from
+    // older builds. Resolve them to one active emulator before rendering.
+    let active = set.controls.iter().find_map(|c| match &c.binding {
+        Binding::AnalogEnabled if read_control(params,c).ok().is_some_and(|v|v>=0.5)=>Some(0u8),
+        Binding::NtscEmulatorEnabled if read_control(params,c).ok().is_some_and(|v|v>=0.5)=>Some(1u8),
+        Binding::RetroTapeEnabled if read_control(params,c).ok().is_some_and(|v|v>=0.5)=>Some(2u8),
+        _=>None
+    });
+    if let Some(active)=active {
+        for c in &set.controls {
+            let other=match &c.binding {
+                Binding::AnalogEnabled=>Some(0u8),
+                Binding::NtscEmulatorEnabled=>Some(1u8),
+                Binding::RetroTapeEnabled=>Some(2u8),
+                _=>None
+            };
+            if other.is_some_and(|v|v!=active){set_control_value(params,c,0.0).map_err(|e|e.to_string())?;}
+        }
+    }
     Ok(())
 }
 
@@ -2162,22 +2525,60 @@ fn apply_controls(
                 look.raw.insert("retrotape_enabled".into(), Value::Bool(value >= 0.5));
             }
             Binding::RetroTapePreset => {
-                let name = crate::retrotape::preset_name(value.round().clamp(0.0,19.0) as usize);
-                let settings = if name == "None" {
-                    crate::retrotape::neutral_settings()
-                } else {
-                    crate::retrotape::preset_settings(name)
-                };
-                look.raw.insert("retrotape".into(), Value::Object(settings));
+                let name=crate::retrotape::preset_name(value.round().clamp(0.0,19.0) as usize);
+                let mut settings=if name=="None"{crate::retrotape::neutral_settings()}
+                    else{crate::retrotape::preset_settings(name)};
+                settings.insert("preset".into(),Value::String(name.to_string()));
+                look.raw.insert("retrotape".into(),Value::Object(settings));
             }
             Binding::RetroTape(key) => {
-                let mut settings = look.raw.get("retrotape").and_then(Value::as_object).cloned()
-                    .unwrap_or_else(|| crate::retrotape::preset_settings("RGM"));
-                let stored = if matches!(key.as_str(),"vhs_enabled"|"head_switching") {
-                    Value::Bool(value >= 0.5)
-                } else { Value::from(value) };
-                settings.insert(key.clone(),stored);
-                look.raw.insert("retrotape".into(),Value::Object(settings));
+                let mut settings=look.raw.get("retrotape").and_then(Value::as_object).cloned().unwrap_or_else(crate::retrotape::neutral_settings);
+                let stored=if matches!(key.as_str(),"vhs_enabled"|"head_switching"){Value::Bool(value>=0.5)}else{Value::from(value)};
+                settings.insert(key.clone(),stored); look.raw.insert("retrotape".into(),Value::Object(settings));
+            }
+            Binding::AnalogEnabled=>{look.raw.insert("analog_ntsc_enabled".into(),Value::Bool(value>=0.5));}
+            Binding::AnalogPreset=>{
+                let name=crate::analog_ntsc::preset_name(value.round().clamp(0.0,7.0) as usize);
+                if name!="Custom"{look.raw.insert("analog_ntsc".into(),Value::Object(crate::analog_ntsc::preset_settings(name)));}
+            }
+            Binding::AnalogParam(key)=>{
+                let mut map=look.raw.get("analog_ntsc").and_then(Value::as_object).cloned().unwrap_or_else(crate::analog_ntsc::default_settings);
+                map.insert(key.clone(),Value::from(value)); look.raw.insert("analog_ntsc".into(),Value::Object(map));
+            }
+            Binding::AnalogBool(key)=>{
+                let mut map=look.raw.get("analog_ntsc").and_then(Value::as_object).cloned().unwrap_or_else(crate::analog_ntsc::default_settings);
+                map.insert(key.clone(),Value::Bool(value>=0.5)); look.raw.insert("analog_ntsc".into(),Value::Object(map));
+            }
+            Binding::AnalogLetterbox=>{
+                let mut map=look.raw.get("analog_ntsc").and_then(Value::as_object).cloned().unwrap_or_else(crate::analog_ntsc::default_settings);
+                map.insert("letterbox_to_4_3".into(),Value::Bool(value>=0.5)); look.raw.insert("analog_ntsc".into(),Value::Object(map));
+            }
+            Binding::NtscEmulatorEnabled=>{look.raw.insert("ntsc_emulator_enabled".into(),Value::Bool(value>=0.5));}
+            Binding::NtscEmulator(key)=>{
+                let mut map=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
+                map.insert(key.clone(),Value::from(value)); look.raw.insert("ntsc_emulator".into(),Value::Object(map));
+            }
+            Binding::NtscEmulatorInt(key)=>{
+                let mut map=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
+                map.insert(key.clone(),Value::from(value.round() as i64)); look.raw.insert("ntsc_emulator".into(),Value::Object(map));
+            }
+            Binding::NtscEmulatorEnum(key)=>{
+                let mut map=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
+                map.insert(key.clone(),Value::from(value.round() as u64)); look.raw.insert("ntsc_emulator".into(),Value::Object(map));
+            }
+            Binding::NtscEmulatorBool(key)=>{
+                let mut map=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
+                map.insert(key.clone(),Value::Bool(value>=0.5)); look.raw.insert("ntsc_emulator".into(),Value::Object(map));
+            }
+            Binding::NtscEmulatorPercent(key,logarithmic)=>{
+                let v=value/100.0; let stored=if *logarithmic{source_log_map(v,0.0,1.0,100.0)}else{v};
+                let mut map=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
+                map.insert(key.clone(),Value::from(stored)); look.raw.insert("ntsc_emulator".into(),Value::Object(map));
+            }
+            Binding::NtscEmulatorFloat(key,min,max,logarithmic)=>{
+                let stored=if *logarithmic{source_log_map(value,*min,*max,100.0)}else{value};
+                let mut map=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
+                map.insert(key.clone(),Value::from(stored)); look.raw.insert("ntsc_emulator".into(),Value::Object(map));
             }
             Binding::ScreenEnable | Binding::ScreenMode | Binding::ScreenOpacity | Binding::ScreenStrength
             | Binding::DateEnabled | Binding::DateYear | Binding::DateMonth | Binding::DateDay | Binding::DateTimeMode
@@ -3061,10 +3462,27 @@ fn render(
         return Err(ae::Error::BadCallbackParameter);
     }
     let mut source = Image::new(w as u32, h as u32, to_rgba8_depth(input, w, h, depth));
-    // Independent simulator mode: no VHS.M-native tape, deck, TV, noise or screen stages.
-    if look.raw.get("retrotape_enabled").and_then(Value::as_bool).unwrap_or(false) {
-        let simulator = look.raw.get("retrotape").and_then(Value::as_object).cloned().unwrap_or_default();
-        crate::retrotape::apply_rgba8(&mut source.rgba,w as usize,h as usize,frame.max(0) as usize,&simulator);
+    if look.raw.get("analog_ntsc_enabled").and_then(Value::as_bool).unwrap_or(false) {
+        let settings=look.raw.get("analog_ntsc").and_then(Value::as_object).cloned().unwrap_or_default();
+        if !crate::analog_ntsc::apply_rgba8(&mut source.rgba,w as usize,h as usize,frame.max(0) as usize,&settings) {
+            return Err(ae::Error::Generic);
+        }
+        from_rgba8_depth(&source.rgba,&mut output,depth);
+        return Ok(());
+    } else if look.raw.get("ntsc_emulator_enabled").and_then(Value::as_bool).unwrap_or(false) {
+        let settings=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
+        let alpha:Vec<u8>=source.rgba.chunks_exact(4).map(|px|px[3]).collect();
+        let json=ntscrt_engine::ntsc_source_values_json(&settings);
+        ntscrt_engine::apply_ntsc(&mut source,&ntscrt_engine::NtscSettings::Json(json),frame.max(0) as usize)
+            .map_err(|e|{eprintln!("ntsc-rs emulator render: {e:#}");ae::Error::Generic})?;
+        for (px,a) in source.rgba.chunks_exact_mut(4).zip(alpha){px[3]=a;}
+        from_rgba8_depth(&source.rgba,&mut output,depth);
+        return Ok(());
+    } else if look.raw.get("retrotape_enabled").and_then(Value::as_bool).unwrap_or(false) {
+        let simulator=look.raw.get("retrotape").and_then(Value::as_object).cloned().unwrap_or_default();
+        if !crate::retrotape::is_noop(&simulator) {
+            crate::retrotape::apply_rgba8(&mut source.rgba,w as usize,h as usize,frame.max(0) as usize,&simulator);
+        }
         from_rgba8_depth(&source.rgba,&mut output,depth);
         return Ok(());
     }

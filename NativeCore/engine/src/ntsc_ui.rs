@@ -194,7 +194,56 @@ pub fn ntsc_default_values() -> Map<String, Value> {
     values
 }
 
+
+/// Unmodified descriptors from ntsc-rs. Unlike the VHS.M house panel this
+/// includes upstream names, every setting (including random_seed and snow),
+/// and all upstream ranges/enumeration indices.
+pub fn ntsc_source_settings() -> Vec<NtscSetting> {
+    let list = SettingsList::<NtscEffectFullSettings>::new();
+    list.setting_descriptors.iter().filter_map(convert).collect()
+}
+
+/// Exact defaults serialized by the upstream ntsc-rs SettingsList.
+pub fn ntsc_source_default_values() -> Map<String, Value> {
+    let list = SettingsList::<NtscEffectFullSettings>::new();
+    let json = list.to_json_string(&NtscEffectFullSettings::default())
+        .expect("ntsc-rs defaults as JSON");
+    serde_json::from_str(&json).expect("valid ntsc-rs default JSON")
+}
+
+/// Validate an imported settings file with ntsc-rs itself, then normalize it
+/// back to the exact flat JSON map consumed by NtscEffectFullSettings.
+pub fn ntsc_source_values_from_json(json: &str) -> Result<Map<String, Value>, String> {
+    let list = SettingsList::<NtscEffectFullSettings>::new();
+    let parsed = list.from_json(json).map_err(|e| e.to_string())?;
+    let normalized = list.to_json_string(&parsed).map_err(|e| e.to_string())?;
+    serde_json::from_str(&normalized).map_err(|e| e.to_string())
+}
+
+/// Serialize settings in the native flat ntsc-rs JSON format.
+pub fn ntsc_source_values_json(values: &Map<String, Value>) -> String {
+    Value::Object(values.clone()).to_string()
+}
+
 /// Values as the settings JSON the engine (and ntsc-rs) reads.
 pub fn ntsc_values_json(values: &Map<String, Value>) -> String {
     Value::Object(values.clone()).to_string()
+}
+
+
+#[cfg(test)]
+mod upstream_schema_tests {
+    use super::*;
+
+    #[test]
+    fn original_ntsc_rs_settings_round_trip_without_house_layout_changes() {
+        let defaults=ntsc_source_default_values();
+        assert!(!defaults.is_empty());
+        let descriptors=ntsc_source_settings();
+        assert!(!descriptors.is_empty());
+        let json=ntsc_source_values_json(&defaults);
+        let round_trip=ntsc_source_values_from_json(&json).expect("upstream settings JSON should validate");
+        assert_eq!(defaults,round_trip);
+        assert!(descriptors.iter().any(|d|matches!(&d.kind,NtscKind::Group{..})));
+    }
 }

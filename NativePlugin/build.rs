@@ -74,6 +74,33 @@ fn main() {
         .warnings(false)
         .compile("vhs_native");
 
+    // Analog-NTSC original portable C++ DSP core. Keep the common sources unmodified.
+    let analog_root = manifest.join("native/analog_ntsc");
+    for path in [
+        "analog_ntsc_bridge.cpp",
+        "src/common/ntsc_params.cpp",
+        "src/common/ntsc_processor.cpp",
+        "src/common/ntsc_encoder.cpp",
+        "src/common/ntsc_effects.cpp",
+        "src/common/ntsc_decoder.cpp",
+        "src/common/ntsc_signal.cpp",
+    ] {
+        println!("cargo:rerun-if-changed={}", analog_root.join(path).display());
+    }
+    cc::Build::new()
+        .cpp(true)
+        .std("c++17")
+        .include(analog_root.join("include"))
+        .file(analog_root.join("analog_ntsc_bridge.cpp"))
+        .file(analog_root.join("src/common/ntsc_params.cpp"))
+        .file(analog_root.join("src/common/ntsc_processor.cpp"))
+        .file(analog_root.join("src/common/ntsc_encoder.cpp"))
+        .file(analog_root.join("src/common/ntsc_effects.cpp"))
+        .file(analog_root.join("src/common/ntsc_decoder.cpp"))
+        .file(analog_root.join("src/common/ntsc_signal.cpp"))
+        .warnings(false)
+        .compile("analog_ntsc_core");
+
     // The after-effects entry-point macro catches Rust panics before they can unwind across the C ABI.
     println!("cargo:rustc-cfg=catch_panics");
 
