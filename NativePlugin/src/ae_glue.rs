@@ -1745,24 +1745,31 @@ impl AdobePluginGlobal for Plugin {
                     let set = controls()?;
                     let changed = set.controls.iter().find(|c| params.index(ParamID(c.id)) == Some(param_index));
                     if let Some(control) = changed {
-                        // Emulator selection is exclusive. When all switches are off,
-                        // render falls through to the original VHS.M processing path.
+                        // Analog-NTSC and ntsc-rs are composable signal processors:
+                        // enabling either keeps the other active. RetroTape remains a
+                        // standalone alternative because it is a complete tape pipeline.
                         if read_control(params,control)? >= 0.5 {
-                            let active=match &control.binding {
-                                Binding::AnalogEnabled=>Some(0u8),
-                                Binding::NtscEmulatorEnabled=>Some(1u8),
-                                Binding::RetroTapeEnabled=>Some(2u8),
-                                _=>None
+                            let disable_others = match &control.binding {
+                                Binding::RetroTapeEnabled => vec![
+                                    Binding::AnalogEnabled,
+                                    Binding::NtscEmulatorEnabled,
+                                ],
+                                Binding::AnalogEnabled | Binding::NtscEmulatorEnabled => {
+                                    vec![Binding::RetroTapeEnabled]
+                                }
+                                _ => Vec::new(),
                             };
-                            if let Some(active)=active {
-                                for candidate in &set.controls {
-                                    let other=match &candidate.binding {
-                                        Binding::AnalogEnabled=>Some(0u8),
-                                        Binding::NtscEmulatorEnabled=>Some(1u8),
-                                        Binding::RetroTapeEnabled=>Some(2u8),
-                                        _=>None
-                                    };
-                                    if other.is_some_and(|v|v!=active){set_control_value(params,candidate,0.0)?;}
+                            for candidate in &set.controls {
+                                let should_disable = disable_others.iter().any(|binding| {
+                                    matches!(
+                                        (binding, &candidate.binding),
+                                        (Binding::AnalogEnabled, Binding::AnalogEnabled)
+                                            | (Binding::NtscEmulatorEnabled, Binding::NtscEmulatorEnabled)
+                                            | (Binding::RetroTapeEnabled, Binding::RetroTapeEnabled)
+                                    )
+                                });
+                                if should_disable {
+                                    set_control_value(params,candidate,0.0)?;
                                 }
                             }
                         }
@@ -2315,7 +2322,7 @@ fn load_analog_ntsc_preset_json(params:&mut ae::Parameters<ParamID>)->Result<(),
             Binding::AnalogEnabled=>{
                 set_control_value(params,control,if enabled{1.0}else{0.0}).map_err(|e|e.to_string())?;
             }
-            Binding::NtscEmulatorEnabled|Binding::RetroTapeEnabled if enabled=>
+            Binding::RetroTapeEnabled if enabled=>
                 set_control_value(params,control,0.0).map_err(|e|e.to_string())?,
             _=>{}
         }
@@ -2363,7 +2370,7 @@ fn load_ntsc_emulator_preset_json(params:&mut ae::Parameters<ParamID>)->Result<(
         }
         match &control.binding{
             Binding::NtscEmulatorEnabled=>set_control_value(params,control,1.0).map_err(|e|e.to_string())?,
-            Binding::AnalogEnabled|Binding::RetroTapeEnabled=>set_control_value(params,control,0.0).map_err(|e|e.to_string())?,
+            Binding::RetroTapeEnabled=>set_control_value(params,control,0.0).map_err(|e|e.to_string())?,
             _=>{}
         }
     }
@@ -2479,23 +2486,22 @@ fn load_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> 
             clear_custom_osd_text();
         }
     }
-    // Imported global presets may contain stale, conflicting switches from
-    // older builds. Resolve them to one active emulator before rendering.
-    let active = set.controls.iter().find_map(|c| match &c.binding {
-        Binding::AnalogEnabled if read_control(params,c).ok().is_some_and(|v|v>=0.5)=>Some(0u8),
-        Binding::NtscEmulatorEnabled if read_control(params,c).ok().is_some_and(|v|v>=0.5)=>Some(1u8),
-        Binding::RetroTapeEnabled if read_control(params,c).ok().is_some_and(|v|v>=0.5)=>Some(2u8),
-        _=>None
-    });
-    if let Some(active)=active {
+    // A global preset may enable both signal emulators simultaneously.
+    // RetroTape is still mutually exclusive with that two-stage signal chain.
+    let retrotape_active = set.controls.iter().any(|c|
+        matches!(&c.binding, Binding::RetroTapeEnabled)
+            && read_control(params,c).ok().is_some_and(|v|v>=0.5));
+    if retrotape_active {
         for c in &set.controls {
-            let other=match &c.binding {
-                Binding::AnalogEnabled=>Some(0u8),
-                Binding::NtscEmulatorEnabled=>Some(1u8),
-                Binding::RetroTapeEnabled=>Some(2u8),
-                _=>None
-            };
-            if other.is_some_and(|v|v!=active){set_control_value(params,c,0.0).map_err(|e|e.to_string())?;}
+            if matches!(&c.binding, Binding::AnalogEnabled | Binding::NtscEmulatorEnabled) {
+                set_control_value(params,c,0.0).map_err(|e|e.to_string())?;
+            }
+        }
+    } else {
+        for c in &set.controls {
+            if matches!(&c.binding, Binding::RetroTapeEnabled) {
+                set_control_value(params,c,0.0).map_err(|e|e.to_string())?;
+            }
         }
     }
     Ok(())
@@ -3433,6 +3439,32 @@ fn screen_damage_config(look: &Look, time_seconds: f32) -> crate::screen_damage:
     cfg
 }
 
+/// Apply the two signal emulators in a stable order. Analog-NTSC encodes and
+/// decodes the source first; ntsc-rs can then process that result as a second
+/// independent signal stage. Returns false when both stages are disabled.
+fn apply_signal_emulator_chain<A, N>(
+    pixels: &mut [u8],
+    analog_enabled: bool,
+    ntsc_enabled: bool,
+    analog: A,
+    ntsc: N,
+) -> Result<bool, ae::Error>
+where
+    A: FnOnce(&mut [u8]) -> Result<(), ae::Error>,
+    N: FnOnce(&mut [u8]) -> Result<(), ae::Error>,
+{
+    if !analog_enabled && !ntsc_enabled {
+        return Ok(false);
+    }
+    if analog_enabled {
+        analog(pixels)?;
+    }
+    if ntsc_enabled {
+        ntsc(pixels)?;
+    }
+    Ok(true)
+}
+
 fn render(
     in_data: &ae::InData,
     params: &ae::Parameters<ParamID>,
@@ -3462,23 +3494,43 @@ fn render(
         return Err(ae::Error::BadCallbackParameter);
     }
     let mut source = Image::new(w as u32, h as u32, to_rgba8_depth(input, w, h, depth));
-    if look.raw.get("analog_ntsc_enabled").and_then(Value::as_bool).unwrap_or(false) {
-        let settings=look.raw.get("analog_ntsc").and_then(Value::as_object).cloned().unwrap_or_default();
-        if !crate::analog_ntsc::apply_rgba8(&mut source.rgba,w as usize,h as usize,frame.max(0) as usize,&settings) {
-            return Err(ae::Error::Generic);
-        }
+    let analog_enabled = look.raw.get("analog_ntsc_enabled").and_then(Value::as_bool).unwrap_or(false);
+    let ntsc_enabled = look.raw.get("ntsc_emulator_enabled").and_then(Value::as_bool).unwrap_or(false);
+    let retrotape_enabled = look.raw.get("retrotape_enabled").and_then(Value::as_bool).unwrap_or(false);
+
+    // Emulator 1 (Analog-NTSC) is the first signal stage. Emulator 2 (ntsc-rs)
+    // receives its decoded output when both toggles are enabled. Either stage
+    // may also run by itself. Both operate on the same source dimensions and
+    // preserve the alpha channel.
+    let emulator_processed = apply_signal_emulator_chain(
+        &mut source.rgba,
+        analog_enabled,
+        ntsc_enabled,
+        |pixels| {
+            let settings=look.raw.get("analog_ntsc").and_then(Value::as_object).cloned().unwrap_or_default();
+            if !crate::analog_ntsc::apply_rgba8(pixels,w as usize,h as usize,frame.max(0) as usize,&settings) {
+                return Err(ae::Error::Generic);
+            }
+            Ok(())
+        },
+        |pixels| {
+            let settings=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
+            let mut emulated = Image::new(w as u32, h as u32, pixels.to_vec());
+            let alpha:Vec<u8>=emulated.rgba.chunks_exact(4).map(|px|px[3]).collect();
+            let json=ntscrt_engine::ntsc_source_values_json(&settings);
+            ntscrt_engine::apply_ntsc(&mut emulated,&ntscrt_engine::NtscSettings::Json(json),frame.max(0) as usize)
+                .map_err(|e|{eprintln!("ntsc-rs emulator render: {e:#}");ae::Error::Generic})?;
+            for (px,a) in emulated.rgba.chunks_exact_mut(4).zip(alpha){px[3]=a;}
+            pixels.copy_from_slice(&emulated.rgba);
+            Ok(())
+        },
+    )?;
+    if emulator_processed {
         from_rgba8_depth(&source.rgba,&mut output,depth);
         return Ok(());
-    } else if look.raw.get("ntsc_emulator_enabled").and_then(Value::as_bool).unwrap_or(false) {
-        let settings=look.raw.get("ntsc_emulator").and_then(Value::as_object).cloned().unwrap_or_else(ntscrt_engine::ntsc_source_default_values);
-        let alpha:Vec<u8>=source.rgba.chunks_exact(4).map(|px|px[3]).collect();
-        let json=ntscrt_engine::ntsc_source_values_json(&settings);
-        ntscrt_engine::apply_ntsc(&mut source,&ntscrt_engine::NtscSettings::Json(json),frame.max(0) as usize)
-            .map_err(|e|{eprintln!("ntsc-rs emulator render: {e:#}");ae::Error::Generic})?;
-        for (px,a) in source.rgba.chunks_exact_mut(4).zip(alpha){px[3]=a;}
-        from_rgba8_depth(&source.rgba,&mut output,depth);
-        return Ok(());
-    } else if look.raw.get("retrotape_enabled").and_then(Value::as_bool).unwrap_or(false) {
+    }
+
+    if retrotape_enabled {
         let simulator=look.raw.get("retrotape").and_then(Value::as_object).cloned().unwrap_or_default();
         if !crate::retrotape::is_noop(&simulator) {
             crate::retrotape::apply_rgba8(&mut source.rgba,w as usize,h as usize,frame.max(0) as usize,&simulator);
@@ -3702,6 +3754,38 @@ mod native_dsp_tests {
         assert_eq!(effective_downscale_width(4026, 640, 640), 640);
         assert_eq!(effective_downscale_width(128, 1920, 1920), 128);
         assert_eq!(effective_downscale_width(4026, 1920, 640), 640);
+    }
+
+    #[test]
+    fn analog_ntsc_and_ntsc_rs_compose_in_the_declared_order() {
+        let mut pixels=vec![10u8,20,30,255];
+        let mut calls=Vec::new();
+        let processed=apply_signal_emulator_chain(
+            &mut pixels,true,true,
+            |p|{calls.push("Analog-NTSC");p[0]=p[0].saturating_add(5);Ok(())},
+            |p|{calls.push("ntsc-rs");p[0]=p[0].saturating_mul(2);Ok(())},
+        ).unwrap();
+        assert!(processed);
+        assert_eq!(calls,vec!["Analog-NTSC","ntsc-rs"]);
+        assert_eq!(pixels[0],30);
+        assert_eq!(pixels[3],255);
+    }
+
+    #[test]
+    fn each_signal_emulator_can_still_run_alone() {
+        for (analog_enabled,ntsc_enabled,expected) in [(true,false,1),(false,true,2),(false,false,0)] {
+            let mut pixels=vec![0u8;4];
+            let mut calls=0;
+            let processed=apply_signal_emulator_chain(
+                &mut pixels,analog_enabled,ntsc_enabled,
+                |p|{calls+=1;p[0]=1;Ok(())},
+                |p|{calls+=1;p[0]=2;Ok(())},
+            ).unwrap();
+            assert_eq!(calls,expected);
+            assert_eq!(processed,expected!=0);
+            if expected==1 {assert_eq!(pixels[0],1);}
+            if expected==2 {assert_eq!(pixels[0],2);}
+        }
     }
 
     #[test]
