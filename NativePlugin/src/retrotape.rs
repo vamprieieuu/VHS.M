@@ -37,6 +37,26 @@ pub fn preset_name(index: usize) -> &'static str {
     if index == 0 { "None" } else { PRESET_NAMES.get(index - 1).copied().unwrap_or("RGM") }
 }
 
+/// Neutral starting values for the None selection: no tape, noise, tracking,
+/// scanline, color, or signal damage is applied until the user changes a knob.
+pub fn neutral_settings() -> Map<String, Value> {
+    let mut m = Map::new();
+    for (key, value) in [
+        ("blend",1.0),("saturation",1.0),("black_lift",0.0),("ringing",0.0),
+        ("tracking_jitter",0.0),("tape_warp",0.0),("dropouts",0.0),("ghosting",0.0),
+        ("scanlines",0.0),("color_drift",0.0),("luma_smear",0.0),("interlace",0.0),
+        ("vertical_roll",0.0),("analog_glow",0.0),("seed",0.0),("video_noise",0.0),
+        ("chroma_noise",0.0),("chroma_phase_noise",0.0),("chroma_loss",0.0),
+        ("color_bleed_h",0.0),("color_bleed_v",0.0),("ringing_power",1.0),
+        ("vhs_edge_wave",0.0),("scanline_phase",90.0),("scanline_offset",0.0),
+        ("chroma_delay",0.0),
+    ] { m.insert(key.into(), Value::from(value)); }
+    m.insert("preset".into(), Value::String("None".into()));
+    m.insert("vhs_enabled".into(), Value::Bool(false));
+    m.insert("head_switching".into(), Value::Bool(false));
+    m
+}
+
 #[derive(Clone)]
 struct Settings {
     blend: f32, seed: u64, video_noise: f32, chroma_noise: f32,
@@ -51,7 +71,7 @@ struct Settings {
 impl Settings {
     fn from_map(map: &Map<String, Value>) -> Self {
         let name = map.get("preset").and_then(Value::as_str).unwrap_or("RGM");
-        let name = if PRESET_NAMES.contains(&name) { name } else { "RGM" };
+        let name = if name == "None" || PRESET_NAMES.contains(&name) { name } else { "RGM" };
         let f = |key: &str, default: f64, lo: f64, hi: f64| -> f32 {
             map.get(key).and_then(Value::as_f64).filter(|v| v.is_finite())
                 .unwrap_or_else(|| preset_value(name, key).unwrap_or(default))
@@ -72,7 +92,7 @@ impl Settings {
             color_bleed_v: f("color_bleed_v", 0.0, 0.0, 12.0),
             ringing: f("ringing", 0.0, 0.0, 1.0),
             ringing_power: f("ringing_power", 1.0, 1.0, 12.0),
-            vhs_enabled: b("vhs_enabled", true), vhs_edge_wave: f("vhs_edge_wave", 0.0, 0.0, 12.0),
+            vhs_enabled: b("vhs_enabled", name != "None"), vhs_edge_wave: f("vhs_edge_wave", 0.0, 0.0, 12.0),
             head_switching: b("head_switching", false),
             scanline_phase: f("scanline_phase", 90.0, 0.0, 270.0),
             scanline_offset: f("scanline_offset", 0.0, 0.0, 3.0),
@@ -302,93 +322,106 @@ fn smear(y:&Plane,s:&Settings,hscale:f32)->Plane{
     }}out
 }
 fn dropouts(y:&mut Plane,i:&mut Plane,q:&mut Plane,s:&Settings,rng:&mut Rng,_hscale:f32,vscale:f32){
-    // Oxide loss is modeled as sparse, tapered flakes on the tape surface.
-    // The playback detector then flags sudden RF-envelope collapses and the
-    // deck's 1H delay supplies the preceding clean line (up to 64 lines back).
+    // Tape-surface oxide loss is represented as short RF-envelope collapses.
+    // A defect is a tapered, irregular dash across one recorded scanline,
+    // not a solid rectangle or a black overlay. Its position and shape are
+    // sampled in tape coordinates for each frame.
     let amount=s.dropouts.clamp(0.0,1.0);
     if amount<=0.0{return;}
     let mut loss=vec![0.0f32;y.w*y.h];
-    let flakes=rng.poisson(amount*(y.h as f32/(3.0*vscale.max(0.05))).max(1.0)*0.22);
-    for _ in 0..flakes {
+    let line_scale=vscale.max(0.05);
+    let events=rng.poisson(amount*(y.h as f32/line_scale)*0.18);
+    for _ in 0..events {
         let cx=rng.range(0,y.w) as f32;
         let cy=rng.range(0,y.h) as f32;
-        let rx=(y.w as f32*(0.0025+rng.f()*0.022)).max(1.0);
-        let ry=(0.45+rng.f()*1.8)*vscale.max(0.05);
-        let depth=0.55+rng.f()*0.45;
-        let x0=(cx-rx*1.6).floor().max(0.0) as usize;
-        let x1=(cx+rx*1.6).ceil().min(y.w as f32) as usize;
-        let y0=(cy-ry*1.6).floor().max(0.0) as usize;
-        let y1=(cy+ry*1.6).ceil().min(y.h as f32) as usize;
+        // Most oxide flaws are only a few samples wide; a small tail are
+        // longer dashes. Height is close to one line, occasionally two.
+        let half_width=(0.8+rng.f().powi(2)*y.w as f32*0.009).max(1.0);
+        let half_height=(0.28+rng.f()*0.48)*line_scale;
+        let depth=0.38+rng.f()*0.57;
+        let rough_a=0.72+rng.f()*0.56;
+        let rough_b=0.72+rng.f()*0.56;
+        let x0=(cx-half_width*1.7).floor().max(0.0) as usize;
+        let x1=(cx+half_width*1.7).ceil().min(y.w as f32) as usize;
+        let y0=(cy-half_height*1.8).floor().max(0.0) as usize;
+        let y1=(cy+half_height*1.8).ceil().min(y.h as f32) as usize;
         for yy in y0..y1 { for xx in x0..x1 {
-            let dx=(xx as f32-cx)/rx;
-            let dy=(yy as f32-cy)/ry.max(0.5);
-            let d=(dx*dx+dy*dy).sqrt();
-            if d>=1.5 {continue;}
-            let t=((1.5-d)/0.7).clamp(0.0,1.0);
-            let edge=t*t*(3.0-2.0*t);
+            let dx=(xx as f32-cx)/(half_width*rough_a);
+            let dy=(yy as f32-cy)/(half_height*rough_b).max(0.35);
+            let edge=(dx*dx+dy*dy).sqrt();
+            if edge>=1.7 {continue;}
+            // A rounded, noisy shoulder prevents hard rectangular edges.
+            let local=1.0+(rng.f()-0.5)*0.16;
+            let t=((1.7-edge*local)/0.85).clamp(0.0,1.0);
+            let profile=t*t*(3.0-2.0*t);
             let n=yy*y.w+xx;
-            loss[n]=loss[n].max(depth*edge);
+            loss[n]=loss[n].max(depth*profile);
         }}
     }
-    // Small pinholes and shallow oxide defects survive the detector as
-    // fine sparkles, not as large rectangular patches.
-    let pinholes=rng.poisson(amount*(y.w*y.h) as f32*0.000075);
+    // Sparse pinholes are individual RF sample losses, not pixel-sized
+    // black squares. They are intentionally much rarer than the dash flaws.
+    let pinholes=rng.poisson(amount*(y.w*y.h) as f32*0.000018);
     for _ in 0..pinholes {
         let n=rng.range(0,loss.len());
-        let depth=0.22+rng.f()*0.48;
-        loss[n]=loss[n].max(depth);
-    }
-    for n in 0..loss.len() {
-        let a=loss[n];
-        if a<=0.0 {continue;}
-        let floor=(226.0+rng.normal()*17.0).clamp(150.0,255.0);
-        y.d[n]=y.d[n]*(1.0-a)+floor*a;
-        i.d[n]*=1.0-a;
-        q.d[n]*=1.0-a;
+        loss[n]=loss[n].max(0.25+rng.f()*0.48);
     }
 
-    // Envelope detector with a fast attack, slow reference decay and release
-    // hold. This reacts to abrupt loss, not to naturally dark picture content.
-    let mut flagged=vec![false;y.w*y.h];
+    // Convert oxide defects into a lost carrier envelope. The luma/chroma
+    // attenuation follows the RF loss; it is not a direct RGB paint pass.
+    let mut envelope=vec![0.0f32;loss.len()];
+    for n in 0..loss.len() {
+        let rf=(1.0-loss[n]).clamp(0.0,1.0);
+        envelope[n]=rf;
+        if loss[n]>0.0 {
+            y.d[n]*=rf;
+            i.d[n]*=rf;
+            q.d[n]*=rf;
+        }
+    }
+
+    // FM envelope detector: fast attack, slow reference decay and short
+    // release hold. It flags sudden carrier collapses, not dark picture pixels.
+    let mut flagged=vec![false;loss.len()];
     for row in 0..y.h {
         let base=row*y.w;
         let mut reference=0.0f32;
-        for x in 0..y.w.min(120) {reference=reference.max(1.0-loss[base+x]);}
-        let mut env=1.0-loss[base];
-        let mut refl=reference.max(0.05);
+        for x in 0..y.w.min(120) {reference=reference.max(envelope[base+x]);}
+        let mut env=envelope[base];
+        let mut reference_level=reference.max(0.05);
         let mut active=false;
         let mut hold=0i32;
         for x in 0..y.w {
-            let amplitude=1.0-loss[base+x];
-            env+=0.28*(amplitude-env);
-            if env>refl {refl+=0.05*(env-refl);} else {refl*=0.99885;}
-            let on=(0.08f32).max(0.58*refl);
-            let off=(0.12f32).max(0.78*refl);
+            let amp=envelope[base+x];
+            env+=0.28*(amp-env);
+            if env>reference_level {reference_level+=0.05*(env-reference_level);}
+            else {reference_level*=0.99885;}
+            let on=0.08f32.max(0.58*reference_level);
+            let off=0.12f32.max(0.78*reference_level);
             if active {
-                if env>off {hold-=1;if hold<=0{active=false;}} else {hold=14;}
+                if env>off {hold-=1;if hold<=0{active=false;}}
+                else {hold=14;}
             } else if env<on {active=true;hold=14;}
             flagged[base+x]=active;
         }
     }
 
-    // Replay the previous clean line where the detector found a deep dropout.
-    // Searching upward through flagged lines models the deck's one-line delay
-    // without copying another damaged segment into the repaired picture.
+    // A deck's one-horizontal-line dropout compensator replays the preceding
+    // clean line at the same horizontal position. Tall flaws may repeat more
+    // than one line; no compensation is invented where no clean line exists.
     let damaged_y=y.clone();
     let damaged_i=i.clone();
     let damaged_q=q.clone();
     for row in 0..y.h { for x in 0..y.w {
         let n=row*y.w+x;
         if !flagged[n] {continue;}
-        let mut replacement=None;
         for back in 1..=64usize.min(row) {
             let candidate=(row-back)*y.w+x;
-            if !flagged[candidate] {replacement=Some(candidate);break;}
-        }
-        if let Some(source)=replacement {
-            y.d[n]=damaged_y.d[source];
-            i.d[n]=damaged_i.d[source];
-            q.d[n]=damaged_q.d[source];
+            if !flagged[candidate] {
+                y.d[n]=damaged_y.d[candidate];
+                i.d[n]=damaged_i.d[candidate];
+                q.d[n]=damaged_q.d[candidate];
+                break;
+            }
         }
     }}
 }
@@ -429,6 +462,18 @@ fn analog_glow(rgb:&mut [u8],w:usize,h:usize,amount:f32,hscale:f32){
 pub fn apply_rgba8(rgba:&mut [u8],width:usize,height:usize,frame:usize,settings:&Map<String,Value>){
     if width==0||height==0||rgba.len()<width*height*4{return;}
     let s=Settings::from_map(settings);
+    // None with untouched neutral controls is a true pass-through, including
+    // bypassing the composite low-pass stage below.
+    if s.blend >= 1.0 && s.saturation == 1.0 && s.black_lift == 0.0
+        && s.ringing == 0.0 && s.tracking_jitter == 0.0 && s.tape_warp == 0.0
+        && s.dropouts == 0.0 && s.ghosting == 0.0 && s.scanlines == 0.0
+        && s.color_drift == 0.0 && s.luma_smear == 0.0 && s.interlace == 0.0
+        && s.vertical_roll == 0.0 && s.analog_glow == 0.0 && s.video_noise == 0.0
+        && s.chroma_noise == 0.0 && s.chroma_phase_noise == 0.0 && s.chroma_loss == 0.0
+        && s.color_bleed_h == 0.0 && s.color_bleed_v == 0.0 && s.chroma_delay == 0.0
+        && !s.vhs_enabled && !s.head_switching && s.vhs_edge_wave == 0.0 {
+        return;
+    }
     let original=rgba.to_vec();
     let pad=(4-width%4)%4;let w=width+pad;let h=height;
     let mut padded=vec![0u8;w*h*4];
