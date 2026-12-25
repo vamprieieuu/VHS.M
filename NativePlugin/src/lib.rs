@@ -1,6 +1,5 @@
 //! VHS.M: native After Effects wrapper around the NTSCRT processing engine.
 mod ae_glue;
-mod analog_ntsc;
 mod presets;
 mod retrotape;
 mod screen_damage;
