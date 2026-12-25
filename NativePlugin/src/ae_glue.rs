@@ -2168,7 +2168,7 @@ fn apply_controls(
                 look.raw.insert("retrotape_enabled".into(), Value::Bool(value >= 0.5));
             }
             Binding::RetroTapePreset => {
-                let name = crate::retrotape::preset_name(value.round().clamp(0.0,18.0) as usize);
+                let name = crate::retrotape::preset_name(value.round().clamp(0.0,19.0) as usize);
                 look.raw.insert("retrotape".into(), Value::Object(crate::retrotape::preset_settings(name)));
             }
             Binding::RetroTape(key) => {
