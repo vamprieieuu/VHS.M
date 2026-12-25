@@ -61,7 +61,9 @@ impl Settings {
             map.get(key).and_then(Value::as_bool).unwrap_or_else(|| preset_bool(name, key).unwrap_or(default))
         };
         Self {
-            blend: f("blend", 1.0, 0.0, 1.0), seed: f("seed", 0.0, 0.0, 2_147_483_647.0) as u64,
+            blend: f("blend", 1.0, 0.0, 1.0),
+            seed: map.get("seed").and_then(Value::as_f64).unwrap_or_else(|| preset_value(name,"seed").unwrap_or(0.0))
+                .round().clamp(0.0,2_147_483_647.0) as u64,
             video_noise: f("video_noise", 0.0, 0.0, 9000.0),
             chroma_noise: f("chroma_noise", 0.0, 0.0, 32768.0),
             chroma_phase_noise: f("chroma_phase_noise", 0.0, 0.0, 120.0),
@@ -122,7 +124,9 @@ impl Rng {
         loop {k+=1;p*=self.f();if p<=limit{return k-1;}if k>256{return k-1;}}
     }
 }
-fn mix_seed(seed:u64, frame:usize, mul:u64)->u64 { seed.wrapping_mul(mul).wrapping_add((frame as u64).wrapping_mul(1009)) }
+fn mix_seed(seed:u64, frame:usize, mul:u64)->u64 {
+    seed.wrapping_mul(mul).wrapping_add((frame as u64).wrapping_mul(1009)) & 0xFFFF_FFFF
+}
 fn reflect(i:isize,n:usize)->usize {
     if n<=1{return 0;} let mut x=i; let m=n as isize;
     while x<0 || x>=m { if x<0{x=-x;} if x>=m{x=2*m-x-2;} }
@@ -255,7 +259,7 @@ fn ghosting(y:&Plane,i:&Plane,q:&Plane,s:&Settings,hscale:f32)->(Plane,Plane,Pla
     (yy,ii,qq)
 }
 fn one_pole_profile(seed:u64,epoch:usize,height:usize,amount:f32,vscale:f32,edge:bool)->Vec<f32>{
-    let mul=if edge{3_732_913_099u64}else{2_654_435_761u64};let mut rng=Rng::new(seed.wrapping_mul(mul).wrapping_add(epoch as u64*40_503));
+    let mul=if edge{3_732_913_099u64}else{2_654_435_761u64};let mut rng=Rng::new(seed.wrapping_mul(mul).wrapping_add(epoch as u64*40_503) & 0xFFFF_FFFF);
     let gain0: f32=if edge{0.08}else{0.055};let pole0: f32=if edge{0.92}else{0.945};
     let pole=pole0.powf(1.0/vscale.max(1e-6));let gain=gain0*((1.0-pole*pole)/(1.0-pole0*pole0)).max(1e-12).sqrt();
     let sigma=if edge{amount}else{amount*0.55};let mut out=vec![0.0;height];let mut prev=0.0;
@@ -352,8 +356,8 @@ pub fn apply_rgba8(rgba:&mut [u8],width:usize,height:usize,frame:usize,settings:
     let hscale=(w as f32/720.0).max(0.05);let vscale=(h as f32/480.0).max(0.05);
     let (mut y,mut i,mut q)=rgb_yiq(&padded,w,h);
     let seed=s.seed;let mut rng=Rng::new(mix_seed(seed,frame,1_000_003));
-    let mut slow=Rng::new(seed.wrapping_mul(2_654_435_761).wrapping_add((frame/TEMPORAL_EPOCH) as u64*40_503));
-    let mut drng=Rng::new(seed.wrapping_mul(2_246_822_519).wrapping_add(((frame+TEMPORAL_EPOCH/2)/TEMPORAL_EPOCH) as u64*40_503));
+    let mut slow=Rng::new(seed.wrapping_mul(2_654_435_761).wrapping_add((frame/TEMPORAL_EPOCH) as u64*40_503) & 0xFFFF_FFFF);
+    let mut drng=Rng::new(seed.wrapping_mul(2_246_822_519).wrapping_add(((frame+TEMPORAL_EPOCH/2)/TEMPORAL_EPOCH) as u64*40_503) & 0xFFFF_FFFF);
     if s.saturation!=1.0{for n in 0..i.d.len(){i.d[n]*=s.saturation;q.d[n]*=s.saturation;}}
     if s.black_lift>0.0{let pedestal=BLACK_PEDESTAL*s.black_lift;for v in &mut y.d{*v=*v*(1.0-pedestal/255.0)+pedestal;}}
     let bh=(s.color_bleed_h*hscale).round() as isize;let bv=(s.color_bleed_v*vscale).round() as isize;
