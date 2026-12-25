@@ -213,7 +213,7 @@ fn ringing(y:&Plane,s:&Settings,hscale:f32)->Plane {
     let taps=resample_taps(hscale);let radius=(taps.len()/2) as isize;let mut ring=Plane::new(y.w,y.h);
     for row in 0..y.h {for x in 0..y.w {let mut v=0.0;for (j,t) in taps.iter().enumerate(){let sx=reflect(x as isize+j as isize-radius,y.w);v+=edge.at(sx,row)*t;}ring.set(x,row,v);}}
     let forward=(s.ringing_power*hscale).round().max(1.0) as isize;
-    let backward=((s.ringing_power/2.0)*hscale).round().max(1.0) as isize;
+    let backward=(((s.ringing_power.floor() as i32/2).max(1) as f32)*hscale).round().max(1.0) as isize;
     let f=shift(&edge,forward,0);let b=shift(&edge,-backward,0);
     let mut out=y.clone();for n in 0..out.d.len(){let r=ring.d[n]*s.ringing*(1.05+s.ringing_power*0.22);let echo=(f.d[n]-b.d[n])*s.ringing*0.22;out.d[n]+=r+echo;}out
 }
