@@ -346,7 +346,7 @@ fn dropouts(y:&mut Plane,i:&mut Plane,q:&mut Plane,s:&Settings,rng:&mut Rng,hsca
     // Fine RF speckle: sparse, sub-pixel-like defects rather than large blocks.
     let density=(amount*0.00022/(hscale*vscale).max(0.08)).min(0.002);
     let expected=(y.w*y.h) as f32*density;
-    let speckles=expected.floor() as usize+usize::from(rng.f()<expected.fract());
+    let speckles=expected.floor() as usize+if rng.f()<expected.fract(){1}else{0};
     for _ in 0..speckles.min(y.d.len()) {
         let n=rng.range(0,y.d.len());
         let a=0.18+amount*0.42;
