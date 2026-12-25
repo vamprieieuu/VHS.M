@@ -1,0 +1,11 @@
+RetroTape Simulator third-party notices
+
+This native After Effects port is derived from:
+- SKBv0/ComfyUI_RetroTape, Copyright 2026 SKBv0, Apache License 2.0.
+  https://github.com/SKBv0/ComfyUI_RetroTape
+- The upstream README credits ntscQT by JargeZ and composite-video-simulator by Jonathan Campbell for parts of the NTSC signal processing.
+  https://github.com/JargeZ/ntscqt
+  https://github.com/joncampbell123/composite-video-simulator
+- The RGM, Master Nama, JaneLon, and yobelkcip preset definitions are carried over from ntscQT's builtin_templates.json, as identified by the upstream project.
+
+The RetroTape code port is adapted for native After Effects rendering. ComfyUI-specific preview, device selection, and workflow integration are not included. See RETROTAPE_LICENSE.txt for the Apache-2.0 license text.
