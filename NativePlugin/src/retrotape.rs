@@ -255,15 +255,17 @@ fn tracking(y:&Plane,i:&Plane,q:&Plane,s:&Settings,frame:usize,hscale:f32,vscale
     let limit=(y.w/3).max(1) as f32;let shifts:Vec<i32>=shifts.iter().map(|v|(v*hscale).round().clamp(-limit,limit) as i32).collect();
     (shift_rows(y,&shifts),shift_rows(i,&shifts),shift_rows(q,&shifts))
 }
+fn roll_rows(p:&Plane,offset:isize)->Plane{let mut o=Plane::new(p.w,p.h);for y in 0..p.h{let sy=(y as isize-offset).rem_euclid(p.h as isize) as usize;for x in 0..p.w{o.set(x,y,p.at(x,sy));}}o}
 fn interlace_roll(y:&Plane,i:&Plane,q:&Plane,s:&Settings,frame:usize,hscale:f32,vscale:f32)->(Plane,Plane,Plane){
     let mut yy=y.clone();let mut ii=i.clone();let mut qq=q.clone();
-    if s.vertical_roll>0.0 {let offset=((frame as f32*0.23+s.seed as f32*0.00017).sin()*s.vertical_roll*y.h as f32*0.045).round() as isize;if offset!=0{yy=shift(&yy,0,offset);ii=shift(&ii,0,offset);qq=shift(&qq,0,offset);}}
+    if s.vertical_roll>0.0 {let offset=((frame as f32*0.23+s.seed as f32*0.00017).sin()*s.vertical_roll*y.h as f32*0.045).round() as isize;if offset!=0{yy=roll_rows(&yy,offset);ii=roll_rows(&ii,offset);qq=roll_rows(&qq,offset);}}
     if s.interlace<=0.0||y.h<2{return(yy,ii,qq);}
     let step=(hscale).round().max(1.0) as isize;
+    let y_pos=shift(&yy,step,0);let y_neg=shift(&yy,-step,0);
+    let i_shift=shift(&ii,step,0);let q_shift=shift(&qq,step,0);
     for row in 0..y.h {let refline=(row as f32/vscale).floor() as usize;if (refline+frame)%2==1{
-        let sx=if frame%2==0{step}else{-step};
-        for x in 0..y.w {let n=row*y.w+x;let sy=shift(&yy,sx,0);yy.d[n]=yy.d[n]*(1.0-s.interlace*0.22)+sy.d[n]*s.interlace*0.08;
-            let si=shift(&ii,step,0);let sq=shift(&qq,step,0);ii.d[n]=ii.d[n]*(1.0-s.interlace*0.16)+si.d[n]*s.interlace*0.08;qq.d[n]=qq.d[n]*(1.0-s.interlace*0.16)+sq.d[n]*s.interlace*0.08;
+        for x in 0..y.w {let n=row*y.w+x;let sy=if frame%2==0{y_neg.d[n]}else{y_pos.d[n]};yy.d[n]=yy.d[n]*(1.0-s.interlace*0.22)+sy*s.interlace*0.08;
+            ii.d[n]=ii.d[n]*(1.0-s.interlace*0.16)+i_shift.d[n]*s.interlace*0.08;qq.d[n]=qq.d[n]*(1.0-s.interlace*0.16)+q_shift.d[n]*s.interlace*0.08;
         }
     }}(yy,ii,qq)
 }
@@ -287,10 +289,11 @@ fn dropouts(y:&mut Plane,i:&mut Plane,q:&mut Plane,s:&Settings,rng:&mut Rng,hsca
     let count=(speckles.floor() as usize)+usize::from(rng.f()<speckles.fract());
     for _ in 0..count.min(y.d.len()){let n=rng.range(0,y.d.len());y.d[n]=rng.f()*255.0;}
 }
-fn scanlines(y:&Plane,s:&Settings,vscale:f32)->Plane{
+fn scanlines(y:&Plane,s:&Settings,hscale:f32,vscale:f32)->Plane{
     let a=s.scanlines;if a<=0.0{return y.clone();}let mut o=y.clone();
+    let triad=std::f32::consts::TAU/(3.0*hscale).max(1.0);
     for row in 0..y.h{let r=(row as f32/vscale).floor() as usize;let alternating=(r%2) as f32;
-        for x in 0..y.w{let dark=((x as f32*std::f32::consts::TAU/(3.0*1.0).max(1.0)+(row as f32/vscale)*0.03+s.scanline_offset).sin()*0.5+0.5)*0.08+0.16*alternating;
+        for x in 0..y.w{let dark=((x as f32*triad+(row as f32/vscale)*0.03+s.scanline_offset).sin()*0.5+0.5)*0.08+0.16*alternating;
             o.set(x,row,y.at(x,row)*(1.0-dark*a));}
     }o
 }
@@ -302,11 +305,20 @@ fn head_switch(y:&mut Plane,i:&mut Plane,q:&mut Plane,rng:&mut Rng){
     }
 }
 fn analog_glow(rgb:&mut [u8],w:usize,h:usize,amount:f32,hscale:f32){
-    if amount<=0.0{return;}let mut l=Plane::new(w,h);let mut bright=Plane::new(w,h);
-    for n in 0..w*h{let r=rgb[n*4] as f32;let g=rgb[n*4+1] as f32;let b=rgb[n*4+2] as f32;let v=0.299*r+0.587*g+0.114*b;l.d[n]=v;let mask=((v-135.0)/120.0).clamp(0.0,1.0);bright.d[n*1]=r*mask*0.55; }
-    let mut gr=gaussian(&bright,(1.8+amount*5.0)*hscale,(1.8+amount*5.0)*hscale);
-    // A shared luma bloom is tinted with the source channel gains, as in the reference.
-    for n in 0..w*h{let glow=gr.d[n]*amount;for c in 0..3{let gain=[0.694,0.473,0.301][c];rgb[n*4+c]=(rgb[n*4+c] as f32+glow*gain).round().clamp(0.0,255.0) as u8;}}
+    if amount<=0.0{return;}
+    let sigma=(1.8+amount*5.0)*hscale;
+    let mut channels=[Plane::new(w,h),Plane::new(w,h),Plane::new(w,h)];
+    for n in 0..w*h{
+        let r=rgb[n*4] as f32;let g=rgb[n*4+1] as f32;let b=rgb[n*4+2] as f32;
+        let luma=0.299*r+0.587*g+0.114*b;
+        let mask=((luma-135.0)/120.0).clamp(0.0,1.0);
+        channels[0].d[n]=r*mask;channels[1].d[n]=g*mask;channels[2].d[n]=b*mask;
+    }
+    let gains=[0.694,0.473,0.301];
+    for c in 0..3{
+        let bloom=gaussian(&channels[c],sigma,sigma);
+        for n in 0..w*h{rgb[n*4+c]=(rgb[n*4+c] as f32+bloom.d[n]*gains[c]*amount).round().clamp(0.0,255.0) as u8;}
+    }
 }
 pub fn apply_rgba8(rgba:&mut [u8],width:usize,height:usize,frame:usize,settings:&Map<String,Value>){
     if width==0||height==0||rgba.len()<width*height*4{return;}
@@ -314,7 +326,7 @@ pub fn apply_rgba8(rgba:&mut [u8],width:usize,height:usize,frame:usize,settings:
     let original=rgba.to_vec();
     let pad=(4-width%4)%4;let w=width+pad;let h=height;
     let mut padded=vec![0u8;w*h*4];
-    for y in 0..h{for x in 0..w{let sx=if x<width{x}else{width.saturating_sub(2).min(width-1)};let a=(y*width+sx)*4;let b=(y*w+x)*4;padded[b..b+4].copy_from_slice(&original[a..a+4]);}}
+    for y in 0..h{for x in 0..w{let sx=reflect(x as isize,width);let a=(y*width+sx)*4;let b=(y*w+x)*4;padded[b..b+4].copy_from_slice(&original[a..a+4]);}}
     let hscale=(w as f32/720.0).max(0.05);let vscale=(h as f32/480.0).max(0.05);
     let (mut y,mut i,mut q)=rgb_yiq(&padded,w,h);
     let seed=s.seed;let mut rng=Rng::new(mix_seed(seed,frame,1_000_003));
@@ -342,7 +354,7 @@ pub fn apply_rgba8(rgba:&mut [u8],width:usize,height:usize,frame:usize,settings:
     (y,i,q)=interlace_roll(&y,&i,&q,&s,frame,hscale,vscale);
     y=smear(&y,&s,hscale);
     dropouts(&mut y,&mut i,&mut q,&s,&mut drng,hscale,vscale);
-    y=scanlines(&y,&s,vscale);
+    y=scanlines(&y,&s,hscale,vscale);
     if s.head_switching{head_switch(&mut y,&mut i,&mut q,&mut rng);}
     let mut out=padded.clone();yiq_rgb(&y,&i,&q,&mut out,w,h);
     for row in 0..h{for x in 0..width{let n=(row*w+x)*4;let src=(row*width+x)*4;rgba[src..src+3].copy_from_slice(&out[n..n+3]);}}
