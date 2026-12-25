@@ -301,60 +301,96 @@ fn smear(y:&Plane,s:&Settings,hscale:f32)->Plane{
         let n=row*y.w+x;out.d[n]=y.d[n]*(1.0-a*0.18)+m*a*0.18+glow*a*0.22;
     }}out
 }
-fn dropouts(y:&mut Plane,i:&mut Plane,q:&mut Plane,s:&Settings,rng:&mut Rng,hscale:f32,vscale:f32){
-    // RF-envelope loss: irregular, soft-edged horizontal streaks with a
-    // gradual signal collapse/recovery. Never paint hard rectangular blocks.
+fn dropouts(y:&mut Plane,i:&mut Plane,q:&mut Plane,s:&Settings,rng:&mut Rng,_hscale:f32,vscale:f32){
+    // Oxide loss is modeled as sparse, tapered flakes on the tape surface.
+    // The playback detector then flags sudden RF-envelope collapses and the
+    // deck's 1H delay supplies the preceding clean line (up to 64 lines back).
     let amount=s.dropouts.clamp(0.0,1.0);
     if amount<=0.0{return;}
-    let events=rng.poisson(amount*(y.h as f32/(34.0*vscale)).max(1.0));
-    for _ in 0..events {
-        let center=rng.range(0,y.h);
-        let half_height=(0.45+rng.f()*2.2+amount*1.1)*vscale;
-        let start=rng.range(0,y.w);
-        let span=(y.w as f32*(0.12+rng.f()*0.78)).max(3.0);
-        let drift=(rng.normal()*y.w as f32*0.012).round() as isize;
-        let polarity=if rng.f()<0.88 {1.0}else{-1.0};
-        let strength=(0.24+amount*(0.32+rng.f()*0.36)).clamp(0.0,0.92);
-        let texture_seed=rng.u64();
-        for row in 0..y.h {
-            let dy=((row as f32-center as f32)/half_height.max(0.5)).abs();
-            if dy>=1.8 {continue;}
-            let vertical=if dy<=1.0 {1.0-0.28*dy*dy}else{let t=(1.8-dy)/0.8;t*t*(3.0-2.0*t)};
-            let row_drift=drift+((row as f32*0.73+(texture_seed as u32 as f32)*0.00017).sin()*y.w as f32*0.006) as isize;
-            let x0=(start as isize+row_drift).clamp(0,y.w as isize-1) as usize;
-            let x1=(x0 as f32+span*(0.72+0.28*(row as f32*0.19).sin().abs())).round().clamp((x0+1) as f32,y.w as f32) as usize;
-            let edge=(span*0.075).max(2.0);
-            for x in x0..x1 {
-                let left=((x-x0) as f32/edge).clamp(0.0,1.0);
-                let right=((x1-x) as f32/edge).clamp(0.0,1.0);
-                let horizontal=left.min(right);
-                let edge_fade=horizontal*horizontal*(3.0-2.0*horizontal);
-                let grain=0.78+0.22*((x as f32*0.37+row as f32*1.91+texture_seed as u32 as f32*0.00031).sin());
-                let a=(strength*vertical*edge_fade*grain).clamp(0.0,0.94);
-                let n=row*y.w+x;
-                // A dropout is loss of RF amplitude: the carrier collapses
-                // toward the noise floor, usually producing a pale streak.
-                let floor=if polarity>0.0 {218.0+rng.normal()*18.0}else{24.0+rng.normal()*12.0};
-                let fine=rng.normal()*(5.0+amount*13.0);
-                y.d[n]=y.d[n]*(1.0-a)+(floor+fine).clamp(0.0,255.0)*a;
-                let chroma_keep=1.0-a*(0.72+0.18*vertical);
-                i.d[n]*=chroma_keep;
-                q.d[n]*=chroma_keep;
-            }
+    let mut loss=vec![0.0f32;y.w*y.h];
+    let flakes=rng.poisson(amount*(y.h as f32/(3.0*vscale.max(0.05))).max(1.0)*0.22);
+    for _ in 0..flakes {
+        let cx=rng.range(0,y.w) as f32;
+        let cy=rng.range(0,y.h) as f32;
+        let rx=(y.w as f32*(0.0025+rng.f()*0.022)).max(1.0);
+        let ry=(0.45+rng.f()*1.8)*vscale.max(0.05);
+        let depth=0.55+rng.f()*0.45;
+        let x0=(cx-rx*1.6).floor().max(0.0) as usize;
+        let x1=(cx+rx*1.6).ceil().min(y.w as f32) as usize;
+        let y0=(cy-ry*1.6).floor().max(0.0) as usize;
+        let y1=(cy+ry*1.6).ceil().min(y.h as f32) as usize;
+        for yy in y0..y1 { for xx in x0..x1 {
+            let dx=(xx as f32-cx)/rx;
+            let dy=(yy as f32-cy)/ry.max(0.5);
+            let d=(dx*dx+dy*dy).sqrt();
+            if d>=1.5 {continue;}
+            let t=((1.5-d)/0.7).clamp(0.0,1.0);
+            let edge=t*t*(3.0-2.0*t);
+            let n=yy*y.w+xx;
+            loss[n]=loss[n].max(depth*edge);
+        }}
+    }
+    // Small pinholes and shallow oxide defects survive the detector as
+    // fine sparkles, not as large rectangular patches.
+    let pinholes=rng.poisson(amount*(y.w*y.h) as f32*0.000075);
+    for _ in 0..pinholes {
+        let n=rng.range(0,loss.len());
+        let depth=0.22+rng.f()*0.48;
+        loss[n]=loss[n].max(depth);
+    }
+    for n in 0..loss.len() {
+        let a=loss[n];
+        if a<=0.0 {continue;}
+        let floor=(226.0+rng.normal()*17.0).clamp(150.0,255.0);
+        y.d[n]=y.d[n]*(1.0-a)+floor*a;
+        i.d[n]*=1.0-a;
+        q.d[n]*=1.0-a;
+    }
+
+    // Envelope detector with a fast attack, slow reference decay and release
+    // hold. This reacts to abrupt loss, not to naturally dark picture content.
+    let mut flagged=vec![false;y.w*y.h];
+    for row in 0..y.h {
+        let base=row*y.w;
+        let mut reference=0.0f32;
+        for x in 0..y.w.min(120) {reference=reference.max(1.0-loss[base+x]);}
+        let mut env=1.0-loss[base];
+        let mut refl=reference.max(0.05);
+        let mut active=false;
+        let mut hold=0i32;
+        for x in 0..y.w {
+            let amplitude=1.0-loss[base+x];
+            env+=0.28*(amplitude-env);
+            if env>refl {refl+=0.05*(env-refl);} else {refl*=0.99885;}
+            let on=(0.08f32).max(0.58*refl);
+            let off=(0.12f32).max(0.78*refl);
+            if active {
+                if env>off {hold-=1;if hold<=0{active=false;}} else {hold=14;}
+            } else if env<on {active=true;hold=14;}
+            flagged[base+x]=active;
         }
     }
-    // Fine RF speckle: sparse, sub-pixel-like defects rather than large blocks.
-    let density=(amount*0.00022/(hscale*vscale).max(0.08)).min(0.002);
-    let expected=(y.w*y.h) as f32*density;
-    let speckles=expected.floor() as usize+if rng.f()<expected.fract(){1}else{0};
-    for _ in 0..speckles.min(y.d.len()) {
-        let n=rng.range(0,y.d.len());
-        let a=0.18+amount*0.42;
-        let target=if rng.f()<0.92 {235.0}else{18.0};
-        y.d[n]=y.d[n]*(1.0-a)+target*a;
-        i.d[n]*=1.0-a*0.8;
-        q.d[n]*=1.0-a*0.8;
-    }
+
+    // Replay the previous clean line where the detector found a deep dropout.
+    // Searching upward through flagged lines models the deck's one-line delay
+    // without copying another damaged segment into the repaired picture.
+    let damaged_y=y.clone();
+    let damaged_i=i.clone();
+    let damaged_q=q.clone();
+    for row in 0..y.h { for x in 0..y.w {
+        let n=row*y.w+x;
+        if !flagged[n] {continue;}
+        let mut replacement=None;
+        for back in 1..=64usize.min(row) {
+            let candidate=(row-back)*y.w+x;
+            if !flagged[candidate] {replacement=Some(candidate);break;}
+        }
+        if let Some(source)=replacement {
+            y.d[n]=damaged_y.d[source];
+            i.d[n]=damaged_i.d[source];
+            q.d[n]=damaged_q.d[source];
+        }
+    }}
 }
 fn scanlines(y:&Plane,s:&Settings,hscale:f32,vscale:f32)->Plane{
     let a=s.scanlines;if a<=0.0{return y.clone();}let mut o=y.clone();
