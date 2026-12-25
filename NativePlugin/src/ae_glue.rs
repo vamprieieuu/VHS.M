@@ -648,7 +648,8 @@ fn build_controls() -> Result<ControlSet, String> {
     // Independent RetroTape simulator. Its controls are appended to preserve all legacy ParamIDs.
     push_control(&mut groups, &mut all, &mut id, 10, "Enable RetroTape Simulator", Binding::RetroTapeEnabled,
         ControlKind::Toggle { default: 0.0 });
-    let rt_names = crate::retrotape::PRESET_NAMES.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    let mut rt_names = vec!["None".to_string()];
+    rt_names.extend(crate::retrotape::PRESET_NAMES.iter().map(|s| (*s).to_string()));
     let rt_values = (0..rt_names.len()).map(|i| i as f64).collect::<Vec<_>>();
     push_control(&mut groups, &mut all, &mut id, 10, "RetroTape Preset", Binding::RetroTapePreset,
         ControlKind::Popup { options: rt_names, values: rt_values, default: crate::retrotape::preset_index("RGM") as f64 });
@@ -1152,8 +1153,24 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
     let simulator_preset = control_set.controls.iter()
         .find(|c| matches!(&c.binding, Binding::RetroTapePreset))
         .map(|c| read_control(params,c)).transpose()?.unwrap_or(crate::retrotape::preset_index("RGM") as f64);
-    let simulator_name = crate::retrotape::preset_name(simulator_preset.round().clamp(0.0,18.0) as usize);
-    look.raw.insert("retrotape".into(),Value::Object(crate::retrotape::preset_settings(simulator_name)));
+    let simulator_name = crate::retrotape::preset_name(simulator_preset.round().clamp(0.0,19.0) as usize);
+    let mut simulator_settings = if simulator_name == "None" {
+        let mut values = crate::retrotape::preset_settings("RGM");
+        for control in &control_set.controls {
+            if let Binding::RetroTape(key) = &control.binding {
+                let value = read_control(params, control)?;
+                let stored = if matches!(key.as_str(), "vhs_enabled" | "head_switching") {
+                    Value::Bool(value >= 0.5)
+                } else { Value::from(value) };
+                values.insert(key.clone(), stored);
+            }
+        }
+        values
+    } else {
+        crate::retrotape::preset_settings(simulator_name)
+    };
+    simulator_settings.insert("preset".into(), Value::String(simulator_name.to_string()));
+    look.raw.insert("retrotape".into(),Value::Object(simulator_settings));
     Ok(look)
 }
 
@@ -1410,6 +1427,20 @@ impl AdobePluginGlobal for Plugin {
             ae::ParamUIFlags::NONE,
         )?;
         params.add_with_flags(
+            ParamID(59_974),
+            "Load RetroTape Preset",
+            ae::ButtonDef::setup(|d| { d.set_label("Load RetroTape Preset"); }),
+            ae::ParamFlag::SUPERVISE,
+            ae::ParamUIFlags::NONE,
+        )?;
+        params.add_with_flags(
+            ParamID(59_975),
+            "Save RetroTape Preset",
+            ae::ButtonDef::setup(|d| { d.set_label("Save RetroTape Preset"); }),
+            ae::ParamFlag::SUPERVISE,
+            ae::ParamUIFlags::NONE,
+        )?;
+        params.add_with_flags(
             ParamID(59_973),
             "OSD Text Revision",
             ae::FloatSliderDef::setup(|d| {
@@ -1494,6 +1525,18 @@ impl AdobePluginGlobal for Plugin {
                     match save_preset_json(params) {
                         Ok(()) => {}
                         Err(error) => out_data.set_return_msg(&format!("VHS.M Save Preset failed: {error}")),
+                    }
+                    return Ok(());
+                }
+                if params.index(ParamID(59_974)) == Some(param_index) {
+                    if let Err(error) = load_retrotape_preset_json(params) {
+                        out_data.set_return_msg(&format!("RetroTape Load Preset failed: {error}"));
+                    }
+                    return Ok(());
+                }
+                if params.index(ParamID(59_975)) == Some(param_index) {
+                    if let Err(error) = save_retrotape_preset_json(params) {
+                        out_data.set_return_msg(&format!("RetroTape Save Preset failed: {error}"));
                     }
                     return Ok(());
                 }
@@ -1881,6 +1924,112 @@ fn save_preset_json(params: &ae::Parameters<ParamID>) -> Result<(), String> {
     })();
     if write_result.is_err() { let _ = std::fs::remove_file(&temp_path); }
     write_result
+}
+
+fn retrotape_file_dialog(save: bool) -> Option<PathBuf> {
+    let dialog = rfd::FileDialog::new()
+        .add_filter("RetroTape Simulator Preset (*.json)", &["json"])
+        .set_title(if save { "Save RetroTape Simulator Preset" } else { "Load RetroTape Simulator Preset" });
+    if save {
+        dialog.set_file_name("RetroTape Simulator Preset.json").save_file()
+    } else {
+        dialog.pick_file()
+    }
+}
+
+fn save_retrotape_preset_json(params: &ae::Parameters<ParamID>) -> Result<(), String> {
+    let Some(mut path) = retrotape_file_dialog(true) else { return Ok(()); };
+    if path.extension().and_then(|s| s.to_str()).is_none_or(|s| !s.eq_ignore_ascii_case("json")) {
+        path.set_extension("json");
+    }
+    let set = controls().map_err(|e| format!("Could not read effect controls: {e}"))?;
+    let preset = set.controls.iter().find(|c| matches!(&c.binding, Binding::RetroTapePreset))
+        .map(|c| read_control(params,c)).transpose()?.unwrap_or(0.0);
+    let preset_name = crate::retrotape::preset_name(preset.round().clamp(0.0,19.0) as usize);
+    let enabled = set.controls.iter().find(|c| matches!(&c.binding, Binding::RetroTapeEnabled))
+        .map(|c| read_control(params,c)).transpose()?.unwrap_or(0.0) >= 0.5;
+    let mut settings = Map::new();
+    for control in &set.controls {
+        if let Binding::RetroTape(key) = &control.binding {
+            let value = read_control(params,control).map_err(|e| format!("Could not read {}: {e}",control.label))?;
+            if !value.is_finite() { return Err(format!("{} contains a non-finite value",control.label)); }
+            let stored = if matches!(key.as_str(),"vhs_enabled"|"head_switching") {
+                Value::Bool(value >= 0.5)
+            } else { Value::from(value) };
+            settings.insert(key.clone(),stored);
+        }
+    }
+    let root = serde_json::json!({
+        "format":"retrotape-simulator-preset",
+        "schemaVersion":1,
+        "preset":preset_name,
+        "enabled":enabled,
+        "settings":Value::Object(settings)
+    });
+    let bytes = serde_json::to_vec_pretty(&root).map_err(|e| format!("Could not encode JSON: {e}"))?;
+    if bytes.len() as u64 > PRESET_JSON_MAX_BYTES { return Err("Preset exceeds the 16 MiB safety limit".into()); }
+    let parent=path.parent().ok_or_else(||"Selected path has no parent directory".to_string())?;
+    let file_name=path.file_name().ok_or_else(||"Selected path has no file name".to_string())?;
+    let nonce=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
+    let temp_path=parent.join(format!(".{}.{}.{}.tmp",file_name.to_string_lossy(),std::process::id(),nonce));
+    let result=(||->Result<(),String>{
+        use std::io::Write;
+        let mut file=std::fs::OpenOptions::new().write(true).create_new(true).open(&temp_path)
+            .map_err(|e|format!("Could not create temporary preset file: {e}"))?;
+        file.write_all(&bytes).map_err(|e|format!("Could not write preset JSON: {e}"))?;
+        file.sync_all().map_err(|e|format!("Could not flush preset JSON: {e}"))?;
+        std::fs::rename(&temp_path,&path).map_err(|e|format!("Could not safely replace destination file: {e}"))?;
+        Ok(())
+    })();
+    if result.is_err(){let _=std::fs::remove_file(&temp_path);}
+    result
+}
+
+fn load_retrotape_preset_json(params: &mut ae::Parameters<ParamID>) -> Result<(), String> {
+    let Some(path)=retrotape_file_dialog(false) else{return Ok(());};
+    if path.extension().and_then(|s|s.to_str()).is_none_or(|s|!s.eq_ignore_ascii_case("json")){
+        return Err("The selected file must have a .json extension".into());
+    }
+    let metadata=std::fs::metadata(&path).map_err(|e|format!("Could not inspect preset file: {e}"))?;
+    if metadata.len()>PRESET_JSON_MAX_BYTES{return Err("Preset exceeds the 16 MiB safety limit".into());}
+    let bytes=std::fs::read(&path).map_err(|e|format!("Could not read preset JSON: {e}"))?;
+    let root:Value=serde_json::from_slice(&bytes).map_err(|e|format!("Preset JSON is damaged or invalid: {e}"))?;
+    let object=root.as_object().ok_or_else(||"Preset root must be a JSON object".to_string())?;
+    if object.get("format").and_then(Value::as_str)!=Some("retrotape-simulator-preset"){
+        return Err("This JSON file is not a RetroTape Simulator preset".into());
+    }
+    let schema=object.get("schemaVersion").and_then(Value::as_u64).unwrap_or(0);
+    if schema!=1{return Err(format!("Unsupported RetroTape schemaVersion {schema}; this build supports 1"));}
+    let name=object.get("preset").and_then(Value::as_str).unwrap_or("None");
+    if name!="None" && !crate::retrotape::PRESET_NAMES.contains(&name){
+        return Err(format!("Unknown RetroTape preset: {name}"));
+    }
+    let settings=object.get("settings").and_then(Value::as_object)
+        .ok_or_else(||"The settings section must be a JSON object".to_string())?;
+    let set=controls().map_err(|e|format!("Could not build the current control map: {e}"))?;
+    let preset_control=set.controls.iter().find(|c|matches!(&c.binding,Binding::RetroTapePreset))
+        .ok_or_else(||"RetroTape preset selector is missing".to_string())?;
+    set_control_value(params,preset_control,crate::retrotape::preset_index(name) as f64)
+        .map_err(|e|format!("Could not set RetroTape preset selector: {e}"))?;
+    let defaults=if name=="None"{crate::retrotape::preset_settings("RGM")}else{crate::retrotape::preset_settings(name)};
+    for control in &set.controls {
+        if let Binding::RetroTape(key)=&control.binding {
+            let raw=settings.get(key).or_else(||defaults.get(key));
+            let Some(raw)=raw else{continue;};
+            let value=raw.as_f64().or_else(||raw.as_bool().map(|b|if b{1.0}else{0.0}))
+                .ok_or_else(||format!("Invalid value for RetroTape setting {key}"))?;
+            if !value.is_finite(){return Err(format!("Non-finite value for RetroTape setting {key}"));}
+            set_control_value(params,control,value)
+                .map_err(|e|format!("Could not import RetroTape setting {key}: {e}"))?;
+        }
+        if matches!(&control.binding,Binding::RetroTapeEnabled) {
+            if let Some(enabled)=object.get("enabled").and_then(Value::as_bool) {
+                set_control_value(params,control,if enabled{1.0}else{0.0})
+                    .map_err(|e|format!("Could not restore RetroTape enabled state: {e}"))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn set_popup_param(
