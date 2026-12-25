@@ -1596,6 +1596,16 @@ impl AdobePluginGlobal for Plugin {
                             }
                         }
                     }
+                    if changed.is_some_and(|control| matches!(&control.binding, Binding::RetroTapePreset)) {
+                        let set = controls()?;
+                        let look = selected_look(params)?;
+                        for control in &set.controls {
+                            if matches!(&control.binding, Binding::RetroTape(_)) {
+                                let value = preset_control_value(&look, control);
+                                set_control_value(params, control, value)?;
+                            }
+                        }
+                    }
                     let should_start_vcr = if let Some(control) = changed {
                         match &control.binding {
                             Binding::Glitch(key) if key == "vcr" => read_control(params, control)? >= 0.5,
