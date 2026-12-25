@@ -1472,7 +1472,7 @@ impl AdobePluginGlobal for Plugin {
             let slot = match group.name.as_str() {
                 "Noise" => 0u16, "Head Switching" => 1, "Tracking Noise" => 2,
                 "Downscale" => 3, "Digital Video" => 4, "Signal" => 5,
-                "VCR Tape" => 6, "VCR Deck" => 8, "TV Reception" => 9, "Screen Damage" => 10,
+                "VCR Tape" => 6, "VCR Deck" => 8, "TV Reception" => 9, "Screen Damage" => 10, "RetroTape Simulator" => 11,
                 _ => i as u16,
             };
             let start = ParamID(60_000 + slot * 2);
