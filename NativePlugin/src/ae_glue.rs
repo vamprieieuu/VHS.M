@@ -1155,7 +1155,7 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
         .map(|c| read_control(params,c)).transpose()?.unwrap_or(crate::retrotape::preset_index("RGM") as f64);
     let simulator_name = crate::retrotape::preset_name(simulator_preset.round().clamp(0.0,19.0) as usize);
     let mut simulator_settings = if simulator_name == "None" {
-        let mut values = crate::retrotape::preset_settings("RGM");
+        let mut values = crate::retrotape::neutral_settings();
         for control in &control_set.controls {
             if let Binding::RetroTape(key) = &control.binding {
                 let value = read_control(params, control)?;
@@ -2169,7 +2169,12 @@ fn apply_controls(
             }
             Binding::RetroTapePreset => {
                 let name = crate::retrotape::preset_name(value.round().clamp(0.0,19.0) as usize);
-                look.raw.insert("retrotape".into(), Value::Object(crate::retrotape::preset_settings(name)));
+                let settings = if name == "None" {
+                    crate::retrotape::neutral_settings()
+                } else {
+                    crate::retrotape::preset_settings(name)
+                };
+                look.raw.insert("retrotape".into(), Value::Object(settings));
             }
             Binding::RetroTape(key) => {
                 let mut settings = look.raw.get("retrotape").and_then(Value::as_object).cloned()
