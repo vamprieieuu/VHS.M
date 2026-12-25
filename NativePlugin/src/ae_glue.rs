@@ -3773,7 +3773,7 @@ mod native_dsp_tests {
 
     #[test]
     fn each_signal_emulator_can_still_run_alone() {
-        for (analog_enabled,ntsc_enabled,expected) in [(true,false,1),(false,true,2),(false,false,0)] {
+        for (analog_enabled,ntsc_enabled) in [(true,false),(false,true),(false,false)] {
             let mut pixels=vec![0u8;4];
             let calls=std::cell::Cell::new(0);
             let processed=apply_signal_emulator_chain(
@@ -3781,10 +3781,11 @@ mod native_dsp_tests {
                 |p|{calls.set(calls.get()+1);p[0]=1;Ok(())},
                 |p|{calls.set(calls.get()+1);p[0]=2;Ok(())},
             ).unwrap();
-            assert_eq!(calls.get(),expected);
-            assert_eq!(processed,expected!=0);
-            if expected==1 {assert_eq!(pixels[0],1);}
-            if expected==2 {assert_eq!(pixels[0],2);}
+            let expected_calls=usize::from(analog_enabled)+usize::from(ntsc_enabled);
+            assert_eq!(calls.get(),expected_calls);
+            assert_eq!(processed,expected_calls!=0);
+            if analog_enabled {assert_eq!(pixels[0],1);}
+            else if ntsc_enabled {assert_eq!(pixels[0],2);}
         }
     }
 
