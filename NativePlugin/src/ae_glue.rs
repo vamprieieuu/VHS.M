@@ -1944,10 +1944,10 @@ fn save_retrotape_preset_json(params: &ae::Parameters<ParamID>) -> Result<(), St
     }
     let set = controls().map_err(|e| format!("Could not read effect controls: {e}"))?;
     let preset = set.controls.iter().find(|c| matches!(&c.binding, Binding::RetroTapePreset))
-        .map(|c| read_control(params,c)).transpose()?.unwrap_or(0.0);
+        .map(|c| read_control(params,c)).transpose().map_err(|e|e.to_string())?.unwrap_or(0.0);
     let preset_name = crate::retrotape::preset_name(preset.round().clamp(0.0,19.0) as usize);
     let enabled = set.controls.iter().find(|c| matches!(&c.binding, Binding::RetroTapeEnabled))
-        .map(|c| read_control(params,c)).transpose()?.unwrap_or(0.0) >= 0.5;
+        .map(|c| read_control(params,c)).transpose().map_err(|e|e.to_string())?.unwrap_or(0.0) >= 0.5;
     let mut settings = Map::new();
     for control in &set.controls {
         if let Binding::RetroTape(key) = &control.binding {
