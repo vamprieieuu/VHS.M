@@ -265,7 +265,7 @@ fn interlace_roll(y:&Plane,i:&Plane,q:&Plane,s:&Settings,frame:usize,hscale:f32,
     let y_pos=shift(&yy,step,0);let y_neg=shift(&yy,-step,0);
     let i_shift=shift(&ii,step,0);let q_shift=shift(&qq,step,0);
     for row in 0..y.h {let refline=(row as f32/vscale).floor() as usize;if (refline+frame)%2==1{
-        for x in 0..y.w {let n=row*y.w+x;let sy=if frame%2==0{y_neg.d[n]}else{y_pos.d[n]};yy.d[n]=yy.d[n]*(1.0-s.interlace*0.22)+sy*s.interlace*0.08;
+        for x in 0..y.w {let n=row*y.w+x;let sy=if frame%2==0{y_pos.d[n]}else{y_neg.d[n]};yy.d[n]=yy.d[n]*(1.0-s.interlace*0.22)+sy*s.interlace*0.08;
             ii.d[n]=ii.d[n]*(1.0-s.interlace*0.16)+i_shift.d[n]*s.interlace*0.08;qq.d[n]=qq.d[n]*(1.0-s.interlace*0.16)+q_shift.d[n]*s.interlace*0.08;
         }
     }}(yy,ii,qq)
@@ -300,8 +300,11 @@ fn scanlines(y:&Plane,s:&Settings,hscale:f32,vscale:f32)->Plane{
 }
 fn head_switch(y:&mut Plane,i:&mut Plane,q:&mut Plane,rng:&mut Rng){
     let band=(y.h as f32*0.045) as usize;let band=band.max(2);let start=y.h.saturating_sub(band);let base=((y.w as f32*0.035) as usize).max(4);
-    for row in start..y.h{let decay=1.0-(row-start) as f32/band.max(1) as f32;let shift=((base as f32*decay) as usize).max(1);
-        for x in (0..y.w).rev(){let sx=x.saturating_sub(shift);y.set(x,row,y.at(sx,row)*(0.75+0.2*decay)+rng.normal()*8.0);}
+    for row in start..y.h{
+        let decay=1.0-(row-start) as f32/band.max(1) as f32;let shift=((base as f32*decay) as usize).max(1);
+        let original=y.d[row*y.w..(row+1)*y.w].to_vec();
+        let noise:Vec<f32>=(0..y.w).map(|_|rng.normal()*8.0).collect();
+        for x in 0..y.w{let sx=x.saturating_sub(shift);y.d[row*y.w+x]=original[sx]*(0.75+0.2*decay)+noise[x];}
         for x in 0..y.w{let n=row*y.w+x;i.d[n]*=0.45;q.d[n]*=0.45;}
     }
 }
