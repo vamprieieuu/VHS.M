@@ -3670,8 +3670,8 @@ fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
             let nx = x as f32 / width as f32;
             let edge_distance = nx.min(1.0 - nx);
             let edge_mask = (1.0 - edge_distance / edge_width).clamp(0.0, 1.0);
-            let phase = ny * line_count as f32 - time * speed_y * 0.65
-                + nx * speed_x * 0.22 - time * speed_x * 0.18;
+            let phase = ny * line_count as f32 - time * speed_y * 0.18
+                + nx * speed_x * 0.22;
             let cell = phase.floor();
             // Edge/head-switch jitter is independent from search visibility and
             // confined to the selected width along the left and right borders.
@@ -3682,7 +3682,7 @@ fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
             // Broken tape fragments travel horizontally under Speed X while
             // the main line moves vertically under Speed Y. At maximum Tape
             // Amount the gaps close so the whole frame can be covered.
-            let x_fragment = (nx * 9.0 - time * speed_x * 0.8).rem_euclid(1.0);
+            let x_fragment = (nx * 9.0 - time * speed_x * 3.0).rem_euclid(1.0);
             let fragment_gap = 0.18 * (1.0 - amount);
             if x_fragment > 1.0 - fragment_gap { continue; }
             let shape = (nx * 23.0 + ny * 4.0 + time * 11.0 + cell * 1.37).sin();
@@ -3776,6 +3776,37 @@ mod manual_search_tests {
         assert!(image.rgba.chunks_exact(4).zip(original.chunks_exact(4))
             .any(|(after,before)| after[..3] != before[..3] && after[0]==0 && after[1]==0 && after[2]==0),
             "zero Search Color must make the generated search line black");
+    }
+
+    #[test]
+    fn manual_search_x_and_y_speeds_are_independent() {
+        let mut look = Look::default();
+        for (key, value) in [
+            ("search_main", 0.0), ("search_manual", 1.0),
+            ("manual_search_tape_amount", 0.0), ("manual_search_thickness", 0.08),
+            ("manual_search_strength", 1.0), ("manual_search_color", 1.0),
+            ("manual_search_edge_strength", 0.0), ("manual_search_edge_width", 0.2),
+            ("manual_search_speed_x", 0.0), ("manual_search_speed_y", 0.0),
+        ] {
+            look.glitch_values.values.insert(key.into(), value);
+        }
+        let original = manual_search_test_frame(160, 90);
+        let mut x_still = original.clone();
+        let mut x_moves = original.clone();
+        apply_manual_search(&mut x_still, 20, &look);
+        look.glitch_values.values.insert("manual_search_speed_x".into(), 5.0);
+        apply_manual_search(&mut x_moves, 20, &look);
+        assert_ne!(x_still.rgba, x_moves.rgba,
+            "Speed X must move the tape fragments horizontally");
+
+        look.glitch_values.values.insert("manual_search_speed_x".into(), 0.0);
+        let mut y_still = original.clone();
+        let mut y_moves = original;
+        apply_manual_search(&mut y_still, 20, &look);
+        look.glitch_values.values.insert("manual_search_speed_y".into(), 5.0);
+        apply_manual_search(&mut y_moves, 20, &look);
+        assert_ne!(y_still.rgba, y_moves.rgba,
+            "Speed Y must move the search lines vertically");
     }
 
     #[test]
