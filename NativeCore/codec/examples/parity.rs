@@ -238,7 +238,7 @@ fn run(c: &Case) -> Vec<Vec<u8>> {
                 }
                 let mut px = pattern_rgba(&c.pattern, if c.still { 0 } else { n }, w, h, c.cut);
                 let earlier: Option<&mut ntscrt_codec::FrameVisitor> = if c.still { None } else { Some(&mut visitor) };
-                renderer.process(n, &mut px, w, h, w * 4, c.cap, c.fps, &c.settings, hist.as_ref(), earlier);
+                renderer.process(n, &mut px, w, h, w * 4, c.cap, c.fps, &c.settings, hist.as_ref(), earlier, None);
                 outs.push(px);
             }
             outs
