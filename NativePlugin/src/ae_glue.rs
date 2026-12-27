@@ -1983,6 +1983,21 @@ impl AdobePluginGlobal for Plugin {
                     let set = controls()?;
                     let changed = set.controls.iter().find(|c| params.index(ParamID(c.id)) == Some(param_index));
                     if let Some(control) = changed {
+                        // Keep the two Search engine switches mutually exclusive
+                        // in the actual AE panel, not only in the render settings.
+                        let changed_value = read_control(params, control)?;
+                        let counterpart = match &control.binding {
+                            Binding::Glitch(key) if key == "search_main" && changed_value >= 0.5 => Some(("search_manual", 0.0)),
+                            Binding::Glitch(key) if key == "search_manual" && changed_value >= 0.5 => Some(("search_main", 0.0)),
+                            Binding::Glitch(key) if key == "search_pattern" && changed_value.round() == 1.0 => Some(("both_fields", 1.0)),
+                            _ => None,
+                        };
+                        if let Some((target, target_value)) = counterpart {
+                            if let Some(other) = set.controls.iter().find(|candidate|
+                                matches!(&candidate.binding, Binding::Glitch(key) if key == target)) {
+                                set_control_value(params, other, target_value)?;
+                            }
+                        }
                         // RetroTape is a complete standalone tape pipeline. The ntsc-rs
                         // signal emulator remains an alternate standalone processing route.
                         if read_control(params,control)? >= 0.5 {
