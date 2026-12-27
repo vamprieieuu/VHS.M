@@ -713,7 +713,7 @@ fn build_controls() -> Result<ControlSet, String> {
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         if GLITCH_HIDDEN.contains(&p.id) { continue; }
         let kind = glitch_control_kind(p.kind, p.default);
-        if matches!(p.id, "deck_sharpness" | "both_fields" | "search_main" | "search_strength" | "search_pattern" | "search_color" | "search_manual" | "manual_search_speed_x" | "manual_search_speed_y" | "manual_search_tape_amount" | "manual_search_thickness" | "manual_search_strength" | "manual_search_color") {
+        if matches!(p.id, "deck_sharpness" | "both_fields" | "search_main" | "search_speed" | "search_strength" | "search_pattern" | "search_color" | "search_manual" | "manual_search_speed_x" | "manual_search_speed_y" | "manual_search_tape_amount" | "manual_search_thickness" | "manual_search_strength" | "manual_search_color") {
             extended_deck.push((p.label.to_string(), Binding::Glitch(p.id.into()), kind));
         } else if p.id == "head_switch" {
             push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
@@ -4322,7 +4322,10 @@ mod native_dsp_tests {
         for id in [
             "rainbow_noise", "rainbow_intensity", "rainbow_color",
             "deck_sharpness", "both_fields", "dirt_buildup", "back_tension", "search_speed",
-            "search_strength", "search_pattern", "search_color",
+            "search_main", "search_speed", "search_strength", "search_pattern", "search_color",
+            "search_manual", "manual_search_speed_x", "manual_search_speed_y",
+            "manual_search_tape_amount", "manual_search_thickness", "manual_search_strength",
+            "manual_search_color", "rainbow_blend_in",
         ] {
             assert!(set.controls.iter().any(|control|
                 matches!(&control.binding, Binding::Glitch(key) if key == id)
