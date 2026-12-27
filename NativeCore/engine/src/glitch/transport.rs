@@ -481,8 +481,8 @@ mod tests {
         ]);
         let pa = TransportParams::new(&a);
         let pb = TransportParams::new(&b);
-        assert_eq!(pa.search, 5.0);
-        assert_eq!(pb.search, 5.0, "Strength and Amount must not alter Speed");
+        assert_eq!(pa.search, 4.0);
+        assert_eq!(pb.search, 4.0, "Strength and Amount must not alter Speed");
         assert_eq!(pa.search_amount, 8.0);
         assert_eq!(pb.search_amount, 24.0, "Amount must be line count only");
 
