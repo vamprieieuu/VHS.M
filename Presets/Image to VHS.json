@@ -1,5 +1,5 @@
 {
-  "description": "A picture put on a used VHS tape and played to the TV over an RF cable: soft, with color trailing to the right, a faint ghost, and the odd dropout, scratch and spot of mold. No CRT.",
+  "description": "A picture put on a used VHS tape and played to the TV over an RF cable: soft, with color trailing to the right, a faint ghost, and the odd dropout, scratch and spot of mold. Noise is restrained so the source image remains readable. No CRT.",
   "digital": {
     "enabled": false,
     "values": {
@@ -97,13 +97,13 @@
       "chroma_noise": true,
       "chroma_noise_detail": 2,
       "chroma_noise_frequency": 0.0777,
-      "chroma_noise_intensity": 0.13054193376068376,
+      "chroma_noise_intensity": 0.06,
       "chroma_phase_error": 0.016,
-      "chroma_phase_noise_intensity": 0.06609468482905982,
+      "chroma_phase_noise_intensity": 0.03,
       "composite_noise": true,
       "composite_noise_detail": 4,
       "composite_noise_frequency": 0.3454855559208123,
-      "composite_noise_intensity": 0.513716510482811,
+      "composite_noise_intensity": 0.18,
       "composite_preemphasis": 0.43267276422764217,
       "filter_type": 1,
       "head_switching": false,
@@ -117,7 +117,7 @@
       "luma_noise": true,
       "luma_noise_detail": 1,
       "luma_noise_frequency": 0.5,
-      "luma_noise_intensity": 0.153,
+      "luma_noise_intensity": 0.07,
       "luma_smear": 0.6692,
       "random_seed": 0,
       "ringing": true,
