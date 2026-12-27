@@ -61,8 +61,10 @@ impl TransportParams {
             // nearly all of it).
             flutter: super::tape::amount("transport_flutter", s.get("transport_flutter").clamp(0.0, 1.0) as f32) as f64,
             tracking: if k < 0.0 { -1.0 } else { 1.0 } * (1.0 - (1.0 - k.abs()) * (1.0 - k.abs())),
-            search: (1.0 + (s.get("search_speed").clamp(1.0, 9.0) - 1.0)
-                * s.get("search_strength").clamp(0.0, 1.0)).clamp(1.0, 9.0),
+            search: if s.values.get("search_main").copied().unwrap_or(1.0) >= 0.5 {
+                (1.0 + (s.get("search_speed").clamp(1.0, 9.0) - 1.0)
+                    * s.get("search_strength").clamp(0.0, 1.0)).clamp(1.0, 9.0)
+            } else { 1.0 },
             search_pattern: s.get("search_pattern").round().clamp(0.0, 3.0) as i64,
             format: TapeFormat::new(s),
         }

@@ -713,7 +713,7 @@ fn build_controls() -> Result<ControlSet, String> {
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         if GLITCH_HIDDEN.contains(&p.id) { continue; }
         let kind = glitch_control_kind(p.kind, p.default);
-        if matches!(p.id, "deck_sharpness" | "both_fields" | "search_strength" | "search_pattern" | "search_color") {
+        if matches!(p.id, "deck_sharpness" | "both_fields" | "search_main" | "search_strength" | "search_pattern" | "search_color" | "search_manual" | "manual_search_speed_x" | "manual_search_speed_y" | "manual_search_tape_amount" | "manual_search_thickness" | "manual_search_strength" | "manual_search_color") {
             extended_deck.push((p.label.to_string(), Binding::Glitch(p.id.into()), kind));
         } else if p.id == "head_switch" {
             push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
@@ -3002,6 +3002,13 @@ fn apply_controls(
                     _ => value,
                 };
                 look.glitch_values.values.insert(key.clone(), stored);
+                if key == "search_main" && stored >= 0.5 {
+                    look.glitch_values.values.insert("search_manual".into(), 0.0);
+                    for keyframe in &mut look.keys { keyframe.glitch.insert("search_manual".into(), Value::from(0.0)); }
+                } else if key == "search_manual" && stored >= 0.5 {
+                    look.glitch_values.values.insert("search_main".into(), 0.0);
+                    for keyframe in &mut look.keys { keyframe.glitch.insert("search_main".into(), Value::from(0.0)); }
+                }
                 if key == "head_switch" && stored > 0.0 {
                     enable_original_head_switching(look);
                 }
@@ -3609,6 +3616,120 @@ fn screen_damage_config(look: &Look, time_seconds: f32, frame: i64) -> crate::sc
     cfg
 }
 
+fn manual_search_hue_rgb(hue_degrees: f32) -> [f32; 3] {
+    let h = hue_degrees.rem_euclid(360.0) / 60.0;
+    let x = 1.0 - (h.rem_euclid(2.0) - 1.0).abs();
+    match h.floor() as u8 {
+        0 => [1.0, x, 0.0], 1 => [x, 1.0, 0.0], 2 => [0.0, 1.0, x],
+        3 => [0.0, x, 1.0], 4 => [x, 0.0, 1.0], _ => [1.0, 0.0, x],
+    }
+}
+
+fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
+    let values = &look.glitch_values;
+    if values.get("search_manual") < 0.5 || values.get("search_main") >= 0.5 { return; }
+    let width = image.width as usize;
+    let height = image.height as usize;
+    if width == 0 || height == 0 || image.rgba.len() < width.saturating_mul(height).saturating_mul(4) { return; }
+    let speed_x = values.get("manual_search_speed_x").clamp(0.0, 20.0) as f32;
+    let speed_y = values.get("manual_search_speed_y").clamp(0.0, 20.0) as f32;
+    let amount = values.get("manual_search_tape_amount").clamp(0.0, 1.0) as f32;
+    let thickness = values.get("manual_search_thickness").clamp(0.01, 1.0) as f32;
+    let strength = values.get("manual_search_strength").clamp(0.0, 1.0) as f32;
+    let color = manual_search_hue_rgb(values.get("manual_search_color").clamp(0.0, 360.0) as f32);
+    if strength <= 0.0001 { return; }
+    let line_count = (1.0 + amount * height.saturating_sub(1) as f32).round() as usize;
+    let spacing = height as f32 / line_count.max(1) as f32;
+    let coverage = ((spacing * thickness).max(1.0) / spacing).clamp(0.0, 1.0);
+    let time = frame.max(0) as f32 / 30.0;
+    for y in 0..height {
+        let ny = y as f32 / height as f32;
+        for x in 0..width {
+            let nx = x as f32 / width as f32;
+            let edge = (2.0 * nx - 1.0).abs();
+            let phase = ny * line_count as f32 - time * speed_y * 0.65
+                + nx * speed_x * 0.22 - time * speed_x * 0.18;
+            let cell = phase.floor();
+            let wobble = (nx * 17.0 + time * 8.0 + cell * 0.73).sin() * edge * strength * 0.12;
+            let local = (phase - cell + wobble).rem_euclid(1.0);
+            if local > coverage { continue; }
+            let shape = (nx * 23.0 + ny * 4.0 + time * 11.0 + cell * 1.37).sin();
+            let alpha = (strength * (0.82 + 0.18 * shape.abs())).clamp(0.0, 1.0);
+            let i = (y * width + x) * 4;
+            for channel in 0..3 {
+                let old = image.rgba[i + channel] as f32 / 255.0;
+                image.rgba[i + channel] = ((old * (1.0 - alpha) + color[channel] * alpha) * 255.0)
+                    .round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+fn manual_search_test_frame(width: usize, height: usize) -> Image {
+    let mut rgba = vec![0u8; width * height * 4];
+    for y in 0..height {
+        for x in 0..width {
+            let i = (y * width + x) * 4;
+            rgba[i] = (x * 255 / width.max(1)) as u8;
+            rgba[i + 1] = (y * 255 / height.max(1)) as u8;
+            rgba[i + 2] = 80;
+            rgba[i + 3] = 255;
+        }
+    }
+    Image::new(width as u32, height as u32, rgba)
+}
+
+#[cfg(test)]
+mod manual_search_tests {
+    use super::*;
+    #[test]
+    fn manual_search_moves_independently_and_preserves_alpha() {
+        let mut look = Look::default();
+        for (k,v) in [("search_main",0.0),("search_manual",1.0),("manual_search_tape_amount",0.0),
+            ("manual_search_thickness",0.08),("manual_search_strength",1.0),("manual_search_speed_x",0.8),
+            ("manual_search_speed_y",1.0),("manual_search_color",190.0)] {
+            look.glitch_values.values.insert(k.into(),v);
+        }
+        let mut a=manual_search_test_frame(160,90);
+        let mut b=a.clone();
+        let original=a.rgba.clone();
+        apply_manual_search(&mut a,10,&look);
+        apply_manual_search(&mut b,11,&look);
+        assert_ne!(a.rgba,original);
+        assert_ne!(a.rgba,b.rgba);
+        assert!(a.rgba.chunks_exact(4).all(|p|p[3]==255));
+    }
+    #[test]
+    fn tape_amount_increases_density_not_speed_and_full_amount_covers_frame() {
+        let mut look=Look::default();
+        for (k,v) in [("search_main",0.0),("search_manual",1.0),("manual_search_thickness",0.01),
+            ("manual_search_strength",1.0),("manual_search_speed_x",0.0),("manual_search_speed_y",0.0),
+            ("manual_search_color",190.0)] { look.glitch_values.values.insert(k.into(),v); }
+        let original=manual_search_test_frame(128,64);
+        let mut sparse=original.clone();
+        let mut dense=original.clone();
+        look.glitch_values.values.insert("manual_search_tape_amount".into(),0.0);
+        apply_manual_search(&mut sparse,0,&look);
+        look.glitch_values.values.insert("manual_search_tape_amount".into(),1.0);
+        apply_manual_search(&mut dense,0,&look);
+        let changed=|image:&Image| image.rgba.chunks_exact(4).zip(original.rgba.chunks_exact(4))
+            .filter(|(a,b)|a[..3]!=b[..3]).count();
+        assert!(changed(&dense)>changed(&sparse)*10);
+        assert_eq!(changed(&dense),128*64);
+    }
+    #[test]
+    fn main_search_wins_if_both_toggles_are_on() {
+        let mut look=Look::default();
+        look.glitch_values.values.insert("search_main".into(),1.0);
+        look.glitch_values.values.insert("search_manual".into(),1.0);
+        let mut image=manual_search_test_frame(64,48);
+        let original=image.rgba.clone();
+        apply_manual_search(&mut image,10,&look);
+        assert_eq!(image.rgba,original);
+    }
+}
+
 fn render(
     in_data: &ae::InData,
     params: &ae::Parameters<ParamID>,
@@ -3732,6 +3853,13 @@ fn render(
     let shaders = PathBuf::new();
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
+    // Rainbow Noise is the under-recording layer. Blend In gates it before
+    // the remaining VCR playback stages.
+    if look.glitch_values.get("rainbow_blend_in") < 0.5 {
+        if let Some(glitch) = settings.glitch.as_mut() {
+            glitch.settings.values.insert("rainbow_noise".into(), 0.0);
+        }
+    }
     let dropout_seed = look.glitch_values.get("tape_seed").round().clamp(0.0, 1_000_000.0) as u32;
     let dropout_custom_tint = look.glitch_values.get("dropout_tint_mode") >= 0.5;
     let dropout_tint = if dropout_custom_tint {
@@ -3815,6 +3943,7 @@ fn render(
     }
 
     apply_post_noise_overlay(&look, &settings, &mut result, frame.max(0) as usize, dropout_first)?;
+    apply_manual_search(&mut result, frame, &look);
 
     if tracking_enabled && !tracking_blend_in {
         if *native_state == 0 {
