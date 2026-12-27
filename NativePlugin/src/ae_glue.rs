@@ -1451,6 +1451,13 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             look.raw.insert("glitch".into(), section.clone());
         }
     }
+    // Any authored physical control must turn on the parent signal path it needs.
+    if let Some(values) = look.raw.get("glitch").and_then(Value::as_object)
+        .and_then(|section| section.get("values")).and_then(Value::as_object) {
+        let authored: Vec<(String,f64)> = values.iter()
+            .filter_map(|(key,value)| value.as_f64().map(|v|(key.clone(),v))).collect();
+        for (key,value) in authored { activate_glitch_parent(&mut look,&key,value); }
+    }
     // Presets that carry a non-zero VCR head-switch amount also expose the
     // original ntsc-rs head-switching processor, so Height/Shift/X/Y controls
     // operate on a real enabled effect instead of an inactive hidden path.

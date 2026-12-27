@@ -328,7 +328,7 @@ fn uniforms(plan: &VcrFieldPlan, compensate: bool, picture: DeckPicture, raster:
         a.sin() as f32,
         fmt.track_start() as f32,
         fmt.head_noise(),
-        CHROMA_LEVEL * search_color.clamp(0.0, 2.0),
+        CHROMA_LEVEL,
         (2.0 * PI * sys.color_under_mhz() / sample_rate()) as f32,
         MAX_SPACING,
         em[0],
@@ -379,7 +379,7 @@ fn uniforms(plan: &VcrFieldPlan, compensate: bool, picture: DeckPicture, raster:
         plan.old_amount, plan.old_time, fmt.width() as f32, sys.reference_width_um() as f32,
         sys.sync_tip_mhz() as f32, (140.0 / sys.deviation_mhz()) as f32, limits.0 as f32, limits.1 as f32,
         if rec.is_some() { 1.0 } else { 0.0 }, r1[0], r1[1], r1[2], r1[3], r1[4],
-        r2[0], r2[1], r2[2], r2[3], r2[4], 0.0,
+        r2[0], r2[1], r2[2], r2[3], r2[4], search_color.clamp(0.0, 2.0),
     ];
     let mut out = Vec::with_capacity(416);
     u32s.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes()));

@@ -34,7 +34,7 @@ struct VcrU {
     fmTip: f32, irePerMHz: f32, fmLo: f32, fmHi: f32,
     recLP: f32, r1b0: f32, r1b1: f32, r1b2: f32,
     r1a1: f32, r1a2: f32, r2b0: f32, r2b1: f32,
-    r2b2: f32, r2a1: f32, r2a2: f32, recPad: f32,
+    r2b2: f32, r2a1: f32, r2a2: f32, searchColor: f32,
 };
 struct VcrLine {
     originBase: i32, originOffset: f32, along0: f32, spacing: f32,
@@ -904,7 +904,7 @@ fn vcr_out(@builtin(global_invocation_id) gid: vec3<u32>) {
     ire /= cnt;
     c /= cnt;
     let rc = color[gid.y];
-    let iq = vec2<f32>(c.x * rc.x - c.y * rc.y, c.x * rc.y + c.y * rc.x) * rc.z;
+    let iq = vec2<f32>(c.x * rc.x - c.y * rc.y, c.x * rc.y + c.y * rc.x) * rc.z * U.searchColor;
     let yiq = vec3<f32>((ire - 7.5) / 92.5, iq.x, iq.y);
     textureStore(dst, vec2<i32>(gid.xy), vec4<f32>(clamp(yiq2rgb(yiq), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0));
 }
