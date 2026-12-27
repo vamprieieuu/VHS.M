@@ -3673,6 +3673,12 @@ fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
             let wobble = (nx * 17.0 + time * 8.0 + cell * 0.73).sin() * edge * strength * 0.12;
             let local = (phase - cell + wobble).rem_euclid(1.0);
             if local > coverage { continue; }
+            // Broken tape fragments travel horizontally under Speed X while
+            // the main line moves vertically under Speed Y. At maximum Tape
+            // Amount the gaps close so the whole frame can be covered.
+            let x_fragment = (nx * 9.0 - time * speed_x * 0.8).rem_euclid(1.0);
+            let fragment_gap = 0.18 * (1.0 - amount);
+            if x_fragment > 1.0 - fragment_gap { continue; }
             let shape = (nx * 23.0 + ny * 4.0 + time * 11.0 + cell * 1.37).sin();
             let alpha = (strength * (0.82 + 0.18 * shape.abs())).clamp(0.0, 1.0);
             // The line carries its own evolving color; zero makes the lines
