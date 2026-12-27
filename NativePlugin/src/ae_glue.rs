@@ -3671,10 +3671,11 @@ fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
     if edge_strength > 0.0001 {
         let edge_zone = ((width as f32 * edge_width).round() as usize).clamp(1, (width / 2).max(1));
         let max_shift = width as f32 * 0.012 * edge_strength;
+        let mut original_row = vec![0u8; width * 4];
         for y in 0..height {
             let row_start = y * width * 4;
             let row_end = row_start + width * 4;
-            let original_row = image.rgba[row_start..row_end].to_vec();
+            original_row.copy_from_slice(&image.rgba[row_start..row_end]);
             let wave = ((y as f32 * 0.19 + time * 8.0).sin()
                 + 0.45 * (y as f32 * 0.071 - time * 3.1).sin()) * max_shift;
             for x in 0..width {
