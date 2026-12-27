@@ -406,7 +406,7 @@ impl TransportSimulator {
             }
         }
         let (phase, rate) = (self.s.phase, self.s.rate);
-        let base_motion = (p.search - 1.0) * 0.125;
+        let base_motion = p.search - 1.0;
         let motion = if p.searching() {
             match p.search_pattern {
                 1 if posmod(f, 2) != 0 => -base_motion,
@@ -474,10 +474,10 @@ mod tests {
     fn search_speed_amount_and_strength_are_independent() {
         let l = Raster::new(320, 240).total_lines();
         let a = settings(&[
-            ("search_speed", 5.0), ("search_strength", 1.0), ("search_amount", 8.0)
+            ("search_speed", 4.0), ("search_strength", 1.0), ("search_amount", 8.0)
         ]);
         let b = settings(&[
-            ("search_speed", 5.0), ("search_strength", 10.0), ("search_amount", 24.0)
+            ("search_speed", 4.0), ("search_strength", 10.0), ("search_amount", 24.0)
         ]);
         let pa = TransportParams::new(&a);
         let pb = TransportParams::new(&b);
@@ -494,8 +494,8 @@ mod tests {
         assert_eq!(sim_b.search(0).1, 24.0);
         sim_a.field_step(1);
         sim_b.field_step(1);
-        assert!((sim_a.search(1).0 - 0.5).abs() < 1e-9);
-        assert!((sim_b.search(1).0 - 0.5).abs() < 1e-9,
+        assert!((sim_a.search(1).0 - 1.0).abs() < 1e-9);
+        assert!((sim_b.search(1).0 - 1.0).abs() < 1e-9,
             "Changing Amount must not change sweep speed");
     }
 
@@ -503,21 +503,21 @@ mod tests {
     fn search_patterns_keep_their_direction() {
         let l = Raster::new(320, 240).total_lines();
         let reverse = settings(&[
-            ("search_speed", 5.0), ("search_amount", 8.0), ("search_pattern", 2.0)
+            ("search_speed", 4.0), ("search_amount", 8.0), ("search_pattern", 2.0)
         ]);
         let mut reverse_sim = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &reverse);
         reverse_sim.field_step(0);
         assert!((reverse_sim.search(0).1 + 8.0).abs() < 1e-9);
 
         let alternating = settings(&[
-            ("search_speed", 5.0), ("search_amount", 8.0), ("search_pattern", 1.0)
+            ("search_speed", 4.0), ("search_amount", 8.0), ("search_pattern", 1.0)
         ]);
         let mut alternating_sim = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &alternating);
         alternating_sim.field_step(0);
         alternating_sim.field_step(1);
         assert!((alternating_sim.search(0).1 - 8.0).abs() < 1e-9);
         assert!((alternating_sim.search(1).1 + 8.0).abs() < 1e-9);
-        assert!((alternating_sim.search(1).0 - 0.5).abs() < 1e-9);
+        assert!((alternating_sim.search(1).0 - 1.0).abs() < 1e-9);
     }
 
     #[test]

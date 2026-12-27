@@ -336,8 +336,23 @@ impl GlitchSettings {
     /// Missing keys (older looks) fall back to the healthy defaults.
     pub fn from_values<'a>(values: impl IntoIterator<Item = (&'a String, f64)>) -> Self {
         let mut s = Self::default();
+        let mut has_search_amount = false;
+        let mut legacy_search_speed = None;
         for (k, v) in values {
+            if k == "search_amount" {
+                has_search_amount = true;
+            }
+            if k == "search_speed" {
+                legacy_search_speed = Some(v);
+            }
             s.values.insert(k.clone(), v);
+        }
+        if !has_search_amount {
+            if let Some(speed) = legacy_search_speed {
+                if speed > 1.02 {
+                    s.values.insert("search_amount".into(), (speed - 1.0).clamp(1.0, 100.0));
+                }
+            }
         }
         s
     }
@@ -478,6 +493,20 @@ mod tests {
             // A version 4 look is read as it is.
             assert_eq!(GlitchSettings::upgraded(&old, 4), old);
         }
+    }
+
+    #[test]
+    fn older_search_looks_keep_their_original_track_count() {
+        let old: BTreeMap<String, f64> = [("search_speed".to_string(), 4.0)].into();
+        let migrated = GlitchSettings::from_values(old.iter().map(|(k, v)| (k, *v)));
+        assert_eq!(migrated.get("search_amount"), 3.0);
+
+        let explicit: BTreeMap<String, f64> = [
+            ("search_speed".to_string(), 4.0),
+            ("search_amount".to_string(), 22.0),
+        ].into();
+        let current = GlitchSettings::from_values(explicit.iter().map(|(k, v)| (k, *v)));
+        assert_eq!(current.get("search_amount"), 22.0);
     }
 
     /// The Connection picker: each condition is found again from its values,
