@@ -3664,6 +3664,37 @@ fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
     let spacing = height as f32 / line_count.max(1) as f32;
     let coverage = ((spacing * thickness).max(1.0) / spacing).clamp(0.0, 1.0);
     let time = frame.max(0) as f32 / 30.0;
+
+    // Head-switch-like edge instability is a real image displacement, not
+    // merely a wobble in the search overlay. Work one scanline at a time so
+    // the low-spec AE path does not need a full-frame duplicate buffer.
+    if edge_strength > 0.0001 {
+        let edge_zone = ((width as f32 * edge_width).round() as usize).clamp(1, (width / 2).max(1));
+        let max_shift = width as f32 * 0.012 * edge_strength;
+        for y in 0..height {
+            let row_start = y * width * 4;
+            let row_end = row_start + width * 4;
+            let original_row = image.rgba[row_start..row_end].to_vec();
+            let wave = ((y as f32 * 0.19 + time * 8.0).sin()
+                + 0.45 * (y as f32 * 0.071 - time * 3.1).sin()) * max_shift;
+            for x in 0..width {
+                let (edge_weight, direction) = if x < edge_zone {
+                    (1.0 - x as f32 / edge_zone as f32, 1.0)
+                } else if x >= width - edge_zone {
+                    (1.0 - (width - 1 - x) as f32 / edge_zone as f32, -1.0)
+                } else {
+                    (0.0, 0.0)
+                };
+                if edge_weight <= 0.0 { continue; }
+                let source_x = (x as f32 + wave * edge_weight * direction)
+                    .round().clamp(0.0, (width - 1) as f32) as usize;
+                let dst = row_start + x * 4;
+                let src = source_x * 4;
+                image.rgba[dst..dst + 3].copy_from_slice(&original_row[src..src + 3]);
+            }
+        }
+    }
+
     for y in 0..height {
         let ny = y as f32 / height as f32;
         for x in 0..width {
