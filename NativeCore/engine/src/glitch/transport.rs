@@ -483,8 +483,12 @@ mod tests {
         let mut alternating_sim = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &alternating);
         alternating_sim.field_step(0);
         alternating_sim.field_step(1);
-        assert!((alternating_sim.search(0).1 - 2.0).abs() < 1e-9);
-        assert!((alternating_sim.search(1).1 + 2.0).abs() < 1e-9);
+        let even_rate = alternating_sim.search(0).1;
+        let odd_rate = alternating_sim.search(1).1;
+        assert!(even_rate > 0.0 && odd_rate < 0.0,
+            "Alternating Fields must reverse the direction on the other field");
+        assert!((even_rate.abs() - odd_rate.abs()).abs() > 1e-6,
+            "Alternating Fields must vary the track-crossing shape, not only shift its position");
     }
 
     #[test]
