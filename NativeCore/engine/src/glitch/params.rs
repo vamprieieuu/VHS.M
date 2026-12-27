@@ -70,7 +70,7 @@ const fn slider(min: f64, max: f64, percent: bool, unit: &'static str) -> Kind {
     Kind::Slider { min, max, percent, unit }
 }
 
-pub const PARAMS: [GlitchParam; 56] = [
+pub const PARAMS: [GlitchParam; 58] = [
     // The antenna socket (composite.rs).
     GlitchParam { id: "rf", label: "RF input", group: Group::Reception, kind: Kind::Toggle, default: 0.0,
         help: "The picture reaches the TV on channel 3 through its antenna socket, as a game console or VCR sent it: one signal carrying brightness and color together, through the tuner, which the set has to pull apart again. Hard edges get colored fringes that differ from line to line and crawl, the finest detail goes, and the tuner's noise is in it. Signal strength, Ghost and Hum below act on that signal: the snow comes out colored and ragged, the ghost in whatever color its delay gives it. Boldest on a low Downscale (256 or 320 wide).", section: Some("Antenna socket") },
@@ -185,6 +185,10 @@ pub const PARAMS: [GlitchParam; 56] = [
         help: "How much of the picture's faint fine detail the deck takes for noise and removes. Half is what every deck does. Off leaves the tape's grain as it comes off the heads; turned up, grain goes and faint texture goes with it, so skin and walls turn smooth and waxy while strong edges stay.", section: Some("Controls") },
     GlitchParam { id: "both_fields", label: "Use both fields", group: Group::Deck, kind: Kind::Toggle, default: 0.0,
         help: "A TV picture is two fields, one from each of the deck's two heads, a sixtieth of a second apart on alternate lines. Off, each frame shows the latest field alone — at 30 frames a second that is always the same head. On, each frame holds the last two fields woven together, as a capture of a tape does: a mismatched or clogged head shows on every other line, and where the two fields sit differently (the jump at the head switch, a wavering tape) edges turn comb-toothed. Takes about twice as long to draw.", section: Some("Controls") },
+    GlitchParam { id: "manual_search_edge_strength", label: "Edge Jitter Strength", group: Group::Deck, kind: slider(0.0, 1.0, true, ""), default: 0.8,
+        help: "Controls head-switch-like instability independently at the left and right picture edges. It does not change search-line brightness or density.", section: Some("Manual Search") },
+    GlitchParam { id: "manual_search_edge_width", label: "Edge Jitter Width", group: Group::Deck, kind: slider(0.01, 0.5, true, ""), default: 0.18,
+        help: "Sets how far the edge instability extends inward from each side of the picture.", section: Some("Manual Search") },
 ];
 
 /// VCR controls applied when a field is drawn: they change nothing about how

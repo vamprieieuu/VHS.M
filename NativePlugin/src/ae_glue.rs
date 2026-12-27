@@ -713,7 +713,7 @@ fn build_controls() -> Result<ControlSet, String> {
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         if GLITCH_HIDDEN.contains(&p.id) { continue; }
         let kind = glitch_control_kind(p.kind, p.default);
-        if matches!(p.id, "deck_sharpness" | "both_fields" | "search_main" | "search_speed" | "search_strength" | "search_pattern" | "search_color" | "search_manual" | "manual_search_speed_x" | "manual_search_speed_y" | "manual_search_tape_amount" | "manual_search_thickness" | "manual_search_strength" | "manual_search_color") {
+        if matches!(p.id, "deck_sharpness" | "both_fields" | "search_main" | "search_speed" | "search_strength" | "search_pattern" | "search_color" | "search_manual" | "manual_search_speed_x" | "manual_search_speed_y" | "manual_search_tape_amount" | "manual_search_thickness" | "manual_search_strength" | "manual_search_color" | "manual_search_edge_strength" | "manual_search_edge_width") {
             extended_deck.push((p.label.to_string(), Binding::Glitch(p.id.into()), kind));
         } else if p.id == "head_switch" {
             push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
@@ -3656,6 +3656,8 @@ fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
     let amount = values.get("manual_search_tape_amount").clamp(0.0, 1.0) as f32;
     let thickness = values.get("manual_search_thickness").clamp(0.01, 1.0) as f32;
     let strength = values.get("manual_search_strength").clamp(0.0, 1.0) as f32;
+    let edge_strength = values.get("manual_search_edge_strength").clamp(0.0, 1.0) as f32;
+    let edge_width = values.get("manual_search_edge_width").clamp(0.01, 0.5) as f32;
     let color_level = values.get("manual_search_color").clamp(0.0, 1.0) as f32;
     if strength <= 0.0001 { return; }
     let line_count = (1.0 + amount * height.saturating_sub(1) as f32).round() as usize;
@@ -3666,11 +3668,15 @@ fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
         let ny = y as f32 / height as f32;
         for x in 0..width {
             let nx = x as f32 / width as f32;
-            let edge = (2.0 * nx - 1.0).abs();
+            let edge_distance = nx.min(1.0 - nx);
+            let edge_mask = (1.0 - edge_distance / edge_width).clamp(0.0, 1.0);
             let phase = ny * line_count as f32 - time * speed_y * 0.65
                 + nx * speed_x * 0.22 - time * speed_x * 0.18;
             let cell = phase.floor();
-            let wobble = (nx * 17.0 + time * 8.0 + cell * 0.73).sin() * edge * strength * 0.12;
+            // Edge/head-switch jitter is independent from search visibility and
+            // confined to the selected width along the left and right borders.
+            let wobble = (nx * 17.0 + time * 8.0 + cell * 0.73).sin()
+                * edge_mask * edge_strength * 0.12;
             let local = (phase - cell + wobble).rem_euclid(1.0);
             if local > coverage { continue; }
             // Broken tape fragments travel horizontally under Speed X while
@@ -3770,6 +3776,45 @@ mod manual_search_tests {
         assert!(image.rgba.chunks_exact(4).zip(original.chunks_exact(4))
             .any(|(after,before)| after[..3] != before[..3] && after[0]==0 && after[1]==0 && after[2]==0),
             "zero Search Color must make the generated search line black");
+    }
+
+    #[test]
+    fn edge_jitter_has_independent_strength_and_width_controls() {
+        let mut look = Look::default();
+        for (key, value) in [
+            ("search_main", 0.0),
+            ("search_manual", 1.0),
+            ("manual_search_speed_x", 0.8),
+            ("manual_search_speed_y", 1.0),
+            ("manual_search_tape_amount", 0.0),
+            ("manual_search_thickness", 0.08),
+            ("manual_search_strength", 1.0),
+            ("manual_search_color", 1.0),
+            ("manual_search_edge_width", 0.2),
+            ("manual_search_edge_strength", 0.0),
+        ] {
+            look.glitch_values.values.insert(key.into(), value);
+        }
+        let original = manual_search_test_frame(160, 90);
+        let mut no_edge_jitter = original.clone();
+        apply_manual_search(&mut no_edge_jitter, 11, &look);
+
+        look.glitch_values.values.insert("manual_search_edge_strength".into(), 1.0);
+        let mut with_edge_jitter = original.clone();
+        apply_manual_search(&mut with_edge_jitter, 11, &look);
+
+        let mut edge_changes = 0usize;
+        let mut center_changes = 0usize;
+        for y in 0..90 {
+            for x in 0..160 {
+                let i = (y * 160 + x) * 4;
+                if no_edge_jitter.rgba[i..i + 3] == with_edge_jitter.rgba[i..i + 3] { continue; }
+                if x < 32 || x >= 128 { edge_changes += 1; } else { center_changes += 1; }
+            }
+        }
+        assert!(edge_changes > 0, "Edge Jitter Strength must alter the selected edge zones");
+        assert_eq!(center_changes, 0, "edge jitter must not disturb the center of the picture");
+        assert!(with_edge_jitter.rgba.chunks_exact(4).all(|pixel| pixel[3] == 255));
     }
 
     #[test]
@@ -4331,7 +4376,7 @@ mod native_dsp_tests {
             "search_main", "search_speed", "search_strength", "search_pattern", "search_color",
             "search_manual", "manual_search_speed_x", "manual_search_speed_y",
             "manual_search_tape_amount", "manual_search_thickness", "manual_search_strength",
-            "manual_search_color", "rainbow_blend_in",
+            "manual_search_color", "manual_search_edge_strength", "manual_search_edge_width", "rainbow_blend_in",
         ] {
             assert!(set.controls.iter().any(|control|
                 matches!(&control.binding, Binding::Glitch(key) if key == id)
