@@ -3774,7 +3774,9 @@ mod manual_search_tests {
         let mut look=Look::default();
         for (k,v) in [("search_main",0.0),("search_manual",1.0),("manual_search_thickness",0.01),
             ("manual_search_strength",1.0),("manual_search_speed_x",0.0),("manual_search_speed_y",0.0),
-            ("manual_search_color",190.0)] { look.glitch_values.values.insert(k.into(),v); }
+            ("manual_search_color",1.0),("manual_search_edge_strength",0.0),("manual_search_edge_width",0.18)] {
+            look.glitch_values.values.insert(k.into(),v);
+        }
         let original=manual_search_test_frame(128,64);
         let mut sparse=original.clone();
         let mut dense=original.clone();
