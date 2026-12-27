@@ -197,7 +197,7 @@ impl DeckPicture {
     }
 }
 
-/// One active line as the VCR reads it (mirrors the GPU struct, 60 bytes).
+/// One active line as the VCR reads it (mirrors the GPU struct, 68 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct VcrLine {
@@ -214,6 +214,10 @@ pub struct VcrLine {
     /// (track pitches), and how that changes per mm along the track.
     pub delta0: f32,
     pub delta_slope: f32,
+    /// The search-only part of the head offset (track pitches), kept separate
+    /// so the final shader can tint search damage without recoloring the source.
+    pub search_delta0: f32,
+    pub search_delta_slope: f32,
     /// What the color-under is raised by on playback (DeckParams::color_boost).
     pub color_boost: f32,
     /// And what the head's noise is raised by with it (DeckParams::color_noise).
@@ -233,7 +237,8 @@ pub struct VcrLine {
 impl Default for VcrLine {
     fn default() -> Self {
         Self { origin_base: 0, origin_offset: 0.0, along0: 0.0, spacing: 0.0, grease: 0.0, gain: 0.0, head: 0,
-               delta0: 0.0, delta_slope: 0.0, color_boost: 1.0, color_noise: 1.0, old_shift: 0.0, old_level: 0.0, color_phase: 0.0, color_slope: 0.0 }
+               delta0: 0.0, delta_slope: 0.0, search_delta0: 0.0, search_delta_slope: 0.0,
+               color_boost: 1.0, color_noise: 1.0, old_shift: 0.0, old_level: 0.0, color_phase: 0.0, color_slope: 0.0 }
     }
 }
 
@@ -379,7 +384,7 @@ fn uniforms(plan: &VcrFieldPlan, compensate: bool, picture: DeckPicture, raster:
         plan.old_amount, plan.old_time, fmt.width() as f32, sys.reference_width_um() as f32,
         sys.sync_tip_mhz() as f32, (140.0 / sys.deviation_mhz()) as f32, limits.0 as f32, limits.1 as f32,
         if rec.is_some() { 1.0 } else { 0.0 }, r1[0], r1[1], r1[2], r1[3], r1[4],
-        r2[0], r2[1], r2[2], r2[3], r2[4], search_color.clamp(0.0, 2.0),
+        r2[0], r2[1], r2[2], r2[3], r2[4], search_color.clamp(0.0, 360.0),
     ];
     let mut out = Vec::with_capacity(416);
     u32s.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
@@ -417,7 +422,7 @@ pub(crate) const KERNELS: [(&str, &[u32]); 12] = [
     ("vcr_comb", &[0, 2, 5, 7, 8, 16]),
     ("vcr_burst", &[0, 7, 9, 10, 16]),
     ("vcr_acc", &[0, 9, 10]),
-    ("vcr_out", &[0, 7, 10, 14, 16]),
+    ("vcr_out", &[0, 1, 7, 10, 14, 16]),
 ];
 
 /// The working buffers one pass uses, shared by the passes of a copy (the
@@ -574,9 +579,13 @@ impl VcrGpu {
             self.encode_pass(device, queue, enc, &work, &source, &tex, generation, true, DeckPicture::NEUTRAL, raster, field, 1.0);
             source = tex;
         }
-        let search_color = if settings.get("search_speed") > 1.02 {
-            settings.get("search_color").clamp(0.0, 2.0) as f32
-        } else { 1.0 };
+        let search_color = if settings.flag("search_main") {
+            settings.get("search_color").clamp(0.0, 360.0) as f32
+        } else if settings.flag("search_manual") {
+            settings.get("manual_search_color").clamp(0.0, 360.0) as f32
+        } else {
+            190.0
+        };
         self.encode_pass(device, queue, enc, &work, &source, output, plan, settings.flag("dropout_compensation"), DeckPicture::new(settings), raster, field, search_color);
     }
 

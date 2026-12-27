@@ -39,6 +39,11 @@ pub struct TransportParams {
     pub search: f64,
     /// Selects how picture-search track crossings move from field to field.
     pub search_pattern: i64,
+    /// How far the sweep advances between fields (1 for the original Main Search transport).
+    pub search_y_speed: f64,
+    /// Additional head-path instability, active only in Manual Search.
+    pub search_edge_strength: f64,
+    pub search_edge_width: f64,
     pub format: TapeFormat,
 }
 
@@ -54,6 +59,29 @@ impl TransportParams {
         // out and take over.
         let k = s.get("tracking_offset").clamp(-1.0, 1.0);
         let bt = s.get("back_tension").clamp(-1.0, 1.0);
+        let main_search = s.get("search_main") >= 0.5;
+        let manual_search = !main_search && s.get("search_manual") >= 0.5;
+        let (search, search_y_speed, search_edge_strength, search_edge_width, search_pattern) = if main_search {
+            let speed = s.get("search_speed").clamp(1.0, 9.0);
+            let strength = s.get("search_strength").clamp(0.0, 10.0);
+            ((1.0 + (speed - 1.0) * strength).clamp(1.0, 81.0), 1.0, 0.0, 0.18,
+                s.get("search_pattern").round().clamp(0.0, 3.0) as i64)
+        } else if manual_search {
+            let speed_x = s.get("manual_search_speed_x").clamp(0.0, 20.0) / 20.0;
+            let speed_y = s.get("manual_search_speed_y").clamp(0.0, 20.0);
+            let amount = s.get("manual_search_tape_amount").clamp(0.0, 1.0);
+            let thickness = s.get("manual_search_thickness").clamp(0.01, 1.0);
+            let strength = s.get("manual_search_strength").clamp(0.0, 1.0);
+            let amount_gain = 0.20 + 0.80 * amount;
+            let thickness_gain = 0.25 + 0.75 * thickness.sqrt();
+            let crossings = (speed_x * 80.0 * amount_gain * thickness_gain * strength).clamp(0.0, 80.0);
+            let y_advance = if speed_y <= 0.0 { 0.0 } else { 1.0 + (speed_y - 1.0) * 0.173 };
+            (1.0 + crossings, y_advance,
+                s.get("manual_search_edge_strength").clamp(0.0, 1.0),
+                s.get("manual_search_edge_width").clamp(0.01, 0.5), 0)
+        } else {
+            (1.0, 1.0, 0.0, 0.18, 0)
+        };
         Self {
             tension: if bt < 0.0 { -1.0 } else { 1.0 } * super::tape::top_end(bt.abs() as f32, Self::TENSION_TOP_END as f32) as f64,
             // On the damage knobs' curve (tape::top_end): realistic up to half,
@@ -61,11 +89,11 @@ impl TransportParams {
             // nearly all of it).
             flutter: super::tape::amount("transport_flutter", s.get("transport_flutter").clamp(0.0, 1.0) as f32) as f64,
             tracking: if k < 0.0 { -1.0 } else { 1.0 } * (1.0 - (1.0 - k.abs()) * (1.0 - k.abs())),
-            search: if s.values.get("search_main").copied().unwrap_or(1.0) >= 0.5 {
-                (1.0 + (s.get("search_speed").clamp(1.0, 9.0) - 1.0)
-                    * s.get("search_strength").clamp(0.0, 1.0)).clamp(1.0, 9.0)
-            } else { 1.0 },
-            search_pattern: s.get("search_pattern").round().clamp(0.0, 3.0) as i64,
+            search,
+            search_pattern,
+            search_y_speed,
+            search_edge_strength,
+            search_edge_width,
             format: TapeFormat::new(s),
         }
     }
@@ -382,7 +410,7 @@ impl TransportSimulator {
             // Picture search: the capstan runs n×, the servo is off, and each
             // sweep starts n−1 tracks on from the last.
             let prev = self.s.fields.back().copied();
-            self.s.phase = prev.map(|e| wrap2(e.phase + e.rate)).unwrap_or(0.0);
+            self.s.phase = prev.map(|e| wrap2(e.phase + e.rate * p.search_y_speed)).unwrap_or(0.0);
             let rate = p.search - 1.0;
             self.s.rate = match p.search_pattern {
                 // Alternate head directions and vary the track-crossing rate so
@@ -489,6 +517,37 @@ mod tests {
             "Alternating Fields must reverse the direction on the other field");
         assert!((even_rate.abs() - odd_rate.abs()).abs() > 1e-6,
             "Alternating Fields must vary the track-crossing shape, not only shift its position");
+    }
+
+    #[test]
+    fn main_search_strength_reaches_the_full_1000_percent_sweep() {
+        let s = settings(&[("search_speed", 9.0), ("search_strength", 10.0)]);
+        let p = TransportParams::new(&s);
+        assert!((p.search - 81.0).abs() < 1e-9);
+        assert!(p.searching());
+    }
+
+    #[test]
+    fn manual_search_drives_the_same_transport_with_independent_axes() {
+        let l = Raster::new(320, 240).total_lines();
+        let s = settings(&[
+            ("search_main", 0.0), ("search_manual", 1.0),
+            ("manual_search_speed_x", 20.0), ("manual_search_speed_y", 0.0),
+            ("manual_search_tape_amount", 1.0), ("manual_search_thickness", 1.0),
+            ("manual_search_strength", 1.0), ("manual_search_edge_strength", 0.75),
+            ("manual_search_edge_width", 0.25),
+        ]);
+        let p = TransportParams::new(&s);
+        assert!((p.search - 81.0).abs() < 1e-9);
+        assert_eq!(p.search_y_speed, 0.0);
+        assert_eq!(p.search_edge_strength, 0.75);
+        assert_eq!(p.search_edge_width, 0.25);
+
+        let mut sim = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &s);
+        sim.field_step(0);
+        sim.field_step(1);
+        assert_eq!(sim.search(0).0, sim.search(1).0,
+            "Speed Y = 0 must hold the sweep position between fields");
     }
 
     #[test]
