@@ -690,7 +690,7 @@ fn build_controls() -> Result<ControlSet, String> {
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape && !matches!(p.id, "dropout_tint_mode" | "dropout_tint_r" | "dropout_tint_g" | "dropout_tint_b")) {
         if GLITCH_HIDDEN.contains(&p.id) { continue; }
         let kind = glitch_control_kind(p.kind, p.default);
-        if matches!(p.id, "rainbow_noise" | "rainbow_intensity" | "rainbow_color") {
+        if matches!(p.id, "rainbow_noise" | "rainbow_intensity" | "rainbow_color" | "rainbow_blend_in") {
             extended_tape.push((p.label.to_string(), Binding::Glitch(p.id.into()), kind));
             continue;
         }
@@ -3008,6 +3008,11 @@ fn apply_controls(
                 } else if key == "search_manual" && stored >= 0.5 {
                     look.glitch_values.values.insert("search_main".into(), 0.0);
                     for keyframe in &mut look.keys { keyframe.glitch.insert("search_main".into(), Value::from(0.0)); }
+                } else if key == "search_pattern" && stored.round() == 1.0 {
+                    // Alternating Fields needs both head fields in the rendered
+                    // frame; otherwise a single-field preview can hide the alternation.
+                    look.glitch_values.values.insert("both_fields".into(), 1.0);
+                    for keyframe in &mut look.keys { keyframe.glitch.insert("both_fields".into(), Value::from(1.0)); }
                 }
                 if key == "head_switch" && stored > 0.0 {
                     enable_original_head_switching(look);

@@ -385,9 +385,16 @@ impl TransportSimulator {
             self.s.phase = prev.map(|e| wrap2(e.phase + e.rate)).unwrap_or(0.0);
             let rate = p.search - 1.0;
             self.s.rate = match p.search_pattern {
-                1 if posmod(f, 2) != 0 => -rate,
-                2 => -rate,
-                3 => rate * 2.0,
+                // Alternate head directions and vary the track-crossing rate so
+                // this is a distinct two-field pattern, not just a shifted copy.
+                1 => {
+                    let direction = if posmod(f, 2) != 0 { -1.0 } else { 1.0 };
+                    direction * rate * (0.72 + 0.28 * (0.5 + 0.5 * (f as f64 * 0.71).sin()))
+                }
+                // Reverse the transport and let the crossing width breathe.
+                2 => -rate * (0.78 + 0.22 * (0.5 + 0.5 * (f as f64 * 0.39).cos())),
+                // A wider sweep with a small frame-to-frame rate variation.
+                3 => rate * 2.0 * (0.85 + 0.15 * (0.5 + 0.5 * (f as f64 * 0.27).sin())),
                 _ => rate,
             };
             self.s.kick = 0.0;
