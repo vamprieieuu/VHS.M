@@ -690,7 +690,7 @@ fn build_controls() -> Result<ControlSet, String> {
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape && !matches!(p.id, "dropout_tint_mode" | "dropout_tint_r" | "dropout_tint_g" | "dropout_tint_b")) {
         if GLITCH_HIDDEN.contains(&p.id) { continue; }
         let kind = glitch_control_kind(p.kind, p.default);
-        if matches!(p.id, "rainbow_noise" | "rainbow_intensity" | "rainbow_color" | "rainbow_blend_in") {
+        if matches!(p.id, "rainbow_noise" | "rainbow_intensity" | "rainbow_color") {
             extended_tape.push((p.label.to_string(), Binding::Glitch(p.id.into()), kind));
             continue;
         }
@@ -713,7 +713,7 @@ fn build_controls() -> Result<ControlSet, String> {
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         if GLITCH_HIDDEN.contains(&p.id) { continue; }
         let kind = glitch_control_kind(p.kind, p.default);
-        if matches!(p.id, "deck_sharpness" | "both_fields" | "search_main" | "search_speed" | "search_strength" | "search_pattern" | "search_color" | "search_manual" | "manual_search_speed_x" | "manual_search_speed_y" | "manual_search_tape_amount" | "manual_search_thickness" | "manual_search_strength" | "manual_search_color" | "manual_search_edge_strength" | "manual_search_edge_width") {
+        if matches!(p.id, "deck_sharpness" | "both_fields" | "search_strength" | "search_pattern" | "search_color") {
             extended_deck.push((p.label.to_string(), Binding::Glitch(p.id.into()), kind));
         } else if p.id == "head_switch" {
             push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
@@ -1983,21 +1983,6 @@ impl AdobePluginGlobal for Plugin {
                     let set = controls()?;
                     let changed = set.controls.iter().find(|c| params.index(ParamID(c.id)) == Some(param_index));
                     if let Some(control) = changed {
-                        // Keep the two Search engine switches mutually exclusive
-                        // in the actual AE panel, not only in the render settings.
-                        let changed_value = read_control(params, control)?;
-                        let counterpart = match &control.binding {
-                            Binding::Glitch(key) if key == "search_main" && changed_value >= 0.5 => Some(("search_manual", 0.0)),
-                            Binding::Glitch(key) if key == "search_manual" && changed_value >= 0.5 => Some(("search_main", 0.0)),
-                            Binding::Glitch(key) if key == "search_pattern" && changed_value.round() == 1.0 => Some(("both_fields", 1.0)),
-                            _ => None,
-                        };
-                        if let Some((target, target_value)) = counterpart {
-                            if let Some(other) = set.controls.iter().find(|candidate|
-                                matches!(&candidate.binding, Binding::Glitch(key) if key == target)) {
-                                set_control_value(params, other, target_value)?;
-                            }
-                        }
                         // RetroTape is a complete standalone tape pipeline. The ntsc-rs
                         // signal emulator remains an alternate standalone processing route.
                         if read_control(params,control)? >= 0.5 {
@@ -3017,18 +3002,6 @@ fn apply_controls(
                     _ => value,
                 };
                 look.glitch_values.values.insert(key.clone(), stored);
-                if key == "search_main" && stored >= 0.5 {
-                    look.glitch_values.values.insert("search_manual".into(), 0.0);
-                    for keyframe in &mut look.keys { keyframe.glitch.insert("search_manual".into(), Value::from(0.0)); }
-                } else if key == "search_manual" && stored >= 0.5 {
-                    look.glitch_values.values.insert("search_main".into(), 0.0);
-                    for keyframe in &mut look.keys { keyframe.glitch.insert("search_main".into(), Value::from(0.0)); }
-                } else if key == "search_pattern" && stored.round() == 1.0 {
-                    // Alternating Fields needs both head fields in the rendered
-                    // frame; otherwise a single-field preview can hide the alternation.
-                    look.glitch_values.values.insert("both_fields".into(), 1.0);
-                    for keyframe in &mut look.keys { keyframe.glitch.insert("both_fields".into(), Value::from(1.0)); }
-                }
                 if key == "head_switch" && stored > 0.0 {
                     enable_original_head_switching(look);
                 }
@@ -3759,13 +3732,6 @@ fn render(
     let shaders = PathBuf::new();
     let mut settings = look.render_settings((source.width, source.height), &shaders, frame.max(0) as usize)
         .map_err(|e| { eprintln!("VHS.M settings: {e:#}"); ae::Error::Generic })?;
-    // Rainbow Noise is the under-recording layer. Blend In gates it before
-    // the remaining VCR playback stages.
-    if look.glitch_values.get("rainbow_blend_in") < 0.5 {
-        if let Some(glitch) = settings.glitch.as_mut() {
-            glitch.settings.values.insert("rainbow_noise".into(), 0.0);
-        }
-    }
     let dropout_seed = look.glitch_values.get("tape_seed").round().clamp(0.0, 1_000_000.0) as u32;
     let dropout_custom_tint = look.glitch_values.get("dropout_tint_mode") >= 0.5;
     let dropout_tint = if dropout_custom_tint {
@@ -4179,10 +4145,7 @@ mod native_dsp_tests {
         for id in [
             "rainbow_noise", "rainbow_intensity", "rainbow_color",
             "deck_sharpness", "both_fields", "dirt_buildup", "back_tension", "search_speed",
-            "search_main", "search_speed", "search_strength", "search_pattern", "search_color",
-            "search_manual", "manual_search_speed_x", "manual_search_speed_y",
-            "manual_search_tape_amount", "manual_search_thickness", "manual_search_strength",
-            "manual_search_color", "manual_search_edge_strength", "manual_search_edge_width", "rainbow_blend_in",
+            "search_strength", "search_pattern", "search_color",
         ] {
             assert!(set.controls.iter().any(|control|
                 matches!(&control.binding, Binding::Glitch(key) if key == id)

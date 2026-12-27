@@ -35,15 +35,12 @@ pub struct TransportParams {
     /// The tracking control: where the servo puts the tape, in track
     /// pitches (±1 is a whole track).
     pub tracking: f64,
-    /// Picture search multiple (1 = normal play).
+    /// Picture-search transport speed (1 = normal play).
     pub search: f64,
+    /// Number of spatial tape-track crossings across the search sweep.
+    pub search_amount: f64,
     /// Selects how picture-search track crossings move from field to field.
     pub search_pattern: i64,
-    /// How far the sweep advances between fields (1 for the original Main Search transport).
-    pub search_y_speed: f64,
-    /// Additional head-path instability, active only in Manual Search.
-    pub search_edge_strength: f64,
-    pub search_edge_width: f64,
     pub format: TapeFormat,
 }
 
@@ -59,29 +56,6 @@ impl TransportParams {
         // out and take over.
         let k = s.get("tracking_offset").clamp(-1.0, 1.0);
         let bt = s.get("back_tension").clamp(-1.0, 1.0);
-        let main_search = s.get("search_main") >= 0.5;
-        let manual_search = !main_search && s.get("search_manual") >= 0.5;
-        let (search, search_y_speed, search_edge_strength, search_edge_width, search_pattern) = if main_search {
-            let speed = s.get("search_speed").clamp(1.0, 9.0);
-            let strength = s.get("search_strength").clamp(0.0, 10.0);
-            ((1.0 + (speed - 1.0) * strength).clamp(1.0, 81.0), 1.0, 0.0, 0.18,
-                s.get("search_pattern").round().clamp(0.0, 3.0) as i64)
-        } else if manual_search {
-            let speed_x = s.get("manual_search_speed_x").clamp(0.0, 20.0) / 20.0;
-            let speed_y = s.get("manual_search_speed_y").clamp(0.0, 20.0);
-            let amount = s.get("manual_search_tape_amount").clamp(0.0, 1.0);
-            let thickness = s.get("manual_search_thickness").clamp(0.01, 1.0);
-            let strength = s.get("manual_search_strength").clamp(0.0, 1.0);
-            let amount_gain = 0.20 + 0.80 * amount;
-            let thickness_gain = 0.25 + 0.75 * thickness.sqrt();
-            let crossings = (speed_x * 80.0 * amount_gain * thickness_gain * strength).clamp(0.0, 80.0);
-            let y_advance = if speed_y <= 0.0 { 0.0 } else { 1.0 + (speed_y - 1.0) * 0.173 };
-            (1.0 + crossings, y_advance,
-                s.get("manual_search_edge_strength").clamp(0.0, 1.0),
-                s.get("manual_search_edge_width").clamp(0.01, 0.5), 0)
-        } else {
-            (1.0, 1.0, 0.0, 0.18, 0)
-        };
         Self {
             tension: if bt < 0.0 { -1.0 } else { 1.0 } * super::tape::top_end(bt.abs() as f32, Self::TENSION_TOP_END as f32) as f64,
             // On the damage knobs' curve (tape::top_end): realistic up to half,
@@ -89,11 +63,9 @@ impl TransportParams {
             // nearly all of it).
             flutter: super::tape::amount("transport_flutter", s.get("transport_flutter").clamp(0.0, 1.0) as f32) as f64,
             tracking: if k < 0.0 { -1.0 } else { 1.0 } * (1.0 - (1.0 - k.abs()) * (1.0 - k.abs())),
-            search,
-            search_pattern,
-            search_y_speed,
-            search_edge_strength,
-            search_edge_width,
+            search: s.get("search_speed").clamp(1.0, 9.0),
+            search_amount: s.get("search_amount").clamp(1.0, 100.0),
+            search_pattern: s.get("search_pattern").round().clamp(0.0, 3.0) as i64,
             format: TapeFormat::new(s),
         }
     }
@@ -247,7 +219,10 @@ pub struct Line {
 struct FieldEntry {
     field: i64,
     phase: f64,
+    /// Spatial track crossings: controls line count only.
     rate: f64,
+    /// Field-to-field motion: controlled by Search Speed only.
+    motion: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -341,7 +316,7 @@ impl TransportSimulator {
         }
         if let Some(last) = self.s.fields.back() {
             if f > last.field {
-                return (wrap2(last.phase + last.rate * (f - last.field) as f64), last.rate);
+                return (wrap2(last.phase + last.motion * (f - last.field) as f64), last.rate);
             }
         }
         self.s.fields.front().map(|e| (e.phase, e.rate)).unwrap_or((0.0, 0.0))
@@ -407,23 +382,16 @@ impl TransportSimulator {
     fn field_step(&mut self, f: i64) {
         let p = self.params;
         if p.searching() {
-            // Picture search: the capstan runs n×, the servo is off, and each
-            // sweep starts n−1 tracks on from the last.
+            // Keep the original head/track search path. Speed moves the sweep
+            // between fields; Amount sets only the spatial number of crossings.
             let prev = self.s.fields.back().copied();
-            self.s.phase = prev.map(|e| wrap2(e.phase + e.rate * p.search_y_speed)).unwrap_or(0.0);
-            let rate = p.search - 1.0;
+            self.s.phase = prev.map(|e| wrap2(e.phase + e.motion)).unwrap_or(0.0);
+            let amount = p.search_amount;
             self.s.rate = match p.search_pattern {
-                // Alternate head directions and vary the track-crossing rate so
-                // this is a distinct two-field pattern, not just a shifted copy.
-                1 => {
-                    let direction = if posmod(f, 2) != 0 { -1.0 } else { 1.0 };
-                    direction * rate * (0.72 + 0.28 * (0.5 + 0.5 * (f as f64 * 0.71).sin()))
-                }
-                // Reverse the transport and let the crossing width breathe.
-                2 => -rate * (0.78 + 0.22 * (0.5 + 0.5 * (f as f64 * 0.39).cos())),
-                // A wider sweep with a small frame-to-frame rate variation.
-                3 => rate * 2.0 * (0.85 + 0.15 * (0.5 + 0.5 * (f as f64 * 0.27).sin())),
-                _ => rate,
+                1 if posmod(f, 2) != 0 => -amount,
+                2 => -amount,
+                3 => amount * 2.0,
+                _ => amount,
             };
             self.s.kick = 0.0;
         } else {
@@ -438,7 +406,16 @@ impl TransportSimulator {
             }
         }
         let (phase, rate) = (self.s.phase, self.s.rate);
-        self.s.fields.push_back(FieldEntry { field: f, phase, rate });
+        let base_motion = (p.search - 1.0) * 0.125;
+        let motion = if p.searching() {
+            match p.search_pattern {
+                1 if posmod(f, 2) != 0 => -base_motion,
+                2 => -base_motion,
+                3 => base_motion * 2.0,
+                _ => base_motion,
+            }
+        } else { 0.0 };
+        self.s.fields.push_back(FieldEntry { field: f, phase, rate, motion });
         if self.s.fields.len() > 16 {
             self.s.fields.pop_front();
         }
@@ -494,60 +471,53 @@ mod tests {
     }
 
     #[test]
-    fn search_strength_and_pattern_drive_the_transport() {
+    fn search_speed_amount_and_strength_are_independent() {
         let l = Raster::new(320, 240).total_lines();
-        let s = settings(&[("search_speed", 5.0), ("search_strength", 0.5)]);
-        let p = TransportParams::new(&s);
-        assert!((p.search - 3.0).abs() < 1e-9);
-        assert_eq!(p.search_pattern, 0);
-        let mut original = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &s);
-        original.field_step(0);
-        assert!((original.search(0).1 - 2.0).abs() < 1e-9);
-        let reverse = settings(&[("search_speed", 5.0), ("search_strength", 0.5), ("search_pattern", 2.0)]);
+        let a = settings(&[
+            ("search_speed", 5.0), ("search_strength", 1.0), ("search_amount", 8.0)
+        ]);
+        let b = settings(&[
+            ("search_speed", 5.0), ("search_strength", 10.0), ("search_amount", 24.0)
+        ]);
+        let pa = TransportParams::new(&a);
+        let pb = TransportParams::new(&b);
+        assert_eq!(pa.search, 5.0);
+        assert_eq!(pb.search, 5.0, "Strength and Amount must not alter Speed");
+        assert_eq!(pa.search_amount, 8.0);
+        assert_eq!(pb.search_amount, 24.0, "Amount must be line count only");
+
+        let mut sim_a = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &a);
+        let mut sim_b = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &b);
+        sim_a.field_step(0);
+        sim_b.field_step(0);
+        assert_eq!(sim_a.search(0).1, 8.0);
+        assert_eq!(sim_b.search(0).1, 24.0);
+        sim_a.field_step(1);
+        sim_b.field_step(1);
+        assert!((sim_a.search(1).0 - 0.5).abs() < 1e-9);
+        assert!((sim_b.search(1).0 - 0.5).abs() < 1e-9,
+            "Changing Amount must not change sweep speed");
+    }
+
+    #[test]
+    fn search_patterns_keep_their_direction() {
+        let l = Raster::new(320, 240).total_lines();
+        let reverse = settings(&[
+            ("search_speed", 5.0), ("search_amount", 8.0), ("search_pattern", 2.0)
+        ]);
         let mut reverse_sim = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &reverse);
         reverse_sim.field_step(0);
-        assert!((reverse_sim.search(0).1 + 2.0).abs() < 1e-9);
-        let alternating = settings(&[("search_speed", 5.0), ("search_strength", 0.5), ("search_pattern", 1.0)]);
+        assert!((reverse_sim.search(0).1 + 8.0).abs() < 1e-9);
+
+        let alternating = settings(&[
+            ("search_speed", 5.0), ("search_amount", 8.0), ("search_pattern", 1.0)
+        ]);
         let mut alternating_sim = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &alternating);
         alternating_sim.field_step(0);
         alternating_sim.field_step(1);
-        let even_rate = alternating_sim.search(0).1;
-        let odd_rate = alternating_sim.search(1).1;
-        assert!(even_rate > 0.0 && odd_rate < 0.0,
-            "Alternating Fields must reverse the direction on the other field");
-        assert!((even_rate.abs() - odd_rate.abs()).abs() > 1e-6,
-            "Alternating Fields must vary the track-crossing shape, not only shift its position");
-    }
-
-    #[test]
-    fn main_search_strength_reaches_the_full_1000_percent_sweep() {
-        let s = settings(&[("search_speed", 9.0), ("search_strength", 10.0)]);
-        let p = TransportParams::new(&s);
-        assert!((p.search - 81.0).abs() < 1e-9);
-        assert!(p.searching());
-    }
-
-    #[test]
-    fn manual_search_drives_the_same_transport_with_independent_axes() {
-        let l = Raster::new(320, 240).total_lines();
-        let s = settings(&[
-            ("search_main", 0.0), ("search_manual", 1.0),
-            ("manual_search_speed_x", 20.0), ("manual_search_speed_y", 0.0),
-            ("manual_search_tape_amount", 1.0), ("manual_search_thickness", 1.0),
-            ("manual_search_strength", 1.0), ("manual_search_edge_strength", 0.75),
-            ("manual_search_edge_width", 0.25),
-        ]);
-        let p = TransportParams::new(&s);
-        assert!((p.search - 81.0).abs() < 1e-9);
-        assert_eq!(p.search_y_speed, 0.0);
-        assert_eq!(p.search_edge_strength, 0.75);
-        assert_eq!(p.search_edge_width, 0.25);
-
-        let mut sim = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &s);
-        sim.field_step(0);
-        sim.field_step(1);
-        assert_eq!(sim.search(0).0, sim.search(1).0,
-            "Speed Y = 0 must hold the sweep position between fields");
+        assert!((alternating_sim.search(0).1 - 8.0).abs() < 1e-9);
+        assert!((alternating_sim.search(1).1 + 8.0).abs() < 1e-9);
+        assert!((alternating_sim.search(1).0 - 0.5).abs() < 1e-9);
     }
 
     #[test]

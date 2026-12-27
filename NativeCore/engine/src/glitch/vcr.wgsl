@@ -35,11 +35,11 @@ struct VcrU {
     recLP: f32, r1b0: f32, r1b1: f32, r1b2: f32,
     r1a1: f32, r1a2: f32, r2b0: f32, r2b1: f32,
     r2b2: f32, r2a1: f32, r2a2: f32, searchColor: f32,
+    searchStrength: f32, searchPad0: f32, searchPad1: f32, searchPad2: f32,
 };
 struct VcrLine {
     originBase: i32, originOffset: f32, along0: f32, spacing: f32,
-    grease: f32, gain: f32, head: u32, delta0: f32, deltaSlope: f32,
-    searchDelta0: f32, searchDeltaSlope: f32, colorBoost: f32,
+    grease: f32, gain: f32, head: u32, delta0: f32, deltaSlope: f32, colorBoost: f32,
     colorNoise: f32, oldShift: f32, oldLevel: f32, colorPhase: f32, colorSlope: f32,
 };
 
@@ -873,19 +873,6 @@ fn vcr_acc(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 }
 
-// Hue is applied only where the simulated head is off its own recorded track.
-// This leaves the source picture's retained-track regions untouched.
-fn search_hue_rgb(degrees: f32) -> vec3<f32> {
-    let h = (degrees - floor(degrees / 360.0) * 360.0) / 60.0;
-    let x = 1.0 - abs((h - 2.0 * floor(h * 0.5)) - 1.0);
-    if (h < 1.0) { return vec3<f32>(1.0, x, 0.0); }
-    if (h < 2.0) { return vec3<f32>(x, 1.0, 0.0); }
-    if (h < 3.0) { return vec3<f32>(0.0, 1.0, x); }
-    if (h < 4.0) { return vec3<f32>(0.0, x, 1.0); }
-    if (h < 5.0) { return vec3<f32>(x, 0.0, 1.0); }
-    return vec3<f32>(1.0, 0.0, x);
-}
-
 // ---- 8: back to pixels, with dropout compensation ----
 @compute @workgroup_size(64)
 fn vcr_out(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -918,20 +905,14 @@ fn vcr_out(@builtin(global_invocation_id) gid: vec3<u32>) {
     ire /= cnt;
     c /= cnt;
     let rc = color[gid.y];
-    let base_iq = vec2<f32>(c.x * rc.x - c.y * rc.y, c.x * rc.y + c.y * rc.x) * rc.z;
-
-    // Reconstruct the same along-track coordinate used by vcr_tape. The
-    // search-only offset comes from the real head/track simulator, not a
-    // generated line pattern or a whole-frame color multiplier.
-    let L = lines[gid.y];
-    let along = L.along0 + u0 / U.lineUS * U.lineLength;
-    let search_delta = L.searchDelta0 + L.searchDeltaSlope * (along - L.along0);
-    let wrapped = search_delta - 2.0 * round(search_delta * 0.5);
-    let search_mask = smoothstep(0.04, 0.28, abs(wrapped));
-
-    let tint_yiq = rgb2yiq(search_hue_rgb(U.searchColor));
-    let tint_chroma = normalize(tint_yiq.yz) * max(length(base_iq), 0.12);
-    let iq = mix(base_iq, tint_chroma, search_mask);
+    let iq = vec2<f32>(c.x * rc.x - c.y * rc.y, c.x * rc.y + c.y * rc.x) * rc.z * U.searchColor;
     let yiq = vec3<f32>((ire - 7.5) / 92.5, iq.x, iq.y);
-    textureStore(dst, vec2<i32>(gid.xy), vec4<f32>(clamp(yiq2rgb(yiq), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0));
+
+    // Strength blends the native NTSCRT search result over every pixel.
+    // Amount sets the number of track crossings; Speed controls only motion.
+    let source_rgb = textureLoad(src, vec2<i32>(gid.xy), 0).rgb;
+    let search_rgb = clamp(yiq2rgb(yiq), vec3<f32>(0.0), vec3<f32>(1.0));
+    let coverage = clamp(U.searchStrength / 10.0, 0.0, 1.0);
+    let result_rgb = mix(source_rgb, search_rgb, coverage);
+    textureStore(dst, vec2<i32>(gid.xy), vec4<f32>(result_rgb, 1.0));
 }

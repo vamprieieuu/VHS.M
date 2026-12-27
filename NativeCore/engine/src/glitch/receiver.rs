@@ -1017,32 +1017,14 @@ impl Simulator {
     /// track `g` (track pitches): the tape out of place (servo, tracking
     /// control, stick-slip), the track bent against the heads' path,
     /// stretch turning it, and picture search sweeping across.
-    fn search_delta(&self, along: f64, g: i64) -> f64 {
-        let transport = self.knobs.transport;
-        if !transport.searching() {
-            return 0.0;
-        }
-        let (phase, rate) = self.transport.search(g);
-        let track_length = self.tape_format().track_length();
-        let mut delta = phase + rate * along / track_length;
-        // Manual Search's edge control changes the actual head's track offset
-        // near the two ends of the recorded sweep, rather than displacing a
-        // finished RGB row after the VCR simulation.
-        if transport.search_edge_strength > 0.0001 {
-            let x = (along / track_length).clamp(0.0, 1.0);
-            let edge = (1.0 - x.min(1.0 - x) / transport.search_edge_width.max(0.01)).clamp(0.0, 1.0);
-            let wave = 0.65 * (x * 37.0 + g as f64 * 0.73).sin()
-                + 0.35 * (x * 83.0 - g as f64 * 0.31).sin();
-            delta += wave * edge * transport.search_edge_strength * 0.12;
-        }
-        delta
-    }
-
     fn head_delta(&self, j: i64, along: f64, g: i64) -> f64 {
         let k = &self.knobs;
         let mut d = self.transport.line(j).delta + self.track_shape(along);
         d += self.strain(j) * along * self.tape_format().angle().cos() / k.transport.format.advance_per_field();
-        d += self.search_delta(along, g);
+        if k.transport.searching() {
+            let (phase, rate) = self.transport.search(g);
+            d += phase + rate * along / self.tape_format().track_length();
+        }
         d
     }
 
@@ -1185,8 +1167,6 @@ impl Simulator {
                 let origin = TapePosition::new(TapeGeometry::track_origin(field, fmt), 0.0);
                 let d0 = self.head_delta(j, along, field);
                 let d1 = self.head_delta(j, along + 1.0, field);
-                let search0 = self.search_delta(along, field);
-                let search1 = self.search_delta(along + 1.0, field);
                 let (shift, level) = match &old {
                     Some((noise, table, start)) => noise.line(self.field_time(j) - Self::WARMUP - start, along / self.tape_format().track_length(), field, table),
                     None => (0.0, 0.0),
@@ -1201,8 +1181,6 @@ impl Simulator {
                     head: h as u32,
                     delta0: d0 as f32,
                     delta_slope: (d1 - d0) as f32,
-                    search_delta0: search0 as f32,
-                    search_delta_slope: (search1 - search0) as f32,
                     color_boost: k.deck.color_boost(h, &k.tape),
                     color_noise: k.deck.color_noise(h),
                     old_shift: shift,

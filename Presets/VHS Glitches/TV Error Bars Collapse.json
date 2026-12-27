@@ -1,5 +1,5 @@
 {
-  "description": "Persistent TV color bars with a large PLAY OSD, Rainbow Noise blended into the under-recorded tape signal, and VHS/RF playback damage.",
+  "description": "Broadcast color bars collapse into blue-screen flashes, horizontal signal damage and heavy moving snow before the bars recover. VHS/RF tape wear processes the full sequence.",
   "digital": {
     "enabled": false,
     "values": {
@@ -76,12 +76,7 @@
       "search_pattern": 0,
       "search_color": 1,
       "both_fields": 1,
-      "dropout_compensation": 1,
-      "rainbow_noise": 1,
-      "rainbow_intensity": 0.85,
-      "rainbow_color": 0.9,
-      "search_main": 0,
-      "search_manual": 0
+      "dropout_compensation": 1
     }
   },
   "ntsc": {
@@ -114,6 +109,337 @@
     "preset": "glow_gauss",
     "params": {}
   },
+  "timeline": {
+    "enabled": true,
+    "duration": 6,
+    "fps": 30,
+    "keys": [
+      {
+        "t": 0,
+        "easing": "Linear",
+        "screen_damage": {
+          "enabled": true,
+          "mode": 3,
+          "opacity": 100,
+          "strength": 100,
+          "osd_enabled": true,
+          "osd_text": 1,
+          "osd_font": 0,
+          "osd_x": 5,
+          "osd_y": 6,
+          "osd_scale": 7,
+          "osd_opacity": 100,
+          "osd_outline": 2,
+          "osd_shadow": 65
+        },
+        "ntsc": {
+          "snow_intensity": 0,
+          "chroma_snow": false,
+          "chroma_snow_intensity": 0.35
+        },
+        "glitch": {
+          "vcr": 1,
+          "rf": 1,
+          "signal_strength": 0.84,
+          "tape_wear": 0.2,
+          "head_wear": 0.15000000000000002,
+          "head_switch": 2.5,
+          "tracking_offset": 0.2,
+          "search_speed": 1,
+          "search_strength": 1,
+          "search_pattern": 0
+        }
+      },
+      {
+        "t": 0.1,
+        "easing": "Linear",
+        "screen_damage": {
+          "enabled": true,
+          "mode": 3,
+          "opacity": 100,
+          "strength": 100,
+          "osd_enabled": false,
+          "osd_text": 1,
+          "osd_font": 0,
+          "osd_x": 5,
+          "osd_y": 6,
+          "osd_scale": 7,
+          "osd_opacity": 100,
+          "osd_outline": 2,
+          "osd_shadow": 65
+        },
+        "ntsc": {
+          "snow_intensity": 0,
+          "chroma_snow": false,
+          "chroma_snow_intensity": 0.35
+        },
+        "glitch": {
+          "vcr": 1,
+          "rf": 1,
+          "signal_strength": 0.84,
+          "tape_wear": 0.2,
+          "head_wear": 0.15000000000000002,
+          "head_switch": 2.5,
+          "tracking_offset": 0.2,
+          "search_speed": 1,
+          "search_strength": 1,
+          "search_pattern": 0
+        }
+      },
+      {
+        "t": 0.2,
+        "easing": "Linear",
+        "screen_damage": {
+          "enabled": true,
+          "mode": 1,
+          "opacity": 100,
+          "strength": 85,
+          "osd_enabled": false,
+          "osd_text": 1,
+          "osd_font": 0,
+          "osd_x": 5,
+          "osd_y": 6,
+          "osd_scale": 7,
+          "osd_opacity": 100,
+          "osd_outline": 2,
+          "osd_shadow": 65
+        },
+        "ntsc": {
+          "snow_intensity": 12,
+          "chroma_snow": true,
+          "chroma_snow_intensity": 0.78
+        },
+        "glitch": {
+          "vcr": 1,
+          "rf": 1,
+          "signal_strength": 0.84,
+          "tape_wear": 0.28,
+          "head_wear": 0.21000000000000002,
+          "head_switch": 2.5,
+          "tracking_offset": 0.2,
+          "search_speed": 1,
+          "search_strength": 1,
+          "search_pattern": 0
+        }
+      },
+      {
+        "t": 0.3,
+        "easing": "Linear",
+        "screen_damage": {
+          "enabled": true,
+          "mode": 3,
+          "opacity": 100,
+          "strength": 100,
+          "osd_enabled": false,
+          "osd_text": 1,
+          "osd_font": 0,
+          "osd_x": 5,
+          "osd_y": 6,
+          "osd_scale": 7,
+          "osd_opacity": 100,
+          "osd_outline": 2,
+          "osd_shadow": 65
+        },
+        "ntsc": {
+          "snow_intensity": 28,
+          "chroma_snow": true,
+          "chroma_snow_intensity": 0.78
+        },
+        "glitch": {
+          "vcr": 1,
+          "rf": 1,
+          "signal_strength": 0.84,
+          "tape_wear": 0.34,
+          "head_wear": 0.255,
+          "head_switch": 2.5,
+          "tracking_offset": 0.2,
+          "search_speed": 1,
+          "search_strength": 1,
+          "search_pattern": 0
+        }
+      },
+      {
+        "t": 0.43,
+        "easing": "Linear",
+        "screen_damage": {
+          "enabled": true,
+          "mode": 4,
+          "opacity": 100,
+          "strength": 100,
+          "osd_enabled": false,
+          "osd_text": 1,
+          "osd_font": 0,
+          "osd_x": 5,
+          "osd_y": 6,
+          "osd_scale": 7,
+          "osd_opacity": 100,
+          "osd_outline": 2,
+          "osd_shadow": 65
+        },
+        "ntsc": {
+          "snow_intensity": 58,
+          "chroma_snow": true,
+          "chroma_snow_intensity": 0.78
+        },
+        "glitch": {
+          "vcr": 1,
+          "rf": 1,
+          "signal_strength": 0.58,
+          "tape_wear": 0.44,
+          "head_wear": 0.33,
+          "head_switch": 5.5,
+          "tracking_offset": 0.65,
+          "search_speed": 1,
+          "search_strength": 1,
+          "search_pattern": 0
+        }
+      },
+      {
+        "t": 0.57,
+        "easing": "Linear",
+        "screen_damage": {
+          "enabled": true,
+          "mode": 4,
+          "opacity": 100,
+          "strength": 100,
+          "osd_enabled": false,
+          "osd_text": 1,
+          "osd_font": 0,
+          "osd_x": 5,
+          "osd_y": 6,
+          "osd_scale": 7,
+          "osd_opacity": 100,
+          "osd_outline": 2,
+          "osd_shadow": 65
+        },
+        "ntsc": {
+          "snow_intensity": 96,
+          "chroma_snow": true,
+          "chroma_snow_intensity": 0.78
+        },
+        "glitch": {
+          "vcr": 1,
+          "rf": 1,
+          "signal_strength": 0.58,
+          "tape_wear": 0.62,
+          "head_wear": 0.46499999999999997,
+          "head_switch": 5.5,
+          "tracking_offset": 0.65,
+          "search_speed": 3.5,
+          "search_strength": 1,
+          "search_pattern": 1
+        }
+      },
+      {
+        "t": 0.73,
+        "easing": "Linear",
+        "screen_damage": {
+          "enabled": true,
+          "mode": 3,
+          "opacity": 100,
+          "strength": 100,
+          "osd_enabled": false,
+          "osd_text": 1,
+          "osd_font": 0,
+          "osd_x": 5,
+          "osd_y": 6,
+          "osd_scale": 7,
+          "osd_opacity": 100,
+          "osd_outline": 2,
+          "osd_shadow": 65
+        },
+        "ntsc": {
+          "snow_intensity": 68,
+          "chroma_snow": true,
+          "chroma_snow_intensity": 0.78
+        },
+        "glitch": {
+          "vcr": 1,
+          "rf": 1,
+          "signal_strength": 0.58,
+          "tape_wear": 0.5,
+          "head_wear": 0.375,
+          "head_switch": 5.5,
+          "tracking_offset": 0.65,
+          "search_speed": 1,
+          "search_strength": 1,
+          "search_pattern": 0
+        }
+      },
+      {
+        "t": 0.87,
+        "easing": "Linear",
+        "screen_damage": {
+          "enabled": true,
+          "mode": 3,
+          "opacity": 100,
+          "strength": 100,
+          "osd_enabled": false,
+          "osd_text": 1,
+          "osd_font": 0,
+          "osd_x": 5,
+          "osd_y": 6,
+          "osd_scale": 7,
+          "osd_opacity": 100,
+          "osd_outline": 2,
+          "osd_shadow": 65
+        },
+        "ntsc": {
+          "snow_intensity": 24,
+          "chroma_snow": true,
+          "chroma_snow_intensity": 0.78
+        },
+        "glitch": {
+          "vcr": 1,
+          "rf": 1,
+          "signal_strength": 0.84,
+          "tape_wear": 0.34,
+          "head_wear": 0.255,
+          "head_switch": 2.5,
+          "tracking_offset": 0.2,
+          "search_speed": 1,
+          "search_strength": 1,
+          "search_pattern": 0
+        }
+      },
+      {
+        "t": 0.96,
+        "easing": "Linear",
+        "screen_damage": {
+          "enabled": true,
+          "mode": 3,
+          "opacity": 100,
+          "strength": 100,
+          "osd_enabled": true,
+          "osd_text": 1,
+          "osd_font": 0,
+          "osd_x": 5,
+          "osd_y": 6,
+          "osd_scale": 7,
+          "osd_opacity": 100,
+          "osd_outline": 2,
+          "osd_shadow": 65
+        },
+        "ntsc": {
+          "snow_intensity": 0,
+          "chroma_snow": false,
+          "chroma_snow_intensity": 0.35
+        },
+        "glitch": {
+          "vcr": 1,
+          "rf": 1,
+          "signal_strength": 0.84,
+          "tape_wear": 0.2,
+          "head_wear": 0.15000000000000002,
+          "head_switch": 2.5,
+          "tracking_offset": 0.2,
+          "search_speed": 1,
+          "search_strength": 1,
+          "search_pattern": 0
+        }
+      }
+    ]
+  },
   "version": 4,
   "view": {
     "animate": false,
@@ -125,7 +451,7 @@
     "enabled": true,
     "mode": 3,
     "opacity": 100,
-    "strength": 100,
+    "strength": 82,
     "date_enabled": false,
     "osd_enabled": true,
     "osd_text": 1,

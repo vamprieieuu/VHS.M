@@ -70,7 +70,7 @@ const fn slider(min: f64, max: f64, percent: bool, unit: &'static str) -> Kind {
     Kind::Slider { min, max, percent, unit }
 }
 
-pub const PARAMS: [GlitchParam; 58] = [
+pub const PARAMS: [GlitchParam; 48] = [
     // The antenna socket (composite.rs).
     GlitchParam { id: "rf", label: "RF input", group: Group::Reception, kind: Kind::Toggle, default: 0.0,
         help: "The picture reaches the TV on channel 3 through its antenna socket, as a game console or VCR sent it: one signal carrying brightness and color together, through the tuner, which the set has to pull apart again. Hard edges get colored fringes that differ from line to line and crawl, the finest detail goes, and the tuner's noise is in it. Signal strength, Ghost and Hum below act on that signal: the snow comes out colored and ragged, the ghost in whatever color its delay gives it. Boldest on a low Downscale (256 or 320 wide).", section: Some("Antenna socket") },
@@ -151,32 +151,16 @@ pub const PARAMS: [GlitchParam; 58] = [
         help: "A tired transport: a worn drum motor and bearings, stretched belts, a lumpy pinch roller. The drum's speed wavers smoothly, so the picture's verticals bow and sway, in a shape that crawls and changes — broad bends on a TV with slow AFC, tighter ones on a fast one — and the tape's speed wavers, so the tracking breathes. The second half of the travel goes well past any deck still in use.", section: Some("Transport") },
     GlitchParam { id: "tracking_offset", label: "Tracking", group: Group::Deck, kind: slider(-1.0, 1.0, true, ""), default: 0.0,
         help: "The tracking control: it shifts when the tracking servo expects the control-track pulses, moving the tape along so the heads ride beside their tracks instead of on them (±100% is a whole track). The picture holds up until a head is mostly on its neighbor's track, recorded at the other azimuth — then noise bands break out wherever the tracks bend furthest from the heads' path. Tapes recorded on another deck need a little.", section: Some("Controls") },
-    GlitchParam { id: "search_main", label: "Main Search", group: Group::Deck, kind: Kind::Toggle, default: 1.0,
-        help: "Use the original NTSCRT VCR picture-search engine. Enabling Manual Search switches this engine off.", section: Some("Search") },
-    GlitchParam { id: "search_speed", label: "Main Search Speed", group: Group::Deck, kind: slider(1.0, 9.0, false, "×"), default: 1.0,
-        help: "Original NTSCRT fast-forward transport speed. This affects only Main Search.", section: Some("Search") },
-    GlitchParam { id: "search_strength", label: "Main Search Strength", group: Group::Deck, kind: slider(0.0, 10.0, true, ""), default: 1.0,
-        help: "Scales the original head sweep from 0 to 1000%. At 1000%, the transport crosses up to 80 track pitches per field so search damage can cover almost the full frame.", section: Some("Search") },
-    GlitchParam { id: "search_pattern", label: "Main Search Pattern", group: Group::Deck, kind: Kind::Choice(&["Original sweep", "Alternating fields", "Reverse sweep", "Wide sweep"]), default: 0.0,
-        help: "Changes the original engine's sweep direction and field-to-field track spacing. This affects only Main Search.", section: Some("Search") },
-    GlitchParam { id: "search_color", label: "Main Search Color", group: Group::Deck, kind: slider(0.0, 360.0, false, "°"), default: 190.0,
-        help: "Sets the hue of the actual off-track search bands only. The image portions still being read from their own tracks keep their original color and brightness.", section: Some("Search") },
-    GlitchParam { id: "search_manual", label: "Manual Search", group: Group::Deck, kind: Kind::Toggle, default: 0.0,
-        help: "Use the physical VCR head/track search simulation with its own independent controls. It does not draw synthetic lines over the finished image.", section: Some("Manual Search") },
-    GlitchParam { id: "manual_search_speed_x", label: "Speed X", group: Group::Deck, kind: slider(0.0, 20.0, false, "×"), default: 0.8,
-        help: "Controls how many neighboring tape tracks the rotating heads sweep across during each active picture line.", section: Some("Manual Search") },
-    GlitchParam { id: "manual_search_speed_y", label: "Speed Y", group: Group::Deck, kind: slider(0.0, 20.0, false, "×"), default: 1.0,
-        help: "Controls how quickly the search sweep advances from one video field to the next, independently from its horizontal track crossing.", section: Some("Manual Search") },
-    GlitchParam { id: "manual_search_tape_amount", label: "Tape Amount", group: Group::Deck, kind: slider(0.0, 1.0, true, ""), default: 0.0,
-        help: "Controls how much of the tape's neighboring-track signal participates in the search. At 100%, the sweep can cross the full track range.", section: Some("Manual Search") },
-    GlitchParam { id: "manual_search_thickness", label: "Search Thickness", group: Group::Deck, kind: slider(0.01, 1.0, true, ""), default: 0.08,
-        help: "Changes the width of the physical off-track sweep; it changes how the heads read adjacent tracks rather than drawing a solid overlay.", section: Some("Manual Search") },
-    GlitchParam { id: "manual_search_strength", label: "Search Strength", group: Group::Deck, kind: slider(0.0, 1.0, true, ""), default: 0.8,
-        help: "Scales the manual transport's track-crossing displacement and the resulting real tape read errors.", section: Some("Manual Search") },
-    GlitchParam { id: "manual_search_color", label: "Search Color", group: Group::Deck, kind: slider(0.0, 360.0, false, "°"), default: 190.0,
-        help: "Sets the hue of the off-track bands generated by Manual Search. It does not recolor the source image outside those bands.", section: Some("Manual Search") },
-    GlitchParam { id: "rainbow_blend_in", label: "Blend In", group: Group::Tape, kind: Kind::Toggle, default: 1.0,
-        help: "Blend Rainbow Noise into the recorded-over tape signal before the remaining VCR playback damage. Turn off to bypass this under-recording layer.", section: Some("Recorded over") },
+    GlitchParam { id: "search_speed", label: "Search speed", group: Group::Deck, kind: slider(1.0, 9.0, false, "×"), default: 1.0,
+        help: "Controls only how fast the VHS search sweep moves from one field to the next. It does not change the number or thickness of search lines.", section: Some("Controls") },
+    GlitchParam { id: "search_strength", label: "Search strength", group: Group::Deck, kind: slider(0.0, 10.0, true, ""), default: 1.0,
+        help: "Controls how much of the original VHS search signal covers the image. 1000% applies the search result across the whole screen. Independent from Speed and Amount.", section: Some("Controls") },
+    GlitchParam { id: "search_amount", label: "Search amount", group: Group::Deck, kind: slider(1.0, 100.0, false, " lines"), default: 8.0,
+        help: "Sets only the number of VHS search lines/track crossings. It does not change their movement speed or signal strength.", section: Some("Controls") },
+    GlitchParam { id: "search_pattern", label: "Search pattern", group: Group::Deck, kind: Kind::Choice(&["Original sweep", "Alternating fields", "Reverse sweep", "Wide sweep"]), default: 0.0,
+        help: "Selects the direction and track spacing of the picture-search sweep. Original keeps the source NTSCRT search behavior; the other modes alter the head-to-track sweep pattern.", section: Some("Controls") },
+    GlitchParam { id: "search_color", label: "Search color", group: Group::Deck, kind: slider(0.0, 2.0, true, ""), default: 1.0,
+        help: "Color-under signal level during picture search. Zero removes color from the search image; above 100% strengthens the surviving color carrier.", section: Some("Controls") },
     GlitchParam { id: "dropout_compensation", label: "Dropout compensation", group: Group::Deck, kind: Kind::Toggle, default: 1.0,
         help: "The deck watches the signal coming off the heads and, where it drops out, repeats the line before — its sync pulse too. On, a dropout is a spark and a short smear of the line above; off, it shows as the demodulator's black and white streaks, and one that lands on a sync pulse jogs the picture sideways.", section: Some("Controls") },
     GlitchParam { id: "deck_sharpness", label: "Sharpness", group: Group::Deck, kind: slider(-1.0, 1.0, true, ""), default: 0.0,
@@ -185,10 +169,6 @@ pub const PARAMS: [GlitchParam; 58] = [
         help: "How much of the picture's faint fine detail the deck takes for noise and removes. Half is what every deck does. Off leaves the tape's grain as it comes off the heads; turned up, grain goes and faint texture goes with it, so skin and walls turn smooth and waxy while strong edges stay.", section: Some("Controls") },
     GlitchParam { id: "both_fields", label: "Use both fields", group: Group::Deck, kind: Kind::Toggle, default: 0.0,
         help: "A TV picture is two fields, one from each of the deck's two heads, a sixtieth of a second apart on alternate lines. Off, each frame shows the latest field alone — at 30 frames a second that is always the same head. On, each frame holds the last two fields woven together, as a capture of a tape does: a mismatched or clogged head shows on every other line, and where the two fields sit differently (the jump at the head switch, a wavering tape) edges turn comb-toothed. Takes about twice as long to draw.", section: Some("Controls") },
-    GlitchParam { id: "manual_search_edge_strength", label: "Edge Jitter Strength", group: Group::Deck, kind: slider(0.0, 1.0, true, ""), default: 0.8,
-        help: "Adds physical head-path instability near the beginning and end of the tape sweep; it changes the signal read from the tape, not a post-render image overlay.", section: Some("Manual Search") },
-    GlitchParam { id: "manual_search_edge_width", label: "Edge Jitter Width", group: Group::Deck, kind: slider(0.01, 0.5, true, ""), default: 0.18,
-        help: "Sets the proportion of each picture edge affected by the head-path instability.", section: Some("Manual Search") },
 ];
 
 /// VCR controls applied when a field is drawn: they change nothing about how
