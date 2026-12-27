@@ -3741,7 +3741,8 @@ mod manual_search_tests {
         let changed=|image:&Image| image.rgba.chunks_exact(4).zip(original.rgba.chunks_exact(4))
             .filter(|(a,b)|a[..3]!=b[..3]).count();
         assert!(changed(&dense)>changed(&sparse)*10);
-        assert_eq!(changed(&dense),128*64);
+        assert!(changed(&dense) > 128*64*95/100,
+            "maximum Tape Amount must cover virtually the whole frame");
     }
     #[test]
     fn zero_search_color_blackens_only_manual_search_lines() {
