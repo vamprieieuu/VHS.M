@@ -68,7 +68,7 @@ pub(crate) fn render(r: &mut DigitalVideoRenderer, n: i64, s: &DigitalSettings, 
         body(&f, SIZE.0, SIZE.1, SIZE.0 * 4);
         true
     };
-    r.process(n, &mut px, SIZE.0, SIZE.1, SIZE.0 * 4, CAPTURE, fps, s, history, Some(&mut visitor));
+    r.process(n, &mut px, SIZE.0, SIZE.1, SIZE.0 * 4, CAPTURE, fps, s, history, Some(&mut visitor), None);
     px
 }
 
@@ -176,9 +176,9 @@ fn capture_timing_holds_frames_and_places_keyframes() {
         assert_eq!(t.capture_of_frame(t.frame_of_capture(c)), c);
     }
     assert_eq!(t.keyframe_every, 30);
-    assert_eq!(t.kind_of_capture(0, 1.0), CodecFrameKind::Key, "the first keyframe always arrives");
-    assert_eq!(t.kind_of_capture(30, 1.0), CodecFrameKind::DroppedKey);
-    assert_eq!(t.kind_of_capture(31, 1.0), CodecFrameKind::Predicted);
+    assert_eq!(t.kind_of_capture(0, 1.0, 1), CodecFrameKind::Key, "the first keyframe always arrives");
+    assert_eq!(t.kind_of_capture(30, 1.0, 1), CodecFrameKind::DroppedKey);
+    assert_eq!(t.kind_of_capture(31, 1.0, 1), CodecFrameKind::Predicted);
     // Never faster than the source; 0 s means every frame on its own.
     let fast = DigitalTiming::new(24.0, &s(&[("frame_rate", 60.0), ("keyframe_interval", 0.0)]));
     assert_eq!(fast.capture_fps, 24.0);
@@ -256,7 +256,7 @@ fn datamosh_checkpoints_spare_the_re_run() {
 
 #[test]
 fn lost_data_smears_until_the_next_keyframe() {
-    let clean = settings("early_web", &[("keyframe_interval", 0.5), ("frame_rate", 30.0), ("fixed_bitrate", 0.0)]);
+    let clean = settings("early_web", &[("keyframe_interval", 0.5), ("frame_rate", 30.0), ("bitrate_limit", 0.0)]);
     let mut lossy = clean.clone();
     lossy.set("data_loss", 0.8);
     let a = played(&clean, 31, None, None);
@@ -300,6 +300,67 @@ fn datamosh_drags_the_old_scene_across_a_cut() {
     let old_scene = frame(20, None);
     assert!(mean_difference(&a[20], &new_scene) < mean_difference(&a[20], &old_scene));
     assert!(mean_difference(&b[20], &old_scene) < mean_difference(&b[20], &new_scene));
+}
+
+/// A cut gets a keyframe wherever it falls, so Datamosh works on cuts between
+/// the timed ones too — and a frame jumped to past one is the frame played to.
+#[test]
+fn datamosh_catches_a_cut_between_timed_keyframes() {
+    let cut = Some(20); // timed keys at 0, 15, 30
+    let normal = settings("datamosh", &[("datamosh", 0.0), ("keyframe_interval", 0.5)]);
+    let moshed = settings("datamosh", &[("datamosh", 1.0), ("keyframe_interval", 0.5)]);
+    let a = played(&normal, 40, cut, None);
+    let b = played(&moshed, 40, cut, None);
+    let new_scene = frame(24, cut);
+    let old_scene = frame(24, None);
+    assert!(mean_difference(&a[24], &new_scene) < mean_difference(&a[24], &old_scene));
+    assert!(mean_difference(&b[24], &old_scene) < mean_difference(&b[24], &new_scene));
+    for n in [20i64, 21, 27, 33, 39] {
+        assert!(render(&mut DigitalVideoRenderer::new(), n, &moshed, 30.0, cut, None) == b[n as usize], "moshed, frame {n}");
+        assert!(render(&mut DigitalVideoRenderer::new(), n, &normal, 30.0, cut, None) == a[n as usize], "normal, frame {n}");
+    }
+}
+
+/// Real encoders send a block's average finely however starved they are, so a
+/// coarse stream loses detail, not color. Frames coded alone (JPEG) do
+/// quantize it.
+#[test]
+fn a_starved_stream_keeps_its_colors() {
+    for quality in [0.65, 0.8] {
+        let steps = Steps::with_block(quality, 1.0, 8, true);
+        assert_eq!((steps.luma[0], steps.chroma[0]), (8.0, 8.0), "quality {quality}");
+    }
+    let coarse = Steps::with_block(0.5, 1.0, 8, true);
+    assert!(coarse.luma[0] < Steps::new(0.5, 1.0).luma[0] / 2.0);
+    // Below where real encoders stop it goes on getting coarser, so the
+    // bottom of the slider does something.
+    let steps: Vec<f32> = [0.6, 0.45, 0.3, 0.15, 0.0].iter().map(|&q| Steps::with_block(q, 1.0, 8, true).luma[0]).collect();
+    assert!(steps.windows(2).all(|p| p[1] > p[0] * 1.2), "{steps:?}");
+}
+
+/// Motion of half a pixel is followed, not rounded: the prediction is the mean
+/// of the pixels either side.
+#[test]
+fn motion_is_followed_to_half_a_pixel() {
+    let g = CodecGeometry::new(128, 96, ChromaSubsampling::HalfBoth);
+    let picture = |dx: f64, dy: f64| {
+        let mut p = CodecPicture::new(&g);
+        p.cb.data.fill(128.0);
+        p.cr.data.fill(128.0);
+        for y in 0..g.luma_h() {
+            for x in 0..g.luma_w() {
+                let (x1, y1) = (x as f64 + dx, y as f64 + dy);
+                p.y.data[y * g.luma_w() + x] = (128.0 + 60.0 * (x1 / 5.0).sin() + 40.0 * (y1 / 7.0 + x1 / 11.0).cos()) as f32;
+            }
+        }
+        p
+    };
+    let still = vec![MotionVector::default(); g.mb_count()];
+    let found = DigitalCodec::search_motion(&picture(2.5, -1.5), &picture(0.0, 0.0), &still, &g, 8.0);
+    let middle = 2 * g.mb_cols() + 3;
+    assert_eq!((found.vectors[middle].dx, found.vectors[middle].dy), (5, -3));
+    assert!(!found.whole[middle]);
+    assert!(found.whole_share < DigitalCodec::CUT_SHARE);
 }
 
 // MARK: - fitting into the chain
@@ -634,7 +695,7 @@ fn codec_is_fast_enough_for_playback() {
         let mut px: Vec<u8> = (0..1280 * 720 * 4).map(|i: usize| ((i * 31 + i / 5000) & 255) as u8).collect();
         let t0 = Instant::now();
         for n in 0..20 {
-            r.process(n, &mut px, 1280, 720, 1280 * 4, (width, height), 30.0, &st, None, None);
+            r.process(n, &mut px, 1280, 720, 1280 * 4, (width, height), 30.0, &st, None, None, None);
         }
         t0.elapsed().as_secs_f64() / 20.0 * 1000.0
     };
@@ -647,4 +708,188 @@ fn codec_is_fast_enough_for_playback() {
         assert!(call < 30.0);
         assert!(dv < 40.0);
     }
+}
+
+// MARK: - a toy camera
+
+/// A vertical edge from `left` to `right` in the middle of the picture.
+fn edge(left: u8, right: u8) -> Vec<u8> {
+    let (w, h) = (32, 16);
+    let mut px = vec![255u8; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            px[(y * w + x) * 4..(y * w + x) * 4 + 3].fill(if x < w / 2 { left } else { right });
+        }
+    }
+    px
+}
+
+/// The camera's picture as arrays, without the padding to whole blocks.
+fn samples(px: &[u8], w: usize, h: usize, values: &[(&str, f64)]) -> [Vec<f32>; 3] {
+    let p = camera(px, w, h, values);
+    [&p.y, &p.cb, &p.cr].map(|c| (0..h).flat_map(|y| c.data[y * c.width..y * c.width + w].to_vec()).collect())
+}
+
+/// The first pixel of a flat patch of one color.
+fn flat(c: (u8, u8, u8), values: &[(&str, f64)]) -> (f32, f32, f32) {
+    let [y, cb, cr] = samples(&patch(c, 32), 32, 32, values);
+    (y[0], cb[0], cr[0])
+}
+
+const TOY: [&str; 4] = ["dark_outlines", "black_crush", "blown_highlights", "violet_blues"];
+
+#[test]
+fn toy_camera_controls_are_off_by_default() {
+    let small = DigitalVideoRenderer::sense(&frame(0, None), SIZE.0, SIZE.1, SIZE.0 * 4, CAPTURE, &s(&[("aliasing", 0.0), ("fields", 0.0)]));
+    let base = [("sharpening", 0.7), ("sharpening_width", 2.5), ("ccd_response", 0.5), ("saturation", 1.2)];
+    let plain = samples(&small, CAPTURE.0, CAPTURE.1, &base);
+    for id in TOY {
+        assert_eq!(DigitalParam::by_id(id).unwrap().default_value, 0.0, "{id}");
+        assert_eq!(DigitalParam::starting_values().get(id).copied().unwrap_or(0.0), 0.0, "{id}");
+        for f in DigitalFormat::all() {
+            assert_eq!(f.values_map().get(id).copied().unwrap_or(0.0), 0.0, "{} {id}", f.id);
+        }
+        let with = |v: f64| samples(&small, CAPTURE.0, CAPTURE.1, &[&base[..], &[(id, v)]].concat());
+        assert!(with(0.0) == plain, "{id} at 0 leaves the picture alone");
+        assert!(with(0.5) != plain, "{id} does something once it's up");
+    }
+}
+
+#[test]
+fn dark_outlines_deepen_only_the_dark_side() {
+    let px = edge(110, 150);
+    let row = |v: &[(&str, f64)]| samples(&px, 32, 16, v)[0][8 * 32..9 * 32].to_vec();
+    let even = row(&[("sharpening", 0.6)]);
+    let inked = row(&[("sharpening", 0.6), ("dark_outlines", 0.5)]);
+    assert!(((110.0 - even[15]) - (even[16] - 150.0)).abs() <= 0.6, "level at 0");
+    assert!((inked[16] - even[16]).abs() <= 0.01, "the bright rim stays");
+    assert!(((110.0 - inked[15]) - 2.0 * (110.0 - even[15])).abs() <= 0.6, "twice as dark at 50%");
+    assert!((inked[2] - 110.0).abs() <= 0.6, "flat areas untouched");
+}
+
+#[test]
+fn sharpening_past_100() {
+    // A faint edge: a strong one is pure black and white by 260%.
+    let px = edge(120, 140);
+    for sensor in 0..3 {
+        let sensor = sensor as f64;
+        let (mut last, mut halo100) = (0f32, 0f32);
+        for i in 4..=24 {
+            let sharp = i as f64 * 0.125;
+            let v = [("sharpening", sharp), ("sensor", sensor), ("fields", 0.0)];
+            let shot = DigitalVideoRenderer::sense(&px, 32, 16, 32 * 4, (32, 16), &s(&v));
+            let y = &samples(&shot, 32, 16, &v)[0];
+            // Mean over the rows: a mosaic's differ from each other.
+            let mean: Vec<f32> = (0..32).map(|x| (4..12).map(|r| y[r * 32 + x]).sum::<f32>() / 8.0).collect();
+            let top = mean.iter().copied().fold(f32::MIN, f32::max);
+            let bottom = mean.iter().copied().fold(f32::MAX, f32::min);
+            let halo = (top - 140.0) + (120.0 - bottom);
+            assert!(halo > last, "sensor {sensor}, {sharp}: {halo} after {last}");
+            if sharp == 1.0 {
+                halo100 = halo;
+            }
+            last = halo;
+            assert!((mean[3] - 120.0).abs() <= 0.6, "flat areas untouched");
+        }
+        assert!(last > halo100 * 1.8, "sensor {sensor}: 300% is far past 100%");
+        let one = &samples(&px, 32, 16, &[("sensor", sensor), ("sharpening", 1.0)])[0];
+        let over = &samples(&px, 32, 16, &[("sensor", sensor), ("sharpening", 1.001)])[0];
+        assert!(one.iter().zip(over).all(|(a, b)| (a - b).abs() <= 0.5), "no jump at 100%");
+    }
+}
+
+#[test]
+fn black_crush() {
+    let v = |y: u8, a: f64| flat((y, y, y), &[("black_crush", a)]).0;
+    assert_eq!(v(14, 0.4), 0.0, "shadows to solid black");
+    assert_eq!(v(38, 1.0), 0.0);
+    assert!(v(38, 0.4) > 5.0, "but not what's above them");
+    assert!((v(240, 0.4) - 255.0).abs() <= 0.01);
+    // Never lifts a shadow, never folds one tone over another.
+    for a in 1..=10 {
+        let crush = BlackCrush::new(a as f32 / 10.0);
+        let mut last = -1f32;
+        for y in 0..=255 {
+            let out = crush.luma(y as f32);
+            assert!(out >= last, "{a} {y}");
+            assert!(y >= 100 || out <= y as f32 + 0.01, "{a} {y}");
+            last = out;
+        }
+    }
+    // Dark colors keep their color, and get richer for being darker...
+    for a in [0.4, 0.7, 1.0] {
+        let before = flat((110, 60, 50), &[]);
+        let after = flat((110, 60, 50), &[("black_crush", a)]);
+        assert!(after.0 < before.0, "{a}");
+        assert!((after.2 - 128.0) / after.0 > (before.2 - 128.0) / before.0, "{a}");
+    }
+    // ...but what falls to black is black, whatever color it was.
+    let dark = flat((40, 20, 20), &[("black_crush", 0.7)]);
+    assert_eq!(dark.0, 0.0);
+    assert!((dark.2 - 128.0).abs() <= 0.01);
+    // After the sharpening: a dark outline goes all the way down.
+    assert_eq!(samples(&edge(60, 150), 32, 16, &[("sharpening", 1.0), ("black_crush", 0.4)])[0][8 * 32 + 15], 0.0);
+}
+
+#[test]
+fn blown_highlights_leave_the_midtones() {
+    let v = |c: (u8, u8, u8), a: f64| flat(c, &[("blown_highlights", a)]);
+    let gray = |y: u8, a: f64| v((y, y, y), a).0;
+    for y in [0u8, 60, 127] {
+        assert!((gray(y, 1.0) - y as f32).abs() <= 0.01);
+    }
+    assert!(gray(150, 0.5) < 162.0, "mid-tones hardly move");
+    assert!((gray(190, 0.5) - 255.0).abs() <= 0.01, "bright parts burn out");
+    assert!(gray(170, 0.5) < 250.0, "but not all of them at 50%");
+    // A warm white goes white; skin keeps its hue on the way up.
+    let lamp = v((240, 215, 180), 1.0);
+    assert!((lamp.1 - 128.0).abs() <= 0.5 && (lamp.2 - 128.0).abs() <= 0.5);
+    let hue = |c: (f32, f32, f32)| (c.2 - 128.0) / (c.1 - 128.0);
+    assert!((hue(v((190, 135, 110), 0.5)) - hue(v((190, 135, 110), 0.0))).abs() <= 0.05);
+    let tones: Vec<f32> = (0..=255).map(|y| gray(y, 1.0)).collect();
+    assert!(tones.windows(2).all(|t| t[1] >= t[0]), "never folds one tone over another");
+}
+
+#[test]
+fn noise_reduction_past_100_wipes_grain_not_edges() {
+    // Grain of about ±12 on both sides of a hard edge.
+    let mut px = edge(90, 170);
+    let mut state = 7u32;
+    for p in px.chunks_exact_mut(4) {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let n = (state >> 16) as i32 % 25 - 12;
+        for c in &mut p[..3] {
+            *c = (*c as i32 + n).clamp(0, 255) as u8;
+        }
+    }
+    let grain = |nr: f64| -> (f32, f32) {
+        let y = &samples(&px, 32, 16, &[("noise_reduction", nr)])[0];
+        let ground: Vec<f32> = (3..13).flat_map(|r| y[r * 32 + 2..r * 32 + 13].to_vec()).collect();
+        let mean = ground.iter().sum::<f32>() / ground.len() as f32;
+        let spread = ground.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / ground.len() as f32;
+        (spread.sqrt(), (3..13).map(|r| y[r * 32 + 16] - y[r * 32 + 15]).sum::<f32>() / 10.0)
+    };
+    let (at100, at150, at200) = (grain(1.0), grain(1.5), grain(2.0));
+    assert!(at150.0 < at100.0 * 0.75 && at200.0 < at100.0 * 0.5, "{at100:?} {at150:?} {at200:?}");
+    assert!(at200.1 > 70.0, "the edge stays hard: {}", at200.1);
+    assert!((grain(1.001).0 - at100.0).abs() <= 0.05, "no jump at 100%");
+    // A lone speck goes too, or the sharpening would blow it up.
+    let mut dot = patch((100, 100, 100), 32);
+    dot[(16 * 32 + 16) * 4..(16 * 32 + 16) * 4 + 3].fill(200);
+    assert!((samples(&dot, 32, 32, &[("noise_reduction", 2.0)])[0][16 * 32 + 16] - 100.0).abs() <= 1.0);
+}
+
+#[test]
+fn violet_blues_leave_everything_else() {
+    let shift = |c: (u8, u8, u8)| {
+        let (a, b) = (flat(c, &[]), flat(c, &[("violet_blues", 1.0)]));
+        (b.0 - a.0, b.1 - a.1, b.2 - a.2)
+    };
+    let sky = shift((110, 160, 230));
+    assert!(sky.2 > 20.0, "a blue sky turns violet: {sky:?}");
+    assert_eq!((sky.0, sky.1), (0.0, 0.0));
+    for c in [(128, 128, 128), (250, 250, 250), (220, 170, 140), (80, 140, 60), (200, 40, 40)] {
+        assert!(shift(c).2.abs() <= 0.05, "{c:?}");
+    }
+    assert!(shift((200, 60, 200)).2 < 4.0, "a purple isn't pushed on into red");
 }

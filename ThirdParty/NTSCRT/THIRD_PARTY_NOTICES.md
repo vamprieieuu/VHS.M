@@ -1,6 +1,6 @@
 # Third-party notices
 
-NTSCRT's own code is MIT-licensed (see [LICENSE](LICENSE)). The app bundles the third-party software below, which keeps its own licenses. None of them requires NTSCRT itself to use a different license. The full texts are in [`licenses/`](licenses/), and the same folder ships inside the app (`NTSCRT.app/Contents/Resources/licenses`).
+The NTSCRT engine and codec code synced from upstream release [v0.34.0](https://github.com/finnmckenty/NTSCRT/releases/tag/v0.34.0) is licensed under **GPL-3.0-or-later** (see [LICENSE](LICENSE)). This includes the VCR/tape/receiver simulation, Rainbow noise, and Digital Video codec. The `VHS.M` After Effects adapter and project-specific native additions are distributed with this upstream engine under the same license. Third-party dependencies retain their own licenses as described below.
 
 ## ntsc-rs (the NTSC stage)
 

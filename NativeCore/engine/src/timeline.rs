@@ -210,7 +210,7 @@ impl Evaluator {
             .iter()
             .filter(|(id, _)| !ntscrt_codec::STRUCTURE_IDS.contains(&id.as_str()))
             .map(|(id, va)| {
-                let choice = ntscrt_codec::DigitalParam::by_id(id).is_some_and(|p| p.is_choice());
+                let choice = ntscrt_codec::DigitalParam::by_id(id).is_some_and(|p| p.is_discrete());
                 let v = match (va.as_f64(), b.digital.get(id).and_then(Value::as_f64)) {
                     (Some(x), Some(y)) if u != 0.0 && !choice => Value::from(x + (y - x) * u),
                     _ => va.clone(),

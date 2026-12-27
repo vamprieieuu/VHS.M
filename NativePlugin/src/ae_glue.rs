@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 use after_effects as ae;
 use ntscrt_engine::{Engine, Image, Look, DownscaleMethod, DownscaleSpec};
 use ntscrt_engine::glitch::{Group as GlitchGroup, Kind as GlitchKind, PARAMS as GLITCH_PARAMS};
+use ntscrt_engine::glitch::params::HIDDEN as GLITCH_HIDDEN;
 use ntscrt_engine::codec::{DigitalParam, DigitalParamKind, DigitalFormat};
 use ntscrt_engine::{NtscKind, NtscSetting, NtscSettings, HIDDEN_FROM_PANEL};
 use ntscrt_engine::serde_json::{Map, Value};
@@ -458,6 +459,11 @@ fn build_controls() -> Result<ControlSet, String> {
     ];
     let mut all = Vec::new();
     let mut id = 3u16;
+    // v0.34 controls are appended after every legacy control to preserve
+    // existing AE parameter IDs and old project values.
+    let mut extended_tape: Vec<(String, Binding, ControlKind)> = Vec::new();
+    let mut extended_deck: Vec<(String, Binding, ControlKind)> = Vec::new();
+    let mut extended_digital: Vec<(String, Binding, ControlKind)> = Vec::new();
 
     let mut noise_values = ntscrt_engine::ntsc_default_values();
     // VHS.M's panel defaults differ from ntsc-rs/Mac defaults; explicit
@@ -511,6 +517,7 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 4, "Camera format", Binding::DigitalFormat,
         ControlKind::Popup { options: format_options, values: format_values, default: format_default });
     for p in DigitalParam::all() {
+        if p.is_retired() { continue; }
         let default = digital_values.get(p.id).copied().unwrap_or(p.default_value);
         let percent = matches!(p.kind, DigitalParamKind::Slider { percent: true, .. });
         let kind = match p.kind {
@@ -528,9 +535,19 @@ fn build_controls() -> Result<ControlSet, String> {
                 values: (0..options.len()).map(|i| i as f64).collect(),
                 default,
             },
+            DigitalParamKind::Seed => ControlKind::Float {
+                min: 0.0, max: 1_000_000.0, default, step: 1.0,
+            },
         };
         let binding = if percent { Binding::DigitalPercent(p.id.to_string()) } else { Binding::Digital(p.id.to_string()) };
-        push_control(&mut groups, &mut all, &mut id, 4, p.label, binding, kind);
+        if matches!(p.id,
+            "exposure_lag" | "white_balance_lag" | "dark_outlines" | "black_crush"
+            | "blown_highlights" | "violet_blues" | "repeat_motion" | "repeat_burn" | "pattern"
+        ) {
+            extended_digital.push((p.label.to_string(), binding, kind));
+        } else {
+            push_control(&mut groups, &mut all, &mut id, 4, p.label, binding, kind);
+        }
     }
 
     push_control(&mut groups, &mut all, &mut id, 5, "Enable signal processing", Binding::NtscEnabled,
@@ -671,14 +688,17 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 7, "Enable VCR playback", Binding::Glitch("vcr".into()),
         ControlKind::Toggle { default: base.glitch_values.get("vcr") });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Tape && !matches!(p.id, "dropout_tint_mode" | "dropout_tint_r" | "dropout_tint_g" | "dropout_tint_b")) {
+        if GLITCH_HIDDEN.contains(&p.id) { continue; }
         let kind = glitch_control_kind(p.kind, p.default);
+        if matches!(p.id, "rainbow_noise" | "rainbow_intensity" | "rainbow_color") {
+            extended_tape.push((p.label.to_string(), Binding::Glitch(p.id.into()), kind));
+            continue;
+        }
         let (target_group, label) = match p.id {
             "tape_wear" => (6, "Tape Wear"),
             "tape_dropouts" => (6, "Dropout Amount"),
             _ => (6, p.label),
         };
-        // Keep the same control creation order and ParamIDs for old projects;
-        // only the panel group changes.
         push_control(&mut groups, &mut all, &mut id, target_group, label, Binding::Glitch(p.id.into()), kind);
     }
     // Retain the old wrinkle parameter IDs for saved AE projects, but hide the removed controls.
@@ -691,8 +711,11 @@ fn build_controls() -> Result<ControlSet, String> {
     push_control(&mut groups, &mut all, &mut id, 6, "Wrinkle Radius", Binding::TapeWrinkleRadius,
         ControlKind::Float { min: 0.0, max: 100.0, default: 40.0, step: 1.0 });
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
+        if GLITCH_HIDDEN.contains(&p.id) { continue; }
         let kind = glitch_control_kind(p.kind, p.default);
-        if p.id == "head_switch" {
+        if matches!(p.id, "deck_sharpness" | "both_fields") {
+            extended_deck.push((p.label.to_string(), Binding::Glitch(p.id.into()), kind));
+        } else if p.id == "head_switch" {
             push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
         } else if p.id == "dropout_compensation" {
             push_control(&mut groups, &mut all, &mut id, 6, "Dropout Compensation", Binding::Glitch(p.id.into()), kind);
@@ -848,6 +871,17 @@ fn build_controls() -> Result<ControlSet, String> {
     );
     let emulator3=groups.remove(10);
     groups.push(emulator3);
+
+    // Append v0.34 fields to their existing panels without changing legacy IDs.
+    for (label, binding, kind) in extended_tape {
+        push_control(&mut groups, &mut all, &mut id, 6, label, binding, kind);
+    }
+    for (label, binding, kind) in extended_deck {
+        push_control(&mut groups, &mut all, &mut id, 7, label, binding, kind);
+    }
+    for (label, binding, kind) in extended_digital {
+        push_control(&mut groups, &mut all, &mut id, 4, label, binding, kind);
+    }
     Ok(ControlSet { preset_default, groups, controls: all, ntsc_source_ui })
 }
 
@@ -1053,7 +1087,14 @@ fn add_control_with_disabled(
 ) -> Result<(), ae::Error> {
     let id = ParamID(c.id);
     let label = short_label(&c.label);
-    let mut ui_flags = if matches!(&c.binding, Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius) { ae::ParamUIFlags::INVISIBLE } else { ae::ParamUIFlags::NONE };
+    let mut ui_flags = if matches!(&c.binding,
+        Binding::TapeWrinkleEnabled | Binding::TapeWrinkleScrollSpeed | Binding::TapeWrinkleChance | Binding::TapeWrinkleRadius
+        | Binding::DropoutTint | Binding::DropoutBlendIn
+    ) || matches!(&c.binding, Binding::Glitch(key) if key == "dropout_tint_mode") {
+        ae::ParamUIFlags::INVISIBLE
+    } else {
+        ae::ParamUIFlags::NONE
+    };
     if disabled {
         ui_flags |= ae::ParamUIFlags::DISABLED;
     }
@@ -3995,6 +4036,30 @@ mod native_dsp_tests {
         update_native_tracking_mode(&mut native, 0.0);
         assert_eq!(native.get("enabled").and_then(Value::as_bool), Some(false));
         assert_eq!(look.ntsc_settings.as_ref().and_then(|m| m.get("tracking_noise")).and_then(Value::as_bool), Some(true));
+    }
+
+    #[test]
+    fn ntscrt_v034_vcr_and_digital_controls_are_exposed_in_the_existing_panels() {
+        let set = controls().expect("v0.34 control schema must build");
+        for id in [
+            "rainbow_noise", "rainbow_intensity", "rainbow_color",
+            "deck_sharpness", "both_fields", "dirt_buildup", "back_tension", "search_speed",
+        ] {
+            assert!(set.controls.iter().any(|control|
+                matches!(&control.binding, Binding::Glitch(key) if key == id)
+            ), "missing v0.34 VCR control: {id}");
+        }
+        for id in [
+            "exposure_lag", "white_balance_lag", "dark_outlines", "black_crush",
+            "blown_highlights", "violet_blues", "repeat_motion", "repeat_burn", "pattern",
+        ] {
+            assert!(set.controls.iter().any(|control|
+                matches!(&control.binding, Binding::Digital(key) | Binding::DigitalPercent(key) if key == id)
+            ), "missing v0.34 Digital Video control: {id}");
+        }
+        for name in ["Image to VHS", "Sharp VHS RF video", "Toy camera"] {
+            assert!(PRESETS.iter().any(|(preset, _)| *preset == name), "missing v0.34 preset: {name}");
+        }
     }
 
     #[test]

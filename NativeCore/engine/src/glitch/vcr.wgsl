@@ -4,7 +4,7 @@
 struct VcrU {
     rows: u32, n: u32, segs: u32, width: u32,
     seed: u32, field: u32, doc: u32, fmReach: u32,
-    levels: u32, reach: u32, linesPerField: u32, pad0: u32,
+    levels: u32, reach: u32, linesPerField: u32, sharpStep: u32,
     usPerPixel: f32, dt: f32, lineUS: f32, lineLength: f32,
     pitch: f32, cosA: f32, sinA: f32, trackStart: f32,
     noise: f32, chromaLevel: f32, cuStep: f32, maxSpacing: f32,
@@ -17,20 +17,29 @@ struct VcrU {
     edge: f32, mold: f32, vaseline: f32, remanence: f32,
     roughness: f32, pinhole: f32, flake: f32, burstAmp: f32,
     pitchUM: f32, headUM: f32, trackUM: f32, rowsPerTrack: f32,
-    azF: f32, azC: f32, headW: f32, pad1: f32,
+    azF: f32, azC: f32, headW: f32, ncClip: f32,
     link: u32, lumaDelay: u32, nb0: f32, nb1: f32,
     nb2: f32, na1: f32, na2: f32, kb0: f32,
     kb1: f32, kb2: f32, ka1: f32, ka2: f32,
     // The luma low-pass's second section (the first is lb…), the dropout
-    // detector's step, and the noise canceller: its clip level (IRE) and its
-    // high-pass's step per sample.
+    // detector's and the noise canceller's steps per sample (ncClip: its
+    // clip level, IRE), and the Sharpness control's gain.
     l2b0: f32, l2b1: f32, l2b2: f32, l2a1: f32,
-    l2a2: f32, docStep: f32, ncClip: f32, ncStep: f32,
+    l2a2: f32, docStep: f32, ncStep: f32, sharp: f32,
+    // Rainbow noise (rainbow.rs): Intensity, and seconds since it began.
+    // Then the format's (tape::TapeSystem): the tape's width, the track
+    // width a carrier of 1 is read off, the FM carrier and its limits, and
+    // the record side's low-pass (recLP 0: none).
+    oldAmount: f32, oldTime: f32, tapeW: f32, refUM: f32,
+    fmTip: f32, irePerMHz: f32, fmLo: f32, fmHi: f32,
+    recLP: f32, r1b0: f32, r1b1: f32, r1b2: f32,
+    r1a1: f32, r1a2: f32, r2b0: f32, r2b1: f32,
+    r2b2: f32, r2a1: f32, r2a2: f32, recPad: f32,
 };
 struct VcrLine {
     originBase: i32, originOffset: f32, along0: f32, spacing: f32,
     grease: f32, gain: f32, head: u32, delta0: f32, deltaSlope: f32, colorBoost: f32,
-    colorNoise: f32,
+    colorNoise: f32, oldShift: f32, oldLevel: f32, colorPhase: f32, colorSlope: f32,
 };
 
 @group(0) @binding(0) var<uniform> U: VcrU;
@@ -56,7 +65,6 @@ const BURST_S: f32 = 5.3;
 const BURST_E: f32 = 7.8;
 const ACT_S: f32 = 9.4;
 const ACT_L: f32 = 52.656;
-const TAPE_W: f32 = 12.65;
 const TAU: f32 = 6.2831853;
 const BURST_DIR: vec2<f32> = vec2<f32>(0.5446390350, -0.8386705679);
 
@@ -175,7 +183,7 @@ fn tape_at(p: TPos) -> TPt {
                     let ddx = tdx(p, ci, 3, tuni(sk, 22u, ci, cj)) * 0.1;
                     let ddy = (f32(cj) + tuni(sk, 23u, ci, cj)) * 0.33333334 - y;
                     let u = tuni(sk, 24u, ci, cj);
-                    let r = 0.018 * pow(9.0, u * u) * (1.0 + max(0.0, U.dropouts - 3.0) * 1.5);
+                    let r = 0.018 * pow(9.0, u * u);
                     let e = 0.5 + 0.6 * tuni(sk, 25u, ci, cj);
                     let d = sqrt((ddx / e) * (ddx / e) + (ddy * e) * (ddy * e));
                     if (d < r * 1.5) {
@@ -224,8 +232,8 @@ fn tape_at(p: TPos) -> TPt {
             let off = tdx(p, ci, 400, tuni(s, 42u, ci, 0)) * 0.1;
             let slant = tan((tuni(s, 43u, ci, 0) - 0.5) * 0.7);
             let fromBottom = tuni(s, 44u, ci, 0) < 0.5;
-            let extent = TAPE_W * (0.25 + 0.75 * tuni(s, 45u, ci, 0));
-            let yy = select(TAPE_W - y, y, fromBottom);
+            let extent = U.tapeW * (0.25 + 0.75 * tuni(s, 45u, ci, 0));
+            let yy = select(U.tapeW - y, y, fromBottom);
             if (yy >= extent) { continue; }
             let reach = sstep(extent, extent * 0.8, yy);
             let w = 0.3 + 2.7 * pow(tuni(s, 46u, ci, 0), 1.5);
@@ -240,7 +248,7 @@ fn tape_at(p: TPos) -> TPt {
     if (U.edge > 0.0) {
         for (var side = 0; side < 2; side++) {
             let k = u32(51 + side * 4);
-            let yy = select(TAPE_W - y, y, side == 0);
+            let yy = select(U.tapeW - y, y, side == 0);
             let c60 = tcell(p, 600);
             let stretch = noise1(s, k, c60.c, c60.f);
             let damaged = sstep(U.edge * 0.85, U.edge * 0.85 - 0.1, stretch);
@@ -261,8 +269,8 @@ fn tape_at(p: TPos) -> TPt {
                 let ci = c.c + i;
                 let cj = cy + j;
                 let ycen = (f32(cj) + tuni(s, 63u, ci, cj)) * 4.0;
-                if (ycen <= -1.0 || ycen >= TAPE_W + 1.0) { continue; }
-                let edgeNear = 1.0 - min(1.0, min(abs(ycen), abs(TAPE_W - ycen)) / 6.3);
+                if (ycen <= -1.0 || ycen >= U.tapeW + 1.0) { continue; }
+                let edgeNear = 1.0 - min(1.0, min(abs(ycen), abs(U.tapeW - ycen)) / 6.3);
                 if (tuni(s, 61u, ci, cj) >= min(0.95, U.mold * (0.3 + 1.3 * edgeNear))) { continue; }
                 let ddx = tdx(p, ci, 40, tuni(s, 62u, ci, cj)) * 0.1;
                 let ddy = ycen - y;
@@ -303,78 +311,97 @@ fn tape_at(p: TPos) -> TPt {
     return TPt(lift, film, max(0.0, outp));
 }
 
-// ---- 1: record each line (one thread per row, along the line) ----
-// First the signal arriving at the deck (IRE into rf, chroma into iq),
-// then, in place, what the deck records of it.
+// ---- 1: sample the input in parallel, borrowing the playback buffers ----
+@compute @workgroup_size(64)
+fn vcr_input(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.x;
+    let y = gid.y;
+    if (i >= U.n || y >= U.rows) { return; }
+    let w = i32(U.width);
+    let j = y * U.n + i;
+    let u = (f32(i) + 0.5) * U.dt;
+    var ire = 0.0;
+    var c = vec2<f32>(0.0);
+    if (u < SYNC_END) {
+        ire = -40.0;
+    } else if (u < ACT_S) {
+        if (u >= BURST_S && u < BURST_E) { c = BURST_DIR * U.burstAmp; }
+    } else if (u < ACT_S + ACT_L) {
+        let xs = (u - ACT_S) / U.usPerPixel - 0.5;
+        let x0 = floor(xs);
+        let f = xs - x0;
+        let ix = i32(x0);
+        let a = textureLoad(src, vec2<i32>(clamp(ix, 0, w - 1), i32(y)), 0).rgb;
+        let b = textureLoad(src, vec2<i32>(clamp(ix + 1, 0, w - 1), i32(y)), 0).rgb;
+        let q = rgb2yiq(mix(a, b, f));
+        ire = 7.5 + 92.5 * q.x;
+        c = q.yz;
+    }
+    if (U.link != 0u) {
+        // Composite input, color on the 3.58 MHz subcarrier.
+        let th = 0.78539816 * f32(i & 7u) + 3.14159265 * f32(y & 1u);
+        let cs = cos(th);
+        let sn = sin(th);
+        let comp = ire + 92.5 * (c.x * cs + c.y * sn);
+        luma[j] = comp;
+        chroma[j] = (2.0 / 92.5) * comp * vec2<f32>(cs, sn);
+    } else {
+        rf[j] = ire;
+        iq[j] = c;
+    }
+}
+
+// Only recursive filtering and FM phase need scan order.
 @compute @workgroup_size(64)
 fn vcr_record(@builtin(global_invocation_id) gid: vec3<u32>) {
     let y = gid.x;
     if (y >= U.rows) { return; }
-    let w = i32(U.width);
     let row = y * U.n;
-    // A copy: the deck's composite input (see vcr.rs INPUT_TRAP).
-    var sTrap = vec4<f32>(-40.0);
-    var sI1 = vec4<f32>(0.0);
-    var sI2 = vec4<f32>(0.0);
-    var sQ1 = vec4<f32>(0.0);
-    var sQ2 = vec4<f32>(0.0);
-    var ring: array<f32, 32>;
-    for (var k = 0; k < 32; k++) { ring[k] = -40.0; }
-    // The color filters lag by `lag`; the deck delays the picture to match
-    // (lumaDelay, which misses by a little), and everything is timed from
-    // sync, so the lag itself goes.
-    let lag = select(0u, 13u, U.link != 0u);
-    for (var i = 0u; i < U.n + lag; i++) {
-        let u = (f32(min(i, U.n - 1u)) + 0.5) * U.dt;
-        var ire = 0.0;
-        var c = vec2<f32>(0.0);
-        if (u < SYNC_END) {
-            ire = -40.0;
-        } else if (u < ACT_S) {
-            if (u >= BURST_S && u < BURST_E) { c = BURST_DIR * U.burstAmp; }
-        } else if (u < ACT_S + ACT_L) {
-            let xs = (u - ACT_S) / U.usPerPixel - 0.5;
-            let x0 = floor(xs);
-            let f = xs - x0;
-            let ix = i32(x0);
-            let a = textureLoad(src, vec2<i32>(clamp(ix, 0, w - 1), i32(y)), 0).rgb;
-            let b = textureLoad(src, vec2<i32>(clamp(ix + 1, 0, w - 1), i32(y)), 0).rgb;
-            let q = rgb2yiq(mix(a, b, f));
-            ire = 7.5 + 92.5 * q.x;
-            c = q.yz;
-        }
-        if (U.link != 0u) {
-            // One composite signal, color on the 3.58 MHz subcarrier
-            // (inverted line to line): the picture is what a trap at the
-            // subcarrier lets through, the color what demodulating there
-            // finds, picture detail included (cross-color).
-            let th = 0.78539816 * f32(i & 7u) + 3.14159265 * f32(y & 1u);
-            let cs = cos(th);
-            let sn = sin(th);
-            let comp = ire + 92.5 * (c.x * cs + c.y * sn);
-            let l = biquad(&sTrap, comp, U.nb0, U.nb1, U.nb2, U.na1, U.na2);
-            var d = (2.0 / 92.5) * comp * vec2<f32>(cs, sn);
+    let lag = 13u; // input_chroma_delay()
+    if (gid.y == 1u) {
+        var sI1 = vec4<f32>(0.0);
+        var sI2 = vec4<f32>(0.0);
+        var sQ1 = vec4<f32>(0.0);
+        var sQ2 = vec4<f32>(0.0);
+        for (var i = 0u; i < U.n + lag; i++) {
+            var d = vec2<f32>(0.0);
+            if (i < U.n) { d = chroma[row + i]; }
             d.x = biquad(&sI2, biquad(&sI1, d.x, U.kb0, U.kb1, U.kb2, U.ka1, U.ka2), U.kb0, U.kb1, U.kb2, U.ka1, U.ka2);
             d.y = biquad(&sQ2, biquad(&sQ1, d.y, U.kb0, U.kb1, U.kb2, U.ka1, U.ka2), U.kb0, U.kb1, U.kb2, U.ka1, U.ka2);
-            ring[i & 31u] = l;
-            if (i < lag) { continue; }
-            rf[row + i - lag] = ring[(i + 32u - U.lumaDelay) & 31u];
-            iq[row + i - lag] = d;
-        } else {
-            rf[row + i] = ire;
-            iq[row + i] = c;
+            if (i >= lag) { iq[row + i - lag] = d; }
+        }
+        return;
+    }
+    // Offset trap writes to compensate for the chroma filter delay.
+    if (U.link != 0u) {
+        let shift = i32(U.lumaDelay) - i32(lag);
+        for (var i = 0; i < shift; i++) { rf[row + u32(i)] = -40.0; }
+        var sTrap = vec4<f32>(-40.0);
+        for (var i = 0; i < i32(U.n) - shift; i++) {
+            var comp = 0.0;
+            if (i < i32(U.n)) { comp = luma[row + u32(i)]; }
+            let l = biquad(&sTrap, comp, U.nb0, U.nb1, U.nb2, U.na1, U.na2);
+            if (i + shift >= 0) { rf[row + u32(i + shift)] = l; }
+        }
+    }
+    if (U.recLP != 0.0) {
+        var s1 = vec4<f32>(rf[row]);
+        var s2 = s1;
+        for (var i = 0u; i < U.n; i++) {
+            rf[row + i] = biquad(&s2, biquad(&s1, rf[row + i], U.r1b0, U.r1b1, U.r1b2, U.r1a1, U.r1a2),
+                                 U.r2b0, U.r2b1, U.r2b2, U.r2a1, U.r2a2);
         }
     }
     var phase = TAU * tuni(U.seed ^ 0xA5A5u, U.field, i32(y), 1);
     var xPrev = rf[row];
-    var ePrev = rf[row];
+    var ePrev = xPrev;
     for (var i = 0u; i < U.n; i++) {
         let ire = rf[row + i];
         let e = U.emB0 * ire + U.emB1 * xPrev - U.emA1 * ePrev;
         xPrev = ire;
         ePrev = e;
         let ec = clamp(e, U.darkClip, U.whiteClip);
-        let mhz = 3.4 + (ec + 40.0) / 140.0;
+        let mhz = U.fmTip + (ec + 40.0) / U.irePerMHz;
         phase += TAU * mhz * U.dt;
         phase -= TAU * floor(phase / TAU);
         // The FM; the chroma goes under it as each track's head writes it
@@ -420,7 +447,7 @@ fn vcr_tape(@builtin(global_invocation_id) gid: vec3<u32>) {
         let k = kc - 1 + t;
         let c = f32(k) * U.pitchUM;
         let o = max(0.0, min(hi, c + 0.5 * U.trackUM) - max(lo, c - 0.5 * U.trackUM));
-        let share = o / 58.0 * g;
+        let share = o / U.refUM * g;
         let same = (k & 1) == 0;
         gF[t] = select(share * sincf(U.azF * o), share, same);
         gC[t] = select(share * sincf(U.azC * o), share, same);
@@ -472,7 +499,99 @@ fn vcr_magnet(@builtin(global_invocation_id) gid: vec3<u32>) {
         let under = U.chromaLevel * (c2.x * cs.x - c2.y * cs.y);
         acc += gF[k3] * rf[s] + gC[k3] * under;
     }
+    // Rainbow noise: what is left of the recordings before this one. Their
+    // color-under at their own timing: the same carrier (40 cycles a line),
+    // so the old timing is also its phase. Of their tracks, those of this
+    // head's azimuth come back turned the way this head's own are; the
+    // others' color the comb filter cancels, so they are left out.
+    let old = lines[gid.y].oldLevel;
+    if (old > 0.0) {
+        let tx = (f32(gid.x) + 0.5) * U.dt + lines[gid.y].oldShift;
+        let v = f32(gid.y) / f32(U.rows);
+        var sum = 0.0;
+        for (var kb = 0u; kb < OLD_BANDS; kb++) {
+            let b = oldBand(kb, tx, v);
+            if (b.x != 0.0 || b.y != 0.0) {
+                let ao = U.cuStep * b.z / U.dt;
+                let cs = quarter(cos(ao), sin(ao), turns(own, i32(gid.y) + i32(b.w)));
+                sum += b.x * cs.x - b.y * cs.y;
+            }
+        }
+        acc += (gC[0] + gC[1] + gC[2]) * old * U.chromaLevel * sum;
+    }
     mag[gid.y * U.n + gid.x] = vec2<f32>(acc, a.x);
+}
+
+// ---- rainbow noise: the recordings that were there before ----
+// What is left of them comes as bands (the Mac's oldBand; rainbow.rs): band
+// `k`'s color at the old timing `tx` (µs), `v` of the way down the picture.
+// Returns the color (xy), where in its own line that is (z, µs: also its
+// carrier's phase) and how many lines along (w). As Intensity rises more of
+// them are there: 0 the last recording's burst (the stripe, 2.5 µs); 1-3 the
+// bursts of recordings before it, fainter, each at its own timing, drifting
+// and wandering on its own; 4-5 things in the old picture with strong color,
+// 3.5-8 µs wide; 6-7 large ones, 9-20 µs. The picture's things have soft,
+// uneven edges, don't fill the height, sway a little, and change place, size
+// and hue when the old recording cuts to another shot.
+const OLD_BANDS: u32 = 8u;
+fn oldBand(k: u32, tx: f32, v: f32) -> vec4<f32> {
+    let s = U.seed ^ 0x52414eu;
+    let key = 300u + 16u * k;
+    let amt = U.oldAmount;
+    let t = U.oldTime;
+    var start = BURST_S;
+    var width = BURST_E - BURST_S;
+    var off = 0.0;
+    var soft = 0.0;
+    var gate = 0.0;
+    var c = BURST_DIR * U.burstAmp;
+    if (k == 0u) {
+        gate = saturate(amt / 0.08);
+    } else if (k < 4u) {
+        gate = saturate((amt - (0.2 + 0.25 * f32(k - 1u))) / 0.12);
+        if (gate <= 0.0) { return vec4<f32>(0.0); }
+        gate *= 0.35 + 0.45 * tuni(s, key, 0, 0);
+        let tw = t * 0.35;
+        let ti = i32(floor(tw));
+        off = U.lineUS * tuni(s, key + 1u, 0, 0) + t * 90.0 * (tuni(s, key + 2u, 0, 0) - 0.5)
+            + 8.0 * (2.0 * noise1(s, key + 3u, ti, tw - f32(ti)) - 1.0);
+    } else {
+        let wide = k >= 6u;
+        var th = 0.35;
+        if (k == 5u) { th = 0.6; }
+        if (k == 6u) { th = 0.78; }
+        if (k == 7u) { th = 0.9; }
+        gate = saturate((amt - th) / 0.12);
+        if (gate <= 0.0) { return vec4<f32>(0.0); }
+        let te = t / (1.5 + 3.5 * tuni(s, key, 0, 0)) + tuni(s, key + 1u, 0, 0);
+        let e = i32(floor(te));
+        width = select(3.5 + 4.5 * tuni(s, key + 2u, e, 0), 9.0 + 11.0 * tuni(s, key + 2u, e, 0), wide);
+        let tw = t * 0.5;
+        let ti = i32(floor(tw));
+        let y1 = v * 3.0;
+        let y2 = v * 9.0;
+        let y3 = v * 2.5;
+        let i1 = i32(floor(y1));
+        let i2 = i32(floor(y2));
+        let i3 = i32(floor(y3));
+        let wob = (2.0 * noise1(s, key + 5u, i1 + e * 37, y1 - f32(i1)) - 1.0)
+            + 0.5 * (2.0 * noise1(s, key + 6u, i2 + e * 53, y2 - f32(i2)) - 1.0);
+        start = ACT_S + (ACT_L - width) * tuni(s, key + 3u, e, 0)
+            + select(1.5, 3.0, wide) * (2.0 * noise1(s, key + 4u, ti, tw - f32(ti)) - 1.0)
+            + select(1.0, 2.5, wide) * wob;
+        gate *= smoothstep(0.3, 0.5, noise1(s, key + 7u, i3 + e * 71, y3 - f32(i3)));
+        let ph = 6.2831853 * tuni(s, key + 8u, e, 0);
+        c = (1.1 + 0.7 * tuni(s, key + 9u, e, 0)) * U.burstAmp * vec2<f32>(cos(ph), sin(ph));
+        soft = 0.6;
+    }
+    let w = (tx + off) / U.lineUS;
+    let wl = floor(w);
+    let uo = (w - wl) * U.lineUS;
+    var inside = select(0.0, 1.0, uo >= start && uo < start + width);
+    if (soft > 0.0) {
+        inside = smoothstep(start - soft, start + soft, uo) * (1.0 - smoothstep(start + width - soft, start + width + soft, uo));
+    }
+    return vec4<f32>(c * (gate * inside), uo, wl);
 }
 
 // ---- 4: the head reads it: spacing and gap losses, plus noise ----
@@ -503,17 +622,28 @@ fn vcr_play(@builtin(global_invocation_id) gid: vec3<u32>) {
 // ---- 5: the FM band as an analytic signal ----
 @compute @workgroup_size(64)
 fn vcr_fmband(@builtin(global_invocation_id) gid: vec3<u32>) {
-    if (gid.x >= U.n || gid.y >= U.rows) { return; }
+    let start = 4u * gid.x;
+    if (start >= U.n || gid.y >= U.rows) { return; }
     let row = gid.y * U.n;
-    let i = i32(gid.x);
+    let i = i32(start);
     let R = i32(U.fmReach);
     let last = i32(U.n) - 1;
-    var acc = vec2<f32>(0.0);
+    // Slide one sample per tap. Adjacent sums keep the scalar tap order.
+    var window = vec4<f32>(pb[row + u32(min(i + R + 1, last))],
+                           pb[row + u32(min(i + R + 2, last))],
+                           pb[row + u32(min(i + R + 3, last))], 0.0);
+    var re = vec4<f32>(0.0);
+    var im = vec4<f32>(0.0);
     for (var k = -R; k <= R; k++) {
         let j = clamp(i - k, 0, last);
-        acc += taps[u32(k + R)] * pb[row + u32(j)];
+        window = vec4<f32>(pb[row + u32(j)], window.xyz);
+        let tap = taps[u32(k + R)];
+        re += tap.x * window;
+        im += tap.y * window;
     }
-    zb[row + u32(i)] = acc;
+    for (var j = 0u; j < 4u && start + j < U.n; j++) {
+        zb[row + start + j] = vec2<f32>(re[j], im[j]);
+    }
 }
 
 fn biquad(s: ptr<function, vec4<f32>>, x: f32, b0: f32, b1: f32, b2: f32, a1: f32, a2: f32) -> f32 {
@@ -523,37 +653,96 @@ fn biquad(s: ptr<function, vec4<f32>>, x: f32, b0: f32, b1: f32, b2: f32, a1: f3
     return y;
 }
 
-// ---- 6: the deck's electronics, along each line ----
+// Independent FM and color-under samples. Recursive filters follow in
+// scan order in vcr_line.
+@compute @workgroup_size(64)
+fn vcr_demod(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.x;
+    let y = gid.y;
+    if (i >= U.n || y >= U.rows) { return; }
+    let row = y * U.n;
+    let prev = zb[row + select(0u, i - 1u, i > 0u)];
+    let c = zb[row + i];
+    let dphi = atan2(prev.x * c.y - prev.y * c.x, prev.x * c.x + prev.y * c.y);
+    let mhz = clamp(dphi / (TAU * U.dt), U.fmLo, U.fmHi);
+    luma[row + i] = (mhz - U.fmTip) * U.irePerMHz - 40.0;
+    // Color-under: mix down, turning this line's phase back the way the
+    // head's own track turned it, then zero-phase low-pass twice.
+    // Tape and head wear don't fade the color (DeckParams::color_boost):
+    // the color path hears this line's playback raised to what a new tape
+    // and head would give. The head's noise (recomputed: the same samples
+    // vcr_play added) comes up only by the head's own share (colorNoise), as
+    // under a deck's ACC: a worn head's color gets noisy, a worn tape's
+    // doesn't. The picture keeps its worn signal.
+    // The carrier it is mixed down with follows the tape's timing (the deck
+    // locks it to the sync pulses coming off the tape). Where the timing has
+    // just jumped it hasn't caught up yet, and the color comes back turned by
+    // what it is still out by: colorPhase, changing along the line as it
+    // closes the gap.
+    let q = turns(select(-1, 1, lines[y].head == 0u), i32(y));
+    let boost = lines[y].colorBoost;
+    let rise = lines[y].colorNoise;
+    let ph0 = lines[y].colorPhase;
+    let phs = lines[y].colorSlope * U.dt;
+    let a = U.cuStep * f32(i) + ph0 + phs * (f32(i) + 0.5);
+    let cs = quarter(cos(a), sin(a), q);
+    var x = pb[row + i];
+    if (boost != 1.0) { x = boost * x - (boost - rise) * U.noise * gaussn(U.seed ^ 0x51u, U.field, i32(i), i32(y)); }
+    chroma[row + i] = x * vec2<f32>(cs.x, -cs.y);
+}
+
+// Three independent lanes per line. Reuse rf for the canceller and
+// picture, pb for dropout flags. Both buffers are free after demodulation.
 @compute @workgroup_size(64)
 fn vcr_line(@builtin(global_invocation_id) gid: vec3<u32>) {
     let y = gid.x;
     if (y >= U.rows) { return; }
     let row = y * U.n;
     let N = U.n;
-    // The detector follows the envelope's recent peak (~30 µs decay), so it
-    // reacts to sudden drops, not to a uniformly weak signal.
-    var prev = zb[row];
-    var env = length(prev);
-    var refl = env;
-    for (var i = 0u; i < min(N, 120u); i++) { refl = max(refl, length(zb[row + i])); }
-    var flagged = false;
-    var hold = 0;
-    for (var i = 0u; i < N; i++) {
-        let c = zb[row + i];
-        let dphi = atan2(prev.x * c.y - prev.y * c.x, prev.x * c.x + prev.y * c.y);
-        prev = c;
-        let mhz = clamp(dphi / (TAU * U.dt), 1.0, 7.5);
-        luma[row + i] = (mhz - 3.4) * 140.0 - 40.0;
-        env += U.docStep * (length(c) - env);
-        refl = select(refl * 0.99885, refl + 0.05 * (env - refl), env > refl);
-        // Floors against the head's own noise (a narrow LP or EP head's
-        // carrier and noise are both lower): below them it is noise.
-        let on = max(0.9 * U.noise, U.docOn * refl);
-        let off = max(1.36 * U.noise, U.docOff * refl);
-        if (flagged) {
-            if (env > off) { hold -= 1; if (hold <= 0) { flagged = false; } } else { hold = 14; }
-        } else if (env < on) { flagged = true; hold = 14; }
-        chroma[row + i] = vec2<f32>(select(0.0, 1.0, flagged), 0.0);
+    if (gid.y == 1u) {
+        for (var round = 0; round < 2; round++) {
+            var sr = vec4<f32>(0.0);
+            var si = vec4<f32>(0.0);
+            for (var i = 0u; i < N; i++) {
+                let c = chroma[row + i];
+                chroma[row + i] = vec2<f32>(biquad(&sr, c.x, U.cb0, U.cb1, U.cb2, U.ca1, U.ca2),
+                                            biquad(&si, c.y, U.cb0, U.cb1, U.cb2, U.ca1, U.ca2));
+            }
+            sr = vec4<f32>(0.0);
+            si = vec4<f32>(0.0);
+            for (var i = i32(N) - 1; i >= 0; i--) {
+                let c = chroma[row + u32(i)];
+                chroma[row + u32(i)] = vec2<f32>(biquad(&sr, c.x, U.cb0, U.cb1, U.cb2, U.ca1, U.ca2),
+                                                 biquad(&si, c.y, U.cb0, U.cb1, U.cb2, U.ca1, U.ca2));
+            }
+        }
+        // Mixing halves the amplitude; recover chroma units.
+        let k = 2.0 / U.chromaLevel;
+        for (var i = 0u; i < N; i++) { chroma[row + i] *= k; }
+        return;
+    }
+    if (gid.y == 2u) {
+        // The detector follows the envelope's recent peak (~30 µs decay), so it
+        // reacts to sudden drops, not to a uniformly weak signal.
+        var env = length(zb[row]);
+        var refl = env;
+        for (var i = 0u; i < min(N, 120u); i++) { refl = max(refl, length(zb[row + i])); }
+        var flagged = false;
+        var hold = 0;
+        for (var i = 0u; i < N; i++) {
+            let c = zb[row + i];
+            env += U.docStep * (length(c) - env);
+            refl = select(refl * 0.99885, refl + 0.05 * (env - refl), env > refl);
+            // Floors against the head's own noise (a narrow LP or EP head's
+            // carrier and noise are both lower): below them it is noise.
+            let on = max(0.9 * U.noise, U.docOn * refl);
+            let off = max(1.36 * U.noise, U.docOff * refl);
+            if (flagged) {
+                if (env > off) { hold -= 1; if (hold <= 0) { flagged = false; } } else { hold = 14; }
+            } else if (env < on) { flagged = true; hold = 14; }
+            pb[row + i] = select(0.0, 1.0, flagged);
+        }
+        return;
     }
     // Luma: zero-phase low-pass (two sections forward, then backward),
     // de-emphasis, and the noise canceller.
@@ -578,58 +767,20 @@ fn vcr_line(@builtin(global_invocation_id) gid: vec3<u32>) {
         xp = x;
         yp = v;
         luma[row + i] = v;
-        // (The canceller's low-pass, forward; chroma.y is free here.)
+        // The canceller's low-pass, forward.
         low += U.ncStep * (v - low);
-        chroma[row + i] = vec2<f32>(chroma[row + i].x, low);
+        rf[row + i] = low;
     }
     // The canceller: what lies above its corner, clipped, comes off. (Its
     // low-pass runs both ways, as the luma filter does, so what it takes
     // from an edge it takes evenly from both sides.)
-    low = chroma[row + N - 1u].y;
+    low = rf[row + N - 1u];
     for (var i = i32(N) - 1; i >= 0; i--) {
-        low += U.ncStep * (chroma[row + u32(i)].y - low);
+        low += U.ncStep * (rf[row + u32(i)] - low);
         var v = luma[row + u32(i)];
         v -= clamp(v - low, -U.ncClip, U.ncClip);
-        // Flagged samples are stored as v + 10000 (decoded in vcr_out).
-        luma[row + u32(i)] = select(v, v + 10000.0, chroma[row + u32(i)].x > 0.5);
+        rf[row + u32(i)] = v;
     }
-    // Color-under: mix down, turning this line's phase back the way the
-    // head's own track turned it, then zero-phase low-pass twice.
-    // Tape and head wear don't fade the color (DeckParams::color_boost):
-    // the color path hears this line's playback raised to what a new tape
-    // and head would give. The head's noise (recomputed: the same samples
-    // vcr_play added) comes up only by the head's own share (colorNoise), as
-    // under a deck's ACC: a worn head's color gets noisy, a worn tape's
-    // doesn't. The picture keeps its worn signal.
-    let q = turns(select(-1, 1, lines[y].head == 0u), i32(y));
-    let boost = lines[y].colorBoost;
-    let rise = lines[y].colorNoise;
-    for (var i = 0u; i < N; i++) {
-        let a = U.cuStep * f32(i);
-        let cs = quarter(cos(a), sin(a), q);
-        var x = pb[row + i];
-        if (boost != 1.0) { x = boost * x - (boost - rise) * U.noise * gaussn(U.seed ^ 0x51u, U.field, i32(i), i32(y)); }
-        chroma[row + i] = x * vec2<f32>(cs.x, -cs.y);
-    }
-    for (var round = 0; round < 2; round++) {
-        var sr = vec4<f32>(0.0);
-        var si = vec4<f32>(0.0);
-        for (var i = 0u; i < N; i++) {
-            let c = chroma[row + i];
-            chroma[row + i] = vec2<f32>(biquad(&sr, c.x, U.cb0, U.cb1, U.cb2, U.ca1, U.ca2),
-                                        biquad(&si, c.y, U.cb0, U.cb1, U.cb2, U.ca1, U.ca2));
-        }
-        sr = vec4<f32>(0.0);
-        si = vec4<f32>(0.0);
-        for (var i = i32(N) - 1; i >= 0; i--) {
-            let c = chroma[row + u32(i)];
-            chroma[row + u32(i)] = vec2<f32>(biquad(&sr, c.x, U.cb0, U.cb1, U.cb2, U.ca1, U.ca2),
-                                             biquad(&si, c.y, U.cb0, U.cb1, U.cb2, U.ca1, U.ca2));
-        }
-    }
-    // Mixing halves the amplitude; recover chroma units.
-    let k = 2.0 / U.chromaLevel;
-    for (var i = 0u; i < N; i++) { chroma[row + i] *= k; }
 }
 
 // ---- 6b: the comb filter ----
@@ -639,19 +790,43 @@ fn vcr_line(@builtin(global_invocation_id) gid: vec3<u32>) {
 // reversed on alternate lines, and cancels.
 @compute @workgroup_size(64)
 fn vcr_comb(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.x;
+    let y = gid.y;
+    if (i >= U.n || y >= U.rows) { return; }
+    // Aperture correction and dropout tagging, now parallel per sample.
+    let row = y * U.n;
+    var v = rf[row + i];
+    if (U.sharp != 0.0) {
+        let left = i - min(i, U.sharpStep);
+        let right = min(i + U.sharpStep, U.n - 1u);
+        let side = 0.5 * (rf[row + left] + rf[row + right]);
+        v += U.sharp * (v - side);
+    }
+    luma[row + i] = select(v, v + 10000.0, pb[row + i] > 0.5);
+    let prev = select(y, y - 1u, y > 0u);
+    combed[y * U.n + i] = 0.5 * (chroma[y * U.n + i] + chroma[prev * U.n + i]);
+}
+
+// The detector checks the enclosing whole samples, the average only the
+// centers inside the gate, in the same summation order.
+@compute @workgroup_size(64)
+fn vcr_burst(@builtin(global_invocation_id) gid: vec3<u32>) {
     let y = gid.x;
     if (y >= U.rows) { return; }
+    let b0 = u32((BURST_S + 0.3) / U.dt);
+    let b1 = min(U.n, u32((BURST_E - 0.3) / U.dt) + 1u);
     let row = y * U.n;
     let prev = select(y, y - 1u, y > 0u) * U.n;
     var b = vec2<f32>(0.0);
     var cnt = 0;
-    for (var i = 0u; i < U.n; i++) {
-        let c = 0.5 * (chroma[row + i] + chroma[prev + i]);
-        combed[row + i] = c;
+    var lost = false;
+    for (var i = b0; i < b1; i++) {
         let u = (f32(i) + 0.5) * U.dt;
-        if (u >= BURST_S + 0.3 && u < BURST_E - 0.3) { b += c; cnt++; }
+        if (u >= BURST_S + 0.3 && u < BURST_E - 0.3) { b += combed[row + i]; cnt++; }
+        lost = lost || luma[row + i] > 5000.0 || luma[prev + i] > 5000.0;
     }
     burst[y] = b / f32(max(cnt, 1));
+    color[y] = vec4<f32>(0.0, 0.0, 0.0, select(0.0, 1.0, lost));
 }
 
 // ---- 7: ACC, APC and color killer, down the field ----
@@ -665,18 +840,12 @@ fn vcr_acc(@builtin(global_invocation_id) gid: vec3<u32>) {
     var killer = 1.0;
     var level = -1.0;
     var on = true;
-    let b0 = u32((BURST_S + 0.3) / U.dt);
-    let b1 = min(U.n, u32((BURST_E - 0.3) / U.dt) + 1u);
     for (var y = 0u; y < U.rows; y++) {
         // A dropout over the burst (on this line or the one the comb filter
         // averaged it with, as the dropout detector flagged it): the loops
         // hold rather than chase a burst that isn't there (chasing it, ACC
         // turned the next lines' color up as far as 20x).
-        var lost = false;
-        let prev = select(y, y - 1u, y > 0u);
-        for (var i = b0; i < b1 && !lost; i++) {
-            lost = luma[y * U.n + i] > 5000.0 || luma[prev * U.n + i] > 5000.0;
-        }
+        var lost = color[y].w > 0.5;
         let b = burst[y];
         let m = length(b);
         // Nor do they follow a burst that dips for a line or two (a shallow
@@ -713,11 +882,9 @@ fn vcr_out(@builtin(global_invocation_id) gid: vec3<u32>) {
     n1 = min(n1, i32(U.n));
     var ire = 0.0;
     var c = vec2<f32>(0.0);
-    var dropoutHit = false;
     for (var i = n0; i < n1; i++) {
         var v = luma[gid.y * U.n + u32(i)];
         if (v > 5000.0) {
-            dropoutHit = true;
             v -= 10000.0;
             // With compensation the deck replays the line before from its
             // one-line delay — that line's own output, so a tall flaw
@@ -739,22 +906,5 @@ fn vcr_out(@builtin(global_invocation_id) gid: vec3<u32>) {
     let rc = color[gid.y];
     let iq = vec2<f32>(c.x * rc.x - c.y * rc.y, c.x * rc.y + c.y * rc.x) * rc.z;
     let yiq = vec3<f32>((ire - 7.5) / 92.5, iq.x, iq.y);
-    var rgb = clamp(yiq2rgb(yiq), vec3<f32>(0.0), vec3<f32>(1.0));
-    // Above 800% the oxide layer is treated as effectively gone: every
-    // output sample becomes a dropout, with a deterministic horizontal grain.
-    if (U.dropouts >= 8.8) { dropoutHit = true; }
-    if (dropoutHit && (U.pad0 & 0x01000000u) != 0u) {
-        let tint = vec3<f32>(f32((U.pad0 >> 16u) & 255u), f32((U.pad0 >> 8u) & 255u), f32(U.pad0 & 255u)) / 255.0;
-        if (U.dropouts >= 8.8) {
-            let grain = tuni(U.seed, 99u, i32(gid.x / 6u), i32(gid.y / 2u));
-            rgb = tint * (0.48 + 0.52 * grain);
-        } else {
-            rgb = mix(rgb, tint, 0.78);
-        }
-    } else if (dropoutHit && U.dropouts >= 8.8) {
-        let grain = tuni(U.seed, 99u, i32(gid.x / 6u), i32(gid.y / 2u));
-        let level = select(0.0, 1.0, grain >= 0.5);
-        rgb = vec3<f32>(level);
-    }
-    textureStore(dst, vec2<i32>(gid.xy), vec4<f32>(rgb, 1.0));
+    textureStore(dst, vec2<i32>(gid.xy), vec4<f32>(clamp(yiq2rgb(yiq), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0));
 }

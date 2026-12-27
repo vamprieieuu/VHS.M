@@ -3,7 +3,7 @@ name = "vhs-m-ae"
 version = "0.1.0"
 edition = "2021"
 description = "VHS.M native After Effects effect backed by the NTSCRT engine"
-license = "MIT"
+license = "GPL-3.0-or-later"
 publish = false
 
 [lib]
