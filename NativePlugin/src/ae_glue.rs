@@ -3656,7 +3656,7 @@ fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
     let amount = values.get("manual_search_tape_amount").clamp(0.0, 1.0) as f32;
     let thickness = values.get("manual_search_thickness").clamp(0.01, 1.0) as f32;
     let strength = values.get("manual_search_strength").clamp(0.0, 1.0) as f32;
-    let color = manual_search_hue_rgb(values.get("manual_search_color").clamp(0.0, 360.0) as f32);
+    let color_level = values.get("manual_search_color").clamp(0.0, 1.0) as f32;
     if strength <= 0.0001 { return; }
     let line_count = (1.0 + amount * height.saturating_sub(1) as f32).round() as usize;
     let spacing = height as f32 / line_count.max(1) as f32;
@@ -3675,10 +3675,15 @@ fn apply_manual_search(image: &mut Image, frame: i64, look: &Look) {
             if local > coverage { continue; }
             let shape = (nx * 23.0 + ny * 4.0 + time * 11.0 + cell * 1.37).sin();
             let alpha = (strength * (0.82 + 0.18 * shape.abs())).clamp(0.0, 1.0);
+            // The line carries its own evolving color; zero makes the lines
+            // black without changing any pixels outside the search itself.
+            let hue = (190.0 + cell * 21.0 + time * 55.0 + nx * 10.0).rem_euclid(360.0);
+            let color = manual_search_hue_rgb(hue);
             let i = (y * width + x) * 4;
             for channel in 0..3 {
                 let old = image.rgba[i + channel] as f32 / 255.0;
-                image.rgba[i + channel] = ((old * (1.0 - alpha) + color[channel] * alpha) * 255.0)
+                let signal = color[channel] * color_level;
+                image.rgba[i + channel] = ((old * (1.0 - alpha) + signal * alpha) * 255.0)
                     .round().clamp(0.0, 255.0) as u8;
             }
         }
@@ -3738,6 +3743,28 @@ mod manual_search_tests {
         assert!(changed(&dense)>changed(&sparse)*10);
         assert_eq!(changed(&dense),128*64);
     }
+    #[test]
+    fn zero_search_color_blackens_only_manual_search_lines() {
+        let mut look=Look::default();
+        look.glitch_values.values.insert("search_main".into(),0.0);
+        look.glitch_values.values.insert("search_manual".into(),1.0);
+        look.glitch_values.values.insert("manual_search_tape_amount".into(),0.0);
+        look.glitch_values.values.insert("manual_search_thickness".into(),0.08);
+        look.glitch_values.values.insert("manual_search_strength".into(),1.0);
+        look.glitch_values.values.insert("manual_search_speed_x".into(),0.0);
+        look.glitch_values.values.insert("manual_search_speed_y".into(),0.0);
+        look.glitch_values.values.insert("manual_search_color".into(),0.0);
+        let mut image=manual_search_test_frame(64,48);
+        let original=image.rgba.clone();
+        apply_manual_search(&mut image,0,&look);
+        assert_ne!(image.rgba,original);
+        assert!(image.rgba.chunks_exact(4).zip(original.chunks_exact(4))
+            .all(|(after,before)| after[3]==before[3]));
+        assert!(image.rgba.chunks_exact(4).zip(original.chunks_exact(4))
+            .any(|(after,before)| after[..3] != before[..3] && after[0]==0 && after[1]==0 && after[2]==0),
+            "zero Search Color must make the generated search line black");
+    }
+
     #[test]
     fn main_search_wins_if_both_toggles_are_on() {
         let mut look=Look::default();
