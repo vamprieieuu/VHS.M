@@ -37,6 +37,8 @@ pub struct TransportParams {
     pub tracking: f64,
     /// Picture search multiple (1 = normal play).
     pub search: f64,
+    /// Selects how picture-search track crossings move from field to field.
+    pub search_pattern: i64,
     pub format: TapeFormat,
 }
 
@@ -59,7 +61,9 @@ impl TransportParams {
             // nearly all of it).
             flutter: super::tape::amount("transport_flutter", s.get("transport_flutter").clamp(0.0, 1.0) as f32) as f64,
             tracking: if k < 0.0 { -1.0 } else { 1.0 } * (1.0 - (1.0 - k.abs()) * (1.0 - k.abs())),
-            search: s.get("search_speed").clamp(1.0, 9.0),
+            search: (1.0 + (s.get("search_speed").clamp(1.0, 9.0) - 1.0)
+                * s.get("search_strength").clamp(0.0, 1.0)).clamp(1.0, 9.0),
+            search_pattern: s.get("search_pattern").round().clamp(0.0, 3.0) as i64,
             format: TapeFormat::new(s),
         }
     }
@@ -377,7 +381,13 @@ impl TransportSimulator {
             // sweep starts n−1 tracks on from the last.
             let prev = self.s.fields.back().copied();
             self.s.phase = prev.map(|e| wrap2(e.phase + e.rate)).unwrap_or(0.0);
-            self.s.rate = p.search - 1.0;
+            let rate = p.search - 1.0;
+            self.s.rate = match p.search_pattern {
+                1 if posmod(f, 2) != 0 => -rate,
+                2 => -rate,
+                3 => rate * 2.0,
+                _ => rate,
+            };
             self.s.kick = 0.0;
         } else {
             if self.s.rate != 0.0 || self.s.phase != 0.0 {
@@ -444,6 +454,28 @@ mod tests {
             s.values.insert(k.to_string(), *v);
         }
         s
+    }
+
+    #[test]
+    fn search_strength_and_pattern_drive_the_transport() {
+        let l = Raster::new(320, 240).total_lines();
+        let s = settings(&[("search_speed", 5.0), ("search_strength", 0.5)]);
+        let p = TransportParams::new(&s);
+        assert!((p.search - 3.0).abs() < 1e-9);
+        assert_eq!(p.search_pattern, 0);
+        let mut original = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &s);
+        original.field_step(0);
+        assert!((original.search(0).1 - 2.0).abs() < 1e-9);
+        let reverse = settings(&[("search_speed", 5.0), ("search_strength", 0.5), ("search_pattern", 2.0)]);
+        let mut reverse_sim = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &reverse);
+        reverse_sim.field_step(0);
+        assert!((reverse_sim.search(0).1 + 2.0).abs() < 1e-9);
+        let alternating = settings(&[("search_speed", 5.0), ("search_strength", 0.5), ("search_pattern", 1.0)]);
+        let mut alternating_sim = TransportSimulator::new(l, Simulator::DEFAULT_SEED, &alternating);
+        alternating_sim.field_step(0);
+        alternating_sim.field_step(1);
+        assert!((alternating_sim.search(0).1 - 2.0).abs() < 1e-9);
+        assert!((alternating_sim.search(1).1 + 2.0).abs() < 1e-9);
     }
 
     #[test]

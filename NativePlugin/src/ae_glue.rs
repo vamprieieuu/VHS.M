@@ -713,7 +713,7 @@ fn build_controls() -> Result<ControlSet, String> {
     for p in GLITCH_PARAMS.iter().filter(|p| p.group == GlitchGroup::Deck && p.id != "vcr") {
         if GLITCH_HIDDEN.contains(&p.id) { continue; }
         let kind = glitch_control_kind(p.kind, p.default);
-        if matches!(p.id, "deck_sharpness" | "both_fields") {
+        if matches!(p.id, "deck_sharpness" | "both_fields" | "search_strength" | "search_pattern" | "search_color") {
             extended_deck.push((p.label.to_string(), Binding::Glitch(p.id.into()), kind));
         } else if p.id == "head_switch" {
             push_control(&mut groups, &mut all, &mut id, 1, "VCR head-switch amount", Binding::Glitch(p.id.into()), kind);
@@ -1292,7 +1292,6 @@ fn tape_choice_entries() -> Vec<(String, Option<usize>)> {
     let mut entries = tape_preset_indices().into_iter()
         .filter_map(|index| PRESETS.get(index).map(|(name, _)| (name.to_string(), Some(index))))
         .collect::<Vec<_>>();
-    entries.push(("RV Dark Capture".to_string(), None));
     entries.sort_by(|a, b| {
         let a_alpha = a.0.chars().next().is_some_and(|c| c.is_alphabetic());
         let b_alpha = b.0.chars().next().is_some_and(|c| c.is_alphabetic());
@@ -1382,7 +1381,7 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             look.ntsc_enabled = Some(true);
         }
         if let Some(enabled) = glitch.noise_enabled { look.noise_enabled = Some(enabled); }
-        for key in ["native_tracking", "tracking_blend_in", "noise_blend_in", "tape_wrinkle", "vhs_glitch_finish"] {
+        for key in ["native_tracking", "tracking_blend_in", "noise_blend_in", "tape_wrinkle", "vhs_glitch_finish", "screen_damage"] {
             if let Some(value) = glitch.raw.get(key) { look.raw.insert(key.to_string(), value.clone()); }
         }
         // Non-default VCR/TV parameters override the selected tape's matching
@@ -1403,10 +1402,12 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
                     for (key, value) in &glitch_key.glitch {
                         existing.glitch.insert(key.clone(), value.clone());
                     }
+                    for (key, value) in &glitch_key.ntsc {
+                        existing.ntsc.insert(key.clone(), value.clone());
+                    }
                 } else {
                     let mut key = glitch_key.clone();
                     key.shader.clear();
-                    key.ntsc.clear();
                     key.digital.clear();
                     look.keys.push(key);
                 }
@@ -1415,6 +1416,36 @@ fn selected_look(params: &ae::Parameters<ParamID>) -> Result<Look, ae::Error> {
             look.timeline_enabled = Some(glitch.timeline_enabled.unwrap_or(true));
             look.timeline_duration = glitch.timeline_duration.or(look.timeline_duration);
             look.timeline_fps = glitch.timeline_fps.or(look.timeline_fps);
+        }
+        if let Some(gt) = glitch.raw.get("timeline").and_then(Value::as_object) {
+            if let Some(source_keys) = gt.get("keys").and_then(Value::as_array) {
+                let mut timeline = look.raw.get("timeline").and_then(Value::as_object).cloned().unwrap_or_default();
+                let mut destination = timeline.get("keys").and_then(Value::as_array).cloned().unwrap_or_default();
+                for source_key in source_keys {
+                    let Some(screen) = source_key.get("screen_damage") else { continue; };
+                    let Some(t) = source_key.get("t").and_then(Value::as_f64) else { continue; };
+                    if let Some(existing) = destination.iter_mut().find(|key|
+                        key.get("t").and_then(Value::as_f64).is_some_and(|at| (at - t).abs() < 1e-7)) {
+                        if let Some(object) = existing.as_object_mut() {
+                            let mut merged = object.get("screen_damage").and_then(Value::as_object).cloned().unwrap_or_default();
+                            if let Some(source) = screen.as_object() {
+                                for (key, value) in source { merged.insert(key.clone(), value.clone()); }
+                            }
+                            object.insert("screen_damage".into(), Value::Object(merged));
+                        }
+                    } else { destination.push(source_key.clone()); }
+                }
+                destination.sort_by(|a,b| a.get("t").and_then(Value::as_f64).unwrap_or(0.0)
+                    .total_cmp(&b.get("t").and_then(Value::as_f64).unwrap_or(0.0)));
+                timeline.insert("keys".into(), Value::Array(destination));
+                for key in ["enabled", "duration", "fps"] {
+                    if let Some(value) = gt.get(key) { timeline.insert(key.into(), value.clone()); }
+                }
+                look.raw.insert("timeline".into(), Value::Object(timeline));
+            }
+            look.timeline_enabled = gt.get("enabled").and_then(Value::as_bool).or(look.timeline_enabled);
+            look.timeline_duration = gt.get("duration").and_then(Value::as_f64).or(look.timeline_duration);
+            look.timeline_fps = gt.get("fps").and_then(Value::as_u64).map(|v| v.clamp(1,120) as u32).or(look.timeline_fps);
         }
         if let Some(section) = glitch.raw.get("glitch") {
             look.raw.insert("glitch".into(), section.clone());
@@ -2599,6 +2630,33 @@ fn update_native_tracking_mode(native: &mut Map<String, Value>, mode: f64) {
     native.insert("enabled".into(), Value::Bool(mode > 0.0));
 }
 
+fn activate_glitch_parent(look: &mut Look, key: &str, value: f64) {
+    if value.abs() <= 1e-7 { return; }
+    if key != "vcr" && key != "rf" {
+        if let Some(param) = ntscrt_engine::glitch::params::param(key) {
+            match param.group {
+                GlitchGroup::Reception => {
+                    look.glitch_values.values.insert("rf".into(),1.0);
+                    for frame in &mut look.keys { frame.glitch.insert("rf".into(),Value::from(1.0)); }
+                }
+                GlitchGroup::Tape | GlitchGroup::Deck => {
+                    look.glitch_values.values.insert("vcr".into(),1.0);
+                    for frame in &mut look.keys { frame.glitch.insert("vcr".into(),Value::from(1.0)); }
+                }
+            }
+        }
+    }
+    if matches!(key,"rainbow_intensity"|"rainbow_color") {
+        look.glitch_values.values.insert("rainbow_noise".into(),1.0);
+        look.glitch_values.values.insert("vcr".into(),1.0);
+        for frame in &mut look.keys {
+            frame.glitch.insert("rainbow_noise".into(),Value::from(1.0));
+            frame.glitch.insert("vcr".into(),Value::from(1.0));
+        }
+    }
+    look.glitch_enabled = true;
+}
+
 fn apply_controls(
     look: &mut Look,
     set: &ControlSet,
@@ -2940,6 +2998,7 @@ fn apply_controls(
                 if key == "head_switch" && stored > 0.0 {
                     enable_original_head_switching(look);
                 }
+                activate_glitch_parent(look,key,stored);
                 for keyframe in &mut look.keys { keyframe.glitch.insert(key.clone(), Value::from(stored)); }
             }
             Binding::ShaderEnabled => look.shader_enabled = Some(value >= 0.5),
@@ -3474,36 +3533,71 @@ fn date_stamp_text(look: &Look) -> String {
     }
 }
 
-fn screen_damage_config(look: &Look, time_seconds: f32) -> crate::screen_damage::Config {
+fn screen_damage_values(look: &Look, frame: i64) -> Map<String, Value> {
+    let mut values = look.raw.get("screen_damage").and_then(Value::as_object).cloned().unwrap_or_default();
+    if !look.timeline_enabled.unwrap_or(false) { return values; }
+    let Some(timeline) = look.raw.get("timeline").and_then(Value::as_object) else { return values; };
+    let Some(raw_keys) = timeline.get("keys").and_then(Value::as_array) else { return values; };
+    let fps = look.timeline_fps.unwrap_or(30).max(1) as f64;
+    let duration = look.timeline_duration.unwrap_or(2.0).max(0.1);
+    let t = (frame.max(0) as f64 / fps / duration).rem_euclid(1.0);
+    let mut keys: Vec<(f64, Map<String, Value>)> = raw_keys.iter().filter_map(|key| {
+        Some((key.get("t")?.as_f64()?.clamp(0.0,1.0), key.get("screen_damage")?.as_object()?.clone()))
+    }).collect();
+    if keys.is_empty() { return values; }
+    keys.sort_by(|a,b| a.0.total_cmp(&b.0));
+    let (left,right,u) = if t <= keys[0].0 { (&keys[0].1,&keys[0].1,0.0) }
+    else if t >= keys[keys.len()-1].0 { (&keys[keys.len()-1].1,&keys[keys.len()-1].1,0.0) }
+    else {
+        let index = (0..keys.len()-1).find(|i| t >= keys[*i].0 && t <= keys[*i+1].0).unwrap_or(0);
+        let span = (keys[index+1].0-keys[index].0).max(1e-9);
+        (&keys[index].1,&keys[index+1].1,((t-keys[index].0)/span).clamp(0.0,1.0))
+    };
+    for (key,value) in left { values.insert(key.clone(),value.clone()); }
+    if u > 0.0 {
+        for (key,a) in left {
+            if matches!(key.as_str(),"enabled"|"mode"|"date_enabled"|"osd_enabled"|"osd_text"|"osd_font") { continue; }
+            if let (Some(x),Some(y)) = (a.as_f64(),right.get(key).and_then(Value::as_f64)) {
+                values.insert(key.clone(),Value::from(x+(y-x)*u));
+            }
+        }
+    }
+    values
+}
+
+fn screen_damage_config(look: &Look, time_seconds: f32, frame: i64) -> crate::screen_damage::Config {
     use crate::screen_damage::{Config, TextConfig};
+    let values = screen_damage_values(look,frame);
+    let number = |key: &str, default: f64| values.get(key).and_then(Value::as_f64).unwrap_or(default);
+    let boolean = |key: &str, default: bool| values.get(key).and_then(Value::as_bool).unwrap_or(default);
     let mut cfg = Config::default();
-    cfg.enabled = screen_damage_bool(look,"enabled",false);
-    cfg.mode = screen_damage_number(look,"mode",3.0).round().clamp(1.0,6.0) as u8;
-    cfg.opacity = (screen_damage_number(look,"opacity",100.0)/100.0).clamp(0.0,1.0) as f32;
-    cfg.strength = (screen_damage_number(look,"strength",65.0)/100.0).clamp(0.0,1.0) as f32;
+    cfg.enabled = boolean("enabled",false);
+    cfg.mode = number("mode",3.0).round().clamp(1.0,6.0) as u8;
+    cfg.opacity = (number("opacity",100.0)/100.0).clamp(0.0,1.0) as f32;
+    cfg.strength = (number("strength",65.0)/100.0).clamp(0.0,1.0) as f32;
     cfg.time_seconds = time_seconds;
-    cfg.date_enabled = screen_damage_bool(look,"date_enabled",false);
+    cfg.date_enabled = boolean("date_enabled",false);
     cfg.date_text = date_stamp_text(look);
     cfg.date = TextConfig {
         enabled: cfg.date_enabled, text: cfg.date_text.clone(),
-        x_percent: screen_damage_number(look,"date_x",4.0) as f32,
-        y_percent: screen_damage_number(look,"date_y",90.0) as f32,
-        scale: screen_damage_number(look,"date_scale",2.0).round().clamp(1.0,8.0) as u32,
-        opacity: (screen_damage_number(look,"date_opacity",95.0)/100.0).clamp(0.0,1.0) as f32,
-        font_style: 0, outline: screen_damage_number(look,"date_outline",1.0) as f32,
-        shadow: (screen_damage_number(look,"date_shadow",65.0)/100.0).clamp(0.0,1.0) as f32,
+        x_percent: number("date_x",4.0) as f32,
+        y_percent: number("date_y",90.0) as f32,
+        scale: number("date_scale",2.0).round().clamp(1.0,8.0) as u32,
+        opacity: (number("date_opacity",95.0)/100.0).clamp(0.0,1.0) as f32,
+        font_style: 0, outline: number("date_outline",1.0) as f32,
+        shadow: (number("date_shadow",65.0)/100.0).clamp(0.0,1.0) as f32,
     };
-    let osd_index = screen_damage_number(look,"osd_text",1.0).round().clamp(0.0,19.0) as usize;
+    let osd_index = number("osd_text",1.0).round().clamp(0.0,19.0) as usize;
     cfg.osd = TextConfig {
-        enabled: screen_damage_bool(look,"osd_enabled",false) && osd_index != 0,
+        enabled: boolean("osd_enabled",false) && osd_index != 0,
         text: vcr_osd_keyword(osd_index,look),
-        x_percent: screen_damage_number(look,"osd_x",4.0) as f32,
-        y_percent: screen_damage_number(look,"osd_y",5.0) as f32,
-        scale: screen_damage_number(look,"osd_scale",2.0).round().clamp(1.0,8.0) as u32,
-        opacity: (screen_damage_number(look,"osd_opacity",95.0)/100.0).clamp(0.0,1.0) as f32,
-        font_style: screen_damage_number(look,"osd_font",0.0).round().clamp(0.0,1.0) as u8,
-        outline: screen_damage_number(look,"osd_outline",1.0) as f32,
-        shadow: (screen_damage_number(look,"osd_shadow",65.0)/100.0).clamp(0.0,1.0) as f32,
+        x_percent: number("osd_x",4.0) as f32,
+        y_percent: number("osd_y",5.0) as f32,
+        scale: number("osd_scale",2.0).round().clamp(1.0,8.0) as u32,
+        opacity: (number("osd_opacity",95.0)/100.0).clamp(0.0,1.0) as f32,
+        font_style: number("osd_font",0.0).round().clamp(0.0,1.0) as u8,
+        outline: number("osd_outline",1.0) as f32,
+        shadow: (number("osd_shadow",65.0)/100.0).clamp(0.0,1.0) as f32,
     };
     cfg
 }
@@ -3577,7 +3671,7 @@ fn render(
     }
     // Bake the generated screen and independent OSD slots into the source
     // before any tape/NTSC stages, so all downstream VHS processing affects them.
-    let screen_cfg = screen_damage_config(&look, time as f32);
+    let screen_cfg = screen_damage_config(&look, time as f32, frame);
     crate::screen_damage::compose(&mut source.rgba, source.width as usize,
         source.height as usize, frame, &screen_cfg);
     let tint = look.raw.get("signal_tint").and_then(Value::as_object);
@@ -4044,6 +4138,7 @@ mod native_dsp_tests {
         for id in [
             "rainbow_noise", "rainbow_intensity", "rainbow_color",
             "deck_sharpness", "both_fields", "dirt_buildup", "back_tension", "search_speed",
+            "search_strength", "search_pattern", "search_color",
         ] {
             assert!(set.controls.iter().any(|control|
                 matches!(&control.binding, Binding::Glitch(key) if key == id)
@@ -4060,6 +4155,41 @@ mod native_dsp_tests {
         for name in ["Image to VHS", "Sharp VHS RF video", "Toy camera"] {
             assert!(PRESETS.iter().any(|(preset, _)| *preset == name), "missing v0.34 preset: {name}");
         }
+    }
+
+    #[test]
+    fn physical_glitch_children_enable_their_required_parent_engines() {
+        let mut look = Look::default();
+        look.glitch_enabled = false;
+        activate_glitch_parent(&mut look,"rf_color",1.0);
+        assert_eq!(look.glitch_values.get("rf"),1.0);
+        assert!(look.glitch_enabled);
+        let mut look = Look::default();
+        activate_glitch_parent(&mut look,"tape_wear",0.5);
+        assert_eq!(look.glitch_values.get("vcr"),1.0);
+        assert!(look.glitch_enabled);
+        let mut look = Look::default();
+        activate_glitch_parent(&mut look,"rainbow_color",0.5);
+        assert_eq!(look.glitch_values.get("rainbow_noise"),1.0);
+        assert_eq!(look.glitch_values.get("vcr"),1.0);
+    }
+
+    #[test]
+    fn screen_damage_timeline_interpolates_strength_and_steps_modes() {
+        let mut look = Look::default();
+        look.timeline_enabled = Some(true);
+        look.timeline_duration = Some(2.0);
+        look.timeline_fps = Some(30);
+        look.raw.insert("screen_damage".into(),serde_json::json!({"enabled":true,"mode":1,"strength":0.0}).as_object().unwrap().clone().into());
+        look.raw.insert("timeline".into(),serde_json::json!({"enabled":true,"duration":2.0,"fps":30,"keys":[
+            {"t":0.0,"screen_damage":{"enabled":true,"mode":1,"strength":0.0}},
+            {"t":0.5,"screen_damage":{"enabled":true,"mode":3,"strength":100.0}}
+        ]}));
+        let middle=screen_damage_values(&look,15);
+        assert_eq!(middle.get("mode").and_then(Value::as_f64),Some(1.0));
+        assert!((middle.get("strength").and_then(Value::as_f64).unwrap()-50.0).abs()<1e-6);
+        let next=screen_damage_values(&look,30);
+        assert_eq!(next.get("mode").and_then(Value::as_f64),Some(3.0));
     }
 
     #[test]

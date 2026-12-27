@@ -70,7 +70,7 @@ const fn slider(min: f64, max: f64, percent: bool, unit: &'static str) -> Kind {
     Kind::Slider { min, max, percent, unit }
 }
 
-pub const PARAMS: [GlitchParam; 44] = [
+pub const PARAMS: [GlitchParam; 47] = [
     // The antenna socket (composite.rs).
     GlitchParam { id: "rf", label: "RF input", group: Group::Reception, kind: Kind::Toggle, default: 0.0,
         help: "The picture reaches the TV on channel 3 through its antenna socket, as a game console or VCR sent it: one signal carrying brightness and color together, through the tuner, which the set has to pull apart again. Hard edges get colored fringes that differ from line to line and crawl, the finest detail goes, and the tuner's noise is in it. Signal strength, Ghost and Hum below act on that signal: the snow comes out colored and ragged, the ghost in whatever color its delay gives it. Boldest on a low Downscale (256 or 320 wide).", section: Some("Antenna socket") },
@@ -151,8 +151,14 @@ pub const PARAMS: [GlitchParam; 44] = [
         help: "A tired transport: a worn drum motor and bearings, stretched belts, a lumpy pinch roller. The drum's speed wavers smoothly, so the picture's verticals bow and sway, in a shape that crawls and changes — broad bends on a TV with slow AFC, tighter ones on a fast one — and the tape's speed wavers, so the tracking breathes. The second half of the travel goes well past any deck still in use.", section: Some("Transport") },
     GlitchParam { id: "tracking_offset", label: "Tracking", group: Group::Deck, kind: slider(-1.0, 1.0, true, ""), default: 0.0,
         help: "The tracking control: it shifts when the tracking servo expects the control-track pulses, moving the tape along so the heads ride beside their tracks instead of on them (±100% is a whole track). The picture holds up until a head is mostly on its neighbor's track, recorded at the other azimuth — then noise bands break out wherever the tracks bend furthest from the heads' path. Tapes recorded on another deck need a little.", section: Some("Controls") },
-    GlitchParam { id: "search_speed", label: "Search", group: Group::Deck, kind: slider(1.0, 9.0, false, "×"), default: 1.0,
-        help: "Fast-forward picture search: the tape runs n× as fast, so each head's sweep crosses n−1 tracks. On the tracks of its own azimuth it reads picture; on the others, noise, with the color gone where the comb filter cancels it. The bars stand still at odd speeds and drift between them.", section: Some("Controls") },
+    GlitchParam { id: "search_speed", label: "Search speed", group: Group::Deck, kind: slider(1.0, 9.0, false, "×"), default: 1.0,
+        help: "Fast-forward picture search: the tape runs n× as fast, so each head's sweep crosses n−1 tracks. On the tracks of its own azimuth it reads picture; on the others, noise, with the color gone where the comb filter cancels it.", section: Some("Controls") },
+    GlitchParam { id: "search_strength", label: "Search strength", group: Group::Deck, kind: slider(0.0, 1.0, true, ""), default: 1.0,
+        help: "Scales how far the deck runs above normal playback. Zero disables search without changing its selected speed; 100% uses the full Search speed.", section: Some("Controls") },
+    GlitchParam { id: "search_pattern", label: "Search pattern", group: Group::Deck, kind: Kind::Choice(&["Original sweep", "Alternating fields", "Reverse sweep", "Wide sweep"]), default: 0.0,
+        help: "Selects the direction and track spacing of the picture-search sweep. Original keeps the source NTSCRT search behavior; the other modes alter the head-to-track sweep pattern.", section: Some("Controls") },
+    GlitchParam { id: "search_color", label: "Search color", group: Group::Deck, kind: slider(0.0, 2.0, true, ""), default: 1.0,
+        help: "Color-under signal level during picture search. Zero removes color from the search image; above 100% strengthens the surviving color carrier.", section: Some("Controls") },
     GlitchParam { id: "dropout_compensation", label: "Dropout compensation", group: Group::Deck, kind: Kind::Toggle, default: 1.0,
         help: "The deck watches the signal coming off the heads and, where it drops out, repeats the line before — its sync pulse too. On, a dropout is a spark and a short smear of the line above; off, it shows as the demodulator's black and white streaks, and one that lands on a sync pulse jogs the picture sideways.", section: Some("Controls") },
     GlitchParam { id: "deck_sharpness", label: "Sharpness", group: Group::Deck, kind: slider(-1.0, 1.0, true, ""), default: 0.0,
