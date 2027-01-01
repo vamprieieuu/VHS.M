@@ -1870,7 +1870,24 @@ mod multi_instance_device_tests {
 
     #[test]
     fn effect_engines_share_the_gpu_device_but_keep_independent_instance_state() {
-        let first = Engine::new().expect("first engine should initialize");
+        let first = match Engine::new() {
+            Ok(engine) => engine,
+            Err(error) => {
+                let reason = error.to_string();
+                // GitHub-hosted Windows runners expose the Microsoft Basic
+                // Render Driver, which can lose its D3D12 device during the
+                // engine's multi-picture self-test. This is an unavailable
+                // test adapter, not a multi-instance regression. Do not skip
+                // failures from real adapters or failures creating instance 2.
+                if reason.contains("Microsoft Basic Render Driver")
+                    && reason.contains("DXGI_ERROR_DEVICE_REMOVED")
+                {
+                    eprintln!("skipping GPU instance-sharing test: CI software adapter lost its D3D12 device");
+                    return;
+                }
+                panic!("first engine should initialize: {error:#}");
+            }
+        };
         let second = Engine::new().expect("second engine should reuse the GPU device");
         assert!(Arc::ptr_eq(&first.device, &second.device), "effect instances must share one wgpu device");
         assert!(Arc::ptr_eq(&first.queue, &second.queue), "effect instances must share one wgpu queue");
