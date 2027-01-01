@@ -219,6 +219,10 @@ impl AdobePluginInstance for Sequence {
                             } else {
                                 match input_format {
                                     ae::PixelFormat::Argb32 | ae::PixelFormat::Argb64 | ae::PixelFormat::Argb128 => {
+                                        let _render_guard = SMART_RENDER_GATE
+                                            .get_or_init(|| std::sync::Mutex::new(()))
+                                            .lock()
+                                            .unwrap_or_else(std::sync::PoisonError::into_inner);
                                         render(&plugin.in_data, plugin.params, &input, output, &mut self.engine, &mut self.native_state)
                                     }
                                     _ => {
@@ -234,6 +238,9 @@ impl AdobePluginInstance for Sequence {
                         (_, Err(error)) => Err(error),
                     }
                 })();
+                // Always release the checked-out input, including when
+                // rendering fails. Returning before checkin leaves AE holding
+                // the layer checkout and can poison later instances/layers.
                 let checkin = callbacks.checkin_layer_pixels(0);
                 result?;
                 checkin?;
@@ -2099,6 +2106,12 @@ impl AdobePluginGlobal for Plugin {
     }
 }
 
+
+// The NTSCRT/wgpu renderer owns mutable GPU queue/device-watch state per
+// effect sequence. Serialize the native render section across VHS.M instances
+// until that state is backed by one shared device/cache. Do not hold this lock
+// while calling AE checkout/checkin callbacks.
+static SMART_RENDER_GATE: OnceLock<std::sync::Mutex<()>> = OnceLock::new();
 
 static CUSTOM_OSD_TEXT: OnceLock<std::sync::Mutex<Option<String>>> = OnceLock::new();
 
