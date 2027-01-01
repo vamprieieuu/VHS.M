@@ -766,7 +766,7 @@ impl Engine {
         let (nearest, area, separable) =
             (pipeline("downscale_nearest"), pipeline("downscale_area"), pipeline("downscale_separable"));
         let glitch_gpu = glitch::stage::Gpu::new(&device);
-        if let Some(e) = watch.take_error() {
+        if let Some(e) = gpu.watch.take_error() {
             return Err(anyhow!("its driver wouldn't build the effects: {e}"));
         }
         Ok(Self {
@@ -1860,5 +1860,23 @@ mod adapter_tests {
         assert_eq!(choose_adapter(&[few, a(Cpu, true)]), Some(1));
         let most = crate::glitch::vcr::KERNELS.iter().map(|(_, binds)| binds.iter().filter(|b| ![0, 13, 14].contains(*b)).count()).max().unwrap();
         assert_eq!(most as u32, AdapterTraits::STORAGE_BUFFERS, "vcr.rs KERNELS: the most storage buffers one kernel binds");
+    }
+}
+
+
+#[cfg(test)]
+mod multi_instance_device_tests {
+    use super::*;
+
+    #[test]
+    fn effect_engines_share_the_gpu_device_but_keep_independent_instance_state() {
+        let first = Engine::new().expect("first engine should initialize");
+        let second = Engine::new().expect("second engine should reuse the GPU device");
+        assert!(Arc::ptr_eq(&first.device, &second.device), "effect instances must share one wgpu device");
+        assert!(Arc::ptr_eq(&first.queue, &second.queue), "effect instances must share one wgpu queue");
+        assert!(first.source.is_none());
+        assert!(second.source.is_none());
+        assert!(!std::ptr::eq(&first.glitch, &second.glitch), "glitch state must remain per instance");
+        assert!(!std::ptr::eq(&first.digital, &second.digital), "digital codec state must remain per instance");
     }
 }
