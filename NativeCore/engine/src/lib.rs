@@ -533,6 +533,21 @@ pub struct Engine {
     last_interim: bool,
 }
 
+/// One device/queue per After Effects process, with independent Engine state
+/// and render resources per effect sequence. This avoids exhausting low-end
+/// adapters by requesting a new wgpu Device for every layer instance.
+struct SharedGpu {
+    device: Arc<wgpu::Device>,
+    queue: Arc<wgpu::Queue>,
+    info: wgpu::AdapterInfo,
+    watch: Arc<DeviceWatch>,
+    max_side: u32,
+    backends: wgpu::Backends,
+}
+
+static SHARED_GPU: std::sync::OnceLock<std::sync::Mutex<Option<Arc<SharedGpu>>>> =
+    std::sync::OnceLock::new();
+
 /// `NTSCRT_BACKEND` (or the spike's `SPIKE_BACKEND`) = gl | dx12 | vulkan | metal.
 fn backends() -> wgpu::Backends {
     let pick = std::env::var("NTSCRT_BACKEND").or_else(|_| std::env::var("SPIKE_BACKEND"));
@@ -657,8 +672,21 @@ impl Engine {
     }
 
     fn new_with(stage_srgb_readback: bool) -> Result<Self> {
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor { backends: backends(), ..Default::default() });
-        let adapters = pollster::block_on(instance.enumerate_adapters(backends()));
+        let requested_backends = backends();
+        let cache = SHARED_GPU.get_or_init(|| std::sync::Mutex::new(None));
+        let mut cached = cache.lock().map_err(|_| anyhow!("shared GPU cache lock was poisoned"))?;
+
+        if let Some(gpu) = cached.as_ref() {
+            if gpu.backends == requested_backends && gpu.watch.lost().is_none() {
+                let mut engine = Self::on_shared_gpu(gpu.clone())?;
+                engine.stage_srgb_readback = stage_srgb_readback;
+                return Ok(engine);
+            }
+        }
+        *cached = None;
+
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor { backends: requested_backends, ..Default::default() });
+        let adapters = pollster::block_on(instance.enumerate_adapters(requested_backends));
         let traits: Vec<AdapterTraits> = adapters.iter().map(AdapterTraits::of).collect();
         let infos: Vec<wgpu::AdapterInfo> = adapters.iter().map(|a| a.get_info()).collect();
         let kinds: Vec<wgpu::Backend> = infos.iter().map(|i| i.backend).collect();
@@ -674,23 +702,22 @@ impl Engine {
             .collect();
         let mut adapters: Vec<Option<wgpu::Adapter>> = adapters.into_iter().map(Some).collect();
         for i in adapter_order(&traits, &kinds, only, &avoided) {
-            // Held to one graphics system: its adapters, and the CPU's.
             if only.is_some_and(|b| kinds[i] != b && traits[i].device_type != wgpu::DeviceType::Cpu) {
                 continue;
             }
             let adapter = adapters[i].take().expect("each adapter once");
-            // (A driver that fails here may do it by panicking, in wgpu or
-            // in its own code: that is this adapter's answer, not the end.)
             let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let mut engine = Self::on_adapter(adapter)?;
+                let gpu = Self::create_shared_gpu(adapter, requested_backends)?;
+                let mut engine = Self::on_shared_gpu(gpu.clone())?;
                 engine.stage_srgb_readback = stage_srgb_readback;
                 engine.self_test()?;
-                Ok::<Self, anyhow::Error>(engine)
+                Ok::<(Self, Arc<SharedGpu), anyhow::Error>((engine, gpu))
             }))
             .unwrap_or_else(|_| Err(anyhow!("its driver failed (a panic) while starting")));
             match made {
-                Ok(mut engine) => {
+                Ok((mut engine, gpu)) => {
                     engine.passed_over = passed_over;
+                    *cached = Some(gpu);
                     return Ok(engine);
                 }
                 Err(e) => passed_over.push(format!("{} ({:?}): {e:#}", infos[i].name, infos[i].backend)),
@@ -702,18 +729,26 @@ impl Engine {
         ))
     }
 
-    /// An engine on this adapter, not yet shown to work.
-    fn on_adapter(adapter: wgpu::Adapter) -> Result<Self> {
+    fn create_shared_gpu(adapter: wgpu::Adapter, backends: wgpu::Backends) -> Result<Arc<SharedGpu>> {
         let info = adapter.get_info();
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("ntscrt-engine"),
+            label: Some("ntscrt-shared-device"),
             required_features: wgpu::Features::empty(),
             required_limits: adapter.limits(),
             ..Default::default()
         }))?;
+        let device = Arc::new(device);
+        let queue = Arc::new(queue);
         let watch = Arc::new(DeviceWatch::default());
         watch.listen(&device);
         let max_side = device.limits().max_texture_dimension_2d;
+        Ok(Arc::new(SharedGpu { device, queue, info, watch, max_side, backends }))
+    }
+
+    /// Build an independent per-effect Engine on the process-wide device.
+    fn on_shared_gpu(gpu: Arc<SharedGpu>) -> Result<Self> {
+        let device = &gpu.device;
+        gpu.watch.clear();
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("downscale"),
             source: wgpu::ShaderSource::Wgsl(include_str!("downscale.wgsl").into()),
@@ -735,12 +770,12 @@ impl Engine {
             return Err(anyhow!("its driver wouldn't build the effects: {e}"));
         }
         Ok(Self {
-            device: Arc::new(device),
-            queue: Arc::new(queue),
-            info,
-            watch,
+            device: gpu.device.clone(),
+            queue: gpu.queue.clone(),
+            info: gpu.info.clone(),
+            watch: gpu.watch.clone(),
             hung: false,
-            max_side,
+            max_side: gpu.max_side,
             passed_over: Vec::new(),
             readback_is_srgb: false,
             stage_srgb_readback: false,
