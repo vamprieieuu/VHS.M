@@ -711,7 +711,7 @@ impl Engine {
                 let mut engine = Self::on_shared_gpu(gpu.clone())?;
                 engine.stage_srgb_readback = stage_srgb_readback;
                 engine.self_test()?;
-                Ok::<(Self, Arc<SharedGpu), anyhow::Error>((engine, gpu))
+                Ok::<(Self, Arc<SharedGpu>), anyhow::Error>((engine, gpu))
             }))
             .unwrap_or_else(|_| Err(anyhow!("its driver failed (a panic) while starting")));
             match made {
